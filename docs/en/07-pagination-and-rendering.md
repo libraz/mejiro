@@ -170,7 +170,7 @@ import '@libraz/mejiro/render/mejiro.css';
 | Class | Purpose |
 |-------|---------|
 | `.mejiro-page` | Root container. Sets `writing-mode: vertical-rl; width: 100%`. |
-| `.mejiro-paragraph` | Paragraph column. `writing-mode: vertical-rl; display: inline-block; white-space: nowrap; font-size: calc(var(--mejiro-paragraph-scale) * 1em); margin-right: calc(0.4em / var(--mejiro-paragraph-scale))`. The scale is `1` on body paragraphs; every paragraph margin divides by it, so gaps stay in the page's base em on headings too. |
+| `.mejiro-paragraph` | Paragraph block; each one opens its own column. `writing-mode: vertical-rl; display: block; white-space: nowrap; font-size: calc(var(--mejiro-paragraph-scale) * 1em); margin-right: calc(0.4em / var(--mejiro-paragraph-scale))`. The scale is `1` on body paragraphs; every paragraph margin divides by it, so gaps stay in the page's base em on headings too. |
 | `.mejiro-paragraph:first-child` | Removes the block-start margin (`margin-right: 0`) on the first paragraph. |
 | `.mejiro-paragraph--heading` | Heading style. `--mejiro-paragraph-scale: 1.4; font-weight: 700; height: 100%`. `--h1` to `--h6` set the scale to 1.6 / 1.4 / 1.2 / 1.1 / 1 / 1, the default heading sizes. A page built by `ChapterLayout` carries the scale it measured each heading at in `RenderParagraph.scale`, and the page components set it as an inline `--mejiro-paragraph-scale`, so a non-default `headingScale` or `headingStyles` is drawn at the measured size. |
 | `.mejiro-paragraph--heading + .mejiro-paragraph` | Gap after a heading (`margin-right: calc(1.2em / var(--mejiro-paragraph-scale))`, 1.2 base em). |

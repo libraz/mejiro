@@ -170,7 +170,7 @@ import '@libraz/mejiro/render/mejiro.css';
 | クラス | 用途 |
 |-------|---------|
 | `.mejiro-page` | ルートコンテナ。`writing-mode: vertical-rl; width: 100%`を設定。 |
-| `.mejiro-paragraph` | 段落カラム。`writing-mode: vertical-rl; display: inline-block; white-space: nowrap; font-size: calc(var(--mejiro-paragraph-scale) * 1em); margin-right: calc(0.4em / var(--mejiro-paragraph-scale))`。本文ではスケールは `1`。段落のマージンはすべてこのスケールで割るので、見出しでも間隔はページの基準 em のままになる。 |
+| `.mejiro-paragraph` | 段落ブロック。段落ごとに新しい列から始まる。`writing-mode: vertical-rl; display: block; white-space: nowrap; font-size: calc(var(--mejiro-paragraph-scale) * 1em); margin-right: calc(0.4em / var(--mejiro-paragraph-scale))`。本文ではスケールは `1`。段落のマージンはすべてこのスケールで割るので、見出しでも間隔はページの基準 em のままになる。 |
 | `.mejiro-paragraph:first-child` | 最初の段落のブロック開始側マージンを除去（`margin-right: 0`）。 |
 | `.mejiro-paragraph--heading` | 見出しスタイル。`--mejiro-paragraph-scale: 1.4; font-weight: 700; height: 100%`。`--h1`〜`--h6` はスケールをそれぞれ既定の見出しサイズ 1.6 / 1.4 / 1.2 / 1.1 / 1 / 1 にする。`ChapterLayout` が作るページは各見出しを計測したスケールを `RenderParagraph.scale` に持ち、ページコンポーネントがそれをインラインの `--mejiro-paragraph-scale` に設定する。そのため既定外の `headingScale` や `headingStyles` も計測どおりのサイズで描かれる。 |
 | `.mejiro-paragraph--heading + .mejiro-paragraph` | 見出し後の間隔（`margin-right: calc(1.2em / var(--mejiro-paragraph-scale))`、基準 em で 1.2）。 |

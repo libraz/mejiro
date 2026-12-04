@@ -126,6 +126,18 @@ describe('render CSS', () => {
     }
   });
 
+  it('starts every paragraph in its own column', () => {
+    // An inline-block paragraph shares a column with the next one whenever
+    // both fit in the page height, e.g. two short lines of dialogue.
+    for (const [file, prefix] of [
+      ['mejiro.css', ''],
+      ['mejiro-reader.css', '.mejiro-reader-page-content '],
+    ] as const) {
+      const rules = cssRules(readCss(file), prefix);
+      expect(rules.get('.mejiro-paragraph')?.get('display')).toBe('block');
+    }
+  });
+
   it('lets renderEpubStatic paragraphs wrap instead of running as one column', () => {
     const rules = cssRules(readCss('mejiro.css'), '');
     expect(rules.get('.mejiro-page--static .mejiro-paragraph')?.get('white-space')).toBe('normal');

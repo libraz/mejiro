@@ -14,11 +14,12 @@
 
   /* Headings set --mejiro-paragraph-scale and font-size follows it. Every
    * paragraph margin divides by the same scale, so gaps stay in the page's
-   * base em even on a heading, whose own em is larger. */
+   * base em even on a heading, whose own em is larger. Paragraphs are blocks
+   * so each opens its own column, as the paragraph measures count them. */
   .mejiro-paragraph {
     --mejiro-paragraph-scale: 1;
     writing-mode: vertical-rl;
-    display: inline-block;
+    display: block;
     font-size: calc(var(--mejiro-paragraph-scale) * 1em);
     margin-right: calc(0.4em / var(--mejiro-paragraph-scale));
     white-space: nowrap;
