@@ -1,7 +1,19 @@
 # Dependencies pinned below their latest release.
 #
+# A reject only stops ncu from rewriting the range; anything held below a
+# published patch is pinned exactly in package.json.
+#
 # typescript: 7.x is the native compiler port; tsup's use of the TypeScript
 # compiler API fails against it ("Cannot read properties of undefined
 # (reading 'useCaseSensitiveFileNames')"), so the build stays on 6.x.
 reject:
   - typescript
+  # @biomejs/biome: 2.6.10 reports noDescendingSpecificity across the reader
+  # stylesheet and demos; clearing it means reordering rules in the published
+  # mejiro-reader.css, so it is pinned exactly at 2.6.6 until that is done.
+  - '@biomejs/biome'
+  # @libraz/suzume: 0.10 drops the instance `version` property the analyzer
+  # reads for its identity (now an async module-level version()), which is
+  # outside the ^0.9 peer range; adopting it widens the peer range and needs
+  # the analyzer moved onto the new API first.
+  - '@libraz/suzume'
