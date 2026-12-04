@@ -109,6 +109,23 @@ export class ColumnFlow {
     return this.spread > this.lastImageSpread;
   }
 
+  /** Index of the page the last line was placed on, counting both pages of every spread. */
+  get page(): number {
+    return this.spread * 2 + (this.side === 'left' ? 1 : 0);
+  }
+
+  /** Whether no line has been placed on the current page yet. */
+  get atPageStart(): boolean {
+    return this.pageLines === 0;
+  }
+
+  /** Ends the current page early, so the next line opens the following one. */
+  breakPage(): void {
+    if (this.pageLines === 0) return;
+    this.column = null;
+    this.nextPage();
+  }
+
   /** A copy that places lines without recording them, for probing line widths. */
   probe(): ColumnFlow {
     const copy: ColumnFlow = Object.create(ColumnFlow.prototype);

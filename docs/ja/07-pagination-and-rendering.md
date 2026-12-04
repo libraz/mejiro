@@ -72,10 +72,11 @@ const measures = buildParagraphMeasures(entries, {
 | `lineCount` | `number` | 行数（`breakPoints.length + 1`）。 |
 | `linePitch` | `number` | ブロック方向における各行のサイズ（px）。本文は`fontSize * lineSpacing`、見出しは`headingFontSize * lineSpacing`。 |
 | `gapBefore` | `number` | この段落の前の間隔（px）。同梱スタイルシートが描くマージンと一致します。前の段落が見出しならその見出しの後間隔、引用なら `1em`、それ以外は段落自身の種別の間隔（引用 `0.8em`、場面転換 `1.2em`、図 `1em`）か `paragraphGap`。どれも基準フォントサイズの em 単位です。ページ先頭の段落では無視されます。 |
+| `keepWithNext` | `true` または省略 | 見出しに付きます。`paginate()` は見出しを、次の段落の 1 行目と同じページに置きます。 |
 
 ## 3. paginate()
 
-固定サイズのページへ段落の行を割り当てます。ページ境界では、必要に応じて段落を途中で分割します。
+固定サイズのページへ段落の行を割り当てます。ページ境界では、必要に応じて段落を途中で分割します。`keepWithNext` の付いた段落はページの最終列に取り残されません。次の段落の 1 行目が次ページに送られる場合は、その段落（章題に節見出しが続くような連続した見出しはまとめて）も次ページへ移します。ただし、移しても 1 行目と同じページに収まらない場合は移しません。
 
 <!-- doc-example: 07-walkthrough.ts#paginate -->
 ```ts

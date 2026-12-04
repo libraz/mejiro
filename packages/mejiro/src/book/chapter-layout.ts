@@ -5,7 +5,12 @@ import { splitSpreadImages } from '../exclusion.js';
 import { computeBreaks } from '../layout.js';
 import type { PageSlice } from '../paginate.js';
 import { paginate } from '../paginate.js';
-import type { HeadingFields, HeadingStyle, MeasureOptions } from '../render/measures.js';
+import type {
+  HeadingFields,
+  HeadingStyle,
+  MeasureOptions,
+  ParagraphMetrics,
+} from '../render/measures.js';
 import {
   buildColumnSlots,
   buildLineMetrics,
@@ -1221,26 +1226,18 @@ export class ChapterLayout {
     // broken once against the widths a probe of the flow reports, then placed.
     const entries: RenderEntry[] = [];
     for (let pi = 0; pi < this.cached.length; pi++) {
-      const para = this.cached[pi];
-      const entry: RenderEntry = {
-        chars: para.chars,
-        breakPoints: new Uint32Array(0),
-        inlineAnnotations: para.inlineAnnotations,
-        headingLevel: para.headingLevel,
-        kind: para.kind,
-      };
-      const pitch = pm.pitch(entry);
-      const first: LineMetric = {
-        pitch,
-        gapBefore: pi > 0 ? pm.gapBefore(entry, entries[pi - 1]) : 0,
-      };
-      const rest: LineMetric = { pitch, gapBefore: 0 };
-
-      entry.breakPoints = flow.pastImages
-        ? this.breakWithLineWidths(para)
-        : this.breakProbed(para, flow, first, rest);
-      for (let li = 0; li <= entry.breakPoints.length; li++) flow.place(li === 0 ? first : rest);
-      entries.push(entry);
+      // A heading that would end its page moves to the next one with the
+      // text it introduces, unless the move would not keep them together.
+      if (
+        !flow.atPageStart &&
+        isHeadingParagraph(this.cached[pi]) &&
+        this.keptRunSplits(flow, pi, entries, pm)
+      ) {
+        const moved = flow.probe();
+        moved.breakPage();
+        if (!this.keptRunSplits(moved, pi, entries, pm)) flow.breakPage();
+      }
+      entries.push(this.flowParagraph(flow, pi, entries[pi - 1], pm));
     }
 
     // Flatten all lines for slot-based rendering
@@ -1281,6 +1278,61 @@ export class ChapterLayout {
       spreadLayouts: layouts,
       totalPages: this.exclusionTotalPages(layouts),
     };
+  }
+
+  /** Render entry of paragraph `pi` before it is broken into lines. */
+  private blankEntry(pi: number): RenderEntry {
+    const para = this.cached[pi];
+    return {
+      chars: para.chars,
+      breakPoints: new Uint32Array(0),
+      inlineAnnotations: para.inlineAnnotations,
+      headingLevel: para.headingLevel,
+      kind: para.kind,
+    };
+  }
+
+  /** Breaks paragraph `pi` at the flow's position and places its lines. */
+  private flowParagraph(
+    flow: ColumnFlow,
+    pi: number,
+    prev: RenderEntry | undefined,
+    pm: ParagraphMetrics,
+  ): RenderEntry {
+    const para = this.cached[pi];
+    const entry = this.blankEntry(pi);
+    const pitch = pm.pitch(entry);
+    const first: LineMetric = { pitch, gapBefore: prev ? pm.gapBefore(entry, prev) : 0 };
+    const rest: LineMetric = { pitch, gapBefore: 0 };
+    entry.breakPoints = flow.pastImages
+      ? this.breakWithLineWidths(para)
+      : this.breakProbed(para, flow, first, rest);
+    for (let li = 0; li <= entry.breakPoints.length; li++) flow.place(li === 0 ? first : rest);
+    return entry;
+  }
+
+  /**
+   * Whether the headings starting at `start`, placed from `flow`'s position,
+   * and the first line of the paragraph after them fail to share the page
+   * `flow` is on. Placement runs on a probe, so `flow` is left untouched.
+   */
+  private keptRunSplits(
+    flow: ColumnFlow,
+    start: number,
+    placed: readonly RenderEntry[],
+    pm: ParagraphMetrics,
+  ): boolean {
+    const probe = flow.probe();
+    let prev = placed[start - 1];
+    let pi = start;
+    while (pi < this.cached.length && isHeadingParagraph(this.cached[pi])) {
+      prev = this.flowParagraph(probe, pi, prev, pm);
+      pi++;
+    }
+    if (pi >= this.cached.length) return false;
+    const next = this.blankEntry(pi);
+    probe.place({ pitch: pm.pitch(next), gapBefore: pm.gapBefore(next, prev) });
+    return probe.page !== flow.page;
   }
 
   /**

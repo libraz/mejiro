@@ -39,7 +39,7 @@ describe('buildParagraphMeasures', () => {
     // h1 takes its default per-level scale, the one the stylesheet draws it at.
     const headingFontSize = Math.round(16 * 1.6);
     expect(measures).toEqual([
-      { lineCount: 1, linePitch: headingFontSize * 1.8, gapBefore: 16 * 0.4 },
+      { lineCount: 1, linePitch: headingFontSize * 1.8, gapBefore: 16 * 0.4, keepWithNext: true },
     ]);
   });
 
@@ -53,6 +53,15 @@ describe('buildParagraphMeasures', () => {
       lineSpacing: 1.8,
     });
     expect(measures[1].gapBefore).toBe(16 * 1.4);
+  });
+
+  it('keeps headings, and only headings, with the next paragraph', () => {
+    const measures = buildParagraphMeasures([makeEntry(5, 0, 1), makeEntry(20, 2)], {
+      fontSize: 16,
+      lineSpacing: 1.8,
+    });
+    expect(measures[0].keepWithNext).toBe(true);
+    expect(measures[1]).not.toHaveProperty('keepWithNext');
   });
 
   it('applies paragraph gap after a body paragraph', () => {
@@ -79,7 +88,7 @@ describe('buildParagraphMeasures', () => {
     // h1 scales its default 1.6 by 1.5 / 1.4.
     const headingFontSize = Math.round(20 * 1.6 * (1.5 / 1.4));
     expect(measures).toEqual([
-      { lineCount: 1, linePitch: headingFontSize * 2.0, gapBefore: 20 * 0.5 },
+      { lineCount: 1, linePitch: headingFontSize * 2.0, gapBefore: 20 * 0.5, keepWithNext: true },
     ]);
   });
 

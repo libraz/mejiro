@@ -353,7 +353,7 @@ Implementations are synchronous by design: line breaking runs synchronously, so 
 
 **`ParagraphMeasure`** -- Pagination input:
 
-- `lineCount: number` / `linePitch: number` / `gapBefore: number`
+- `lineCount: number` / `linePitch: number` / `gapBefore: number` / `keepWithNext?: boolean`
 
 **`PageSlice`** -- Pagination output:
 

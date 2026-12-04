@@ -957,6 +957,55 @@ describe('ChapterLayout', () => {
     });
   });
 
+  describe('heading kept with the paragraph after it', () => {
+    // fontSize 10, lineSpacing 1, 100px pages: body columns are 10px with a 4px
+    // gap, an h2 column is 14px and leaves a 12px gap before the next body line.
+    function makeKeptLayout(leadChars: number): ChapterLayout {
+      const texts = ['あ'.repeat(leadChars), '章', 'い'.repeat(30)];
+      const levels = [undefined, 2, undefined] as const;
+      const cached: CachedParagraph[] = texts.map((text, i) => ({
+        text: toCodepoints(text),
+        advances: uniformAdvances(text.length, levels[i] ? 14 : 10),
+        chars: chars(text),
+        inlineAnnotations: [],
+        headingLevel: levels[i],
+      }));
+      const entries: RenderEntry[] = cached.map((para, i) => ({
+        chars: para.chars,
+        breakPoints: computeBreaks({ text: para.text, advances: para.advances, lineWidth: 100 })
+          .breakPoints,
+        inlineAnnotations: [],
+        headingLevel: levels[i],
+      }));
+      return makeLayout(cached, entries);
+    }
+
+    /** Heading level of each line on page `index`, 0 for a body line. */
+    function lineLevels(layout: ChapterLayout, index: number): number[] {
+      return layout.getPage(index).lines.map((line) => line.headingLevel ?? 0);
+    }
+
+    // An image on the left page only, so the right page fills as in normal mode.
+    const leftImage = [{ x: -70, y: 80, width: 10, height: 10, margin: 0 }];
+
+    for (const mode of ['normal', 'exclusion'] as const) {
+      it(`moves a heading that would end the page (${mode} mode)`, () => {
+        // 7 body columns (70) + 4 + 14 = 88 fits; the next body line needs 110.
+        const layout = makeKeptLayout(70);
+        if (mode === 'exclusion') layout.setImages(0, leftImage);
+        expect(lineLevels(layout, 0)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+        expect(lineLevels(layout, 1).slice(0, 2)).toEqual([2, 0]);
+      });
+
+      it(`leaves a heading whose next line fits after it (${mode} mode)`, () => {
+        // 5 body columns (50) + 4 + 14 + 12 + 10 = 90.
+        const layout = makeKeptLayout(50);
+        if (mode === 'exclusion') layout.setImages(0, leftImage);
+        expect(lineLevels(layout, 0).slice(4, 7)).toEqual([0, 2, 0]);
+      });
+    }
+  });
+
   describe('left-page image exclusion with paragraph gaps', () => {
     // fontSize 10, lineSpacing 1 → pitch 10; paragraph gap 0.4em → 4px.
     // pageWidth 120 with 10px padding → 100px content, 10 body columns.

@@ -351,7 +351,7 @@
 
 **`ParagraphMeasure`** -- ページ分割の入力:
 
-- `lineCount: number` / `linePitch: number` / `gapBefore: number`
+- `lineCount: number` / `linePitch: number` / `gapBefore: number` / `keepWithNext?: boolean`
 
 **`PageSlice`** -- ページ分割の出力:
 

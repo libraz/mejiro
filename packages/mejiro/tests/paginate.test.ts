@@ -93,6 +93,55 @@ describe('paginate', () => {
   });
 });
 
+describe('paginate keepWithNext', () => {
+  const body = (lineCount: number) => ({ lineCount, linePitch: 20, gapBefore: 10 });
+  const heading = { lineCount: 1, linePitch: 30, gapBefore: 10, keepWithNext: true };
+
+  /** Paragraph indices on each page. */
+  const layout = (pages: ReturnType<typeof paginate>) =>
+    pages.map((page) => page.map((slice) => slice.paragraphIndex));
+
+  it('leaves a heading in place when the next first line fits after it', () => {
+    // 60 + 10 + 30 + 10 + 20 = 130 <= 130
+    expect(layout(paginate(130, [body(3), heading, body(2)]))).toEqual([[0, 1, 2], [2]]);
+  });
+
+  it('moves a heading that would be the last column of a page', () => {
+    // 60 + 10 + 30 = 100 fits, but the body's first line would need 130.
+    const pages = paginate(110, [body(3), heading, body(2)]);
+    expect(layout(pages)).toEqual([[0], [1, 2]]);
+    expect(pages[1][1]).toEqual({ paragraphIndex: 2, lineStart: 0, lineEnd: 2 });
+  });
+
+  it('moves a run of headings together', () => {
+    // h1 and h3 fit (60 + 10 + 30 + 10 + 30 = 140); the body line does not.
+    expect(layout(paginate(150, [body(3), heading, heading, body(2)]))).toEqual([[0], [1, 2, 3]]);
+  });
+
+  it('counts a zero-line paragraph between a heading and its text', () => {
+    // The spacer's 30px gap pushes the body line from 130 to 160.
+    const spacer = { lineCount: 0, linePitch: 20, gapBefore: 30 };
+    expect(layout(paginate(150, [body(3), heading, spacer, body(1)]))).toEqual([[0], [1, 3]]);
+  });
+
+  it('never opens an empty page for a heading already at the page start', () => {
+    expect(layout(paginate(40, [heading, body(2)]))).toEqual([[0], [1]]);
+  });
+
+  it('places a run that cannot share a page with its text even after a move', () => {
+    // The two-line heading and the body line need 90 even on an empty page.
+    const tall = { lineCount: 2, linePitch: 30, gapBefore: 10, keepWithNext: true };
+    expect(layout(paginate(80, [body(1), tall, body(1)]))).toEqual([
+      [0, 1],
+      [1, 2],
+    ]);
+  });
+
+  it('does not move a heading that nothing follows', () => {
+    expect(layout(paginate(100, [body(3), heading]))).toEqual([[0, 1]]);
+  });
+});
+
 describe('getLineRanges', () => {
   it('returns a single range for no break points', () => {
     expect(getLineRanges(new Uint32Array([]), 5)).toEqual([[0, 5]]);

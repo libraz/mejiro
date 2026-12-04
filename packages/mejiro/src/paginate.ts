@@ -35,6 +35,14 @@ export interface ParagraphMeasure {
   linePitch: number;
   /** Gap before this paragraph in the block direction (px). Ignored when paragraph starts a page. */
   gapBefore: number;
+  /**
+   * Keeps this paragraph's last line on the same page as the first line of the
+   * next paragraph that has lines, as a heading is kept with the text it
+   * introduces. A run of such paragraphs moves to a new page together when it
+   * and that first line do not fit in the rest of the page; when they would
+   * not fit on an empty page either, the run is placed as usual.
+   */
+  keepWithNext?: boolean;
 }
 
 /**
@@ -58,6 +66,9 @@ export interface PageSlice {
  * and inter-paragraph gaps are added before the first line of each
  * paragraph (except at page start).
  *
+ * A paragraph marked `keepWithNext` starts a new page instead of ending one
+ * when the paragraph after it would otherwise begin on the next page.
+ *
  * A paragraph with `lineCount: 0` has nothing to place, so it produces no
  * slice; its `gapBefore` is still consumed, which keeps a spacer paragraph
  * separating the paragraphs around it. Consequently not every input paragraph
@@ -77,14 +88,34 @@ export function paginate(
   let usedBlock = 0;
   let isPageStart = true;
 
+  const startPage = (): void => {
+    pages.push(currentPage);
+    currentPage = [];
+    usedBlock = 0;
+    isPageStart = true;
+  };
+
   for (let pi = 0; pi < paragraphs.length; pi++) {
-    const { lineCount, linePitch, gapBefore } = paragraphs[pi];
+    const { lineCount, linePitch, gapBefore, keepWithNext } = paragraphs[pi];
 
     // A paragraph with no lines still separates its neighbours, so it consumes
     // its gap without claiming a slice.
     if (lineCount <= 0) {
       if (!isPageStart) usedBlock += gapBefore;
       continue;
+    }
+
+    // A kept run that would end the page moves to the next one, unless it
+    // could not fit there either.
+    if (!isPageStart && keepWithNext) {
+      const run = keptRunSize(paragraphs, pi);
+      if (
+        run !== null &&
+        usedBlock + gapBefore + run > pageBlockSize + 0.5 &&
+        run <= pageBlockSize + 0.5
+      ) {
+        startPage();
+      }
     }
 
     for (let li = 0; li < lineCount; li++) {
@@ -94,10 +125,7 @@ export function paginate(
 
       // If this line doesn't fit, start a new page
       if (!isPageStart && usedBlock + needed > pageBlockSize + 0.5) {
-        pages.push(currentPage);
-        currentPage = [];
-        usedBlock = 0;
-        isPageStart = true;
+        startPage();
       }
 
       // Recalculate gap for the (possibly new) page
@@ -121,4 +149,26 @@ export function paginate(
   }
 
   return pages;
+}
+
+/**
+ * Block size of the run of `keepWithNext` paragraphs starting at `start`, up to
+ * and including the first line of the paragraph that follows it, measured as
+ * if the run opened a page. Null when no paragraph with lines follows the run.
+ */
+function keptRunSize(paragraphs: readonly ParagraphMeasure[], start: number): number | null {
+  let size = 0;
+  let placed = false;
+  for (let pi = start; pi < paragraphs.length; pi++) {
+    const { lineCount, linePitch, gapBefore, keepWithNext } = paragraphs[pi];
+    const gap = placed ? gapBefore : 0;
+    if (lineCount <= 0) {
+      size += gap;
+      continue;
+    }
+    if (!keepWithNext) return size + gap + linePitch;
+    size += gap + lineCount * linePitch;
+    placed = true;
+  }
+  return null;
 }

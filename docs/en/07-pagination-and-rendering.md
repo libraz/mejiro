@@ -72,10 +72,11 @@ Each returned `ParagraphMeasure` contains:
 | `lineCount` | `number` | Number of lines (`breakPoints.length + 1`). |
 | `linePitch` | `number` | Size of each line in the block direction (px). `fontSize * lineSpacing` for body, `headingFontSize * lineSpacing` for headings. |
 | `gapBefore` | `number` | Gap before this paragraph (px), matching the margins the bundled stylesheets draw: the previous paragraph's heading gap after a heading, `1em` after a blockquote, otherwise the paragraph's own kind gap (`0.8em` blockquote, `1.2em` scene break, `1em` figure) or `paragraphGap`. All gaps are in base-font em. Ignored when the paragraph starts a page. |
+| `keepWithNext` | `true` \| absent | Set on headings, so `paginate()` keeps a heading on the same page as the first line of the paragraph after it. |
 
 ## 3. paginate()
 
-Distributes paragraph lines across pages of fixed block size, splitting paragraphs at page boundaries when necessary.
+Distributes paragraph lines across pages of fixed block size, splitting paragraphs at page boundaries when necessary. A paragraph marked `keepWithNext` is never left as the last column of a page: when the first line of the paragraph after it would land on the next page, the marked paragraph (or a run of them, such as a chapter title followed by a section heading) moves to that page too, unless the run and that line could not share a page even then.
 
 <!-- doc-example: 07-walkthrough.ts#paginate -->
 ```ts

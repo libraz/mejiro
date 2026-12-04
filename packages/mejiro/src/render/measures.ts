@@ -214,7 +214,8 @@ export function paragraphMetrics(options: MeasureOptions): ParagraphMetrics {
  * paragraph. The gap follows the bundled stylesheets: the previous paragraph's
  * heading gap after a heading, `1em` after a blockquote, otherwise the
  * paragraph's own kind gap (`0.8em` blockquote, `1.2em` scene break, `1em`
- * figure) or `paragraphGapEm`.
+ * figure) or `paragraphGapEm`. Headings are marked `keepWithNext`, so
+ * `paginate()` never leaves one as the last column of a page.
  *
  * @param entries - Render entries for each paragraph.
  * @param options - Font size, line spacing, and paragraph gap configuration.
@@ -229,6 +230,7 @@ export function buildParagraphMeasures(
     lineCount: entry.breakPoints.length + 1,
     linePitch: metrics.pitch(entry),
     gapBefore: metrics.gapBefore(entry, entries[i - 1]),
+    ...(isHeadingParagraph(entry) ? { keepWithNext: true } : {}),
   }));
 }
 
