@@ -69,6 +69,11 @@ describe('package exports', () => {
     expect(deepDist).toBeNull();
   });
 
+  it('scopes the stylesheet phone rules with the query the render entry point exports', async () => {
+    const css = await readFile(resolve(__dirname, '../src/render/mejiro-reader.css'), 'utf-8');
+    expect(css).toContain(`@media ${renderBarrel.COMPACT_VIEWPORT_QUERY} {`);
+  });
+
   it('reaches paragraphClassName through the render entry point', () => {
     expect(renderBarrel.paragraphClassName).toBe(paragraphClassName);
     expect(renderBarrel.paragraphClassName('blockquote')).toBe(

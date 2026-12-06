@@ -13,7 +13,11 @@ import { DEFAULT_BOOK_OPTIONS, DEFAULT_PAGE_GEOMETRY } from '@libraz/mejiro/book
 import { normalizeFontFamily } from '@libraz/mejiro/browser';
 import type { EpubBook, EpubParseLimits, ManuscriptDialect } from '@libraz/mejiro/epub';
 import { manuscriptToEpubBook } from '@libraz/mejiro/epub';
-import { type PageNumberDisplay, pageNumberFor } from '@libraz/mejiro/render';
+import {
+  COMPACT_VIEWPORT_QUERY,
+  type PageNumberDisplay,
+  pageNumberFor,
+} from '@libraz/mejiro/render';
 import {
   type CSSProperties,
   type ForwardedRef,
@@ -617,6 +621,15 @@ export interface MejiroReaderCommonProps {
    */
   enableSurfaceTap?: boolean;
   /**
+   * Give a phone-sized viewport wholly to the page: the header and settings
+   * panel float over the page instead of taking room above it, and start
+   * hidden; a tap on the center of the spread shows them. Larger viewports
+   * are unaffected. Ignored without
+   * {@link MejiroReaderCommonProps.enableSurfaceTap}, since nothing could then bring
+   * the chrome back. @defaultValue false
+   */
+  immersive?: boolean;
+  /**
    * Static fallback rendered while the layout is still hydrating. Pair with
    * {@link renderEpubStatic} to ship server-rendered vertical text that
    * search engines and slow connections can see before the client reader
@@ -849,6 +862,7 @@ function MejiroReaderInner(
     spreadMode = 'double',
     fit = 'fill',
     enableSurfaceTap = true,
+    immersive = false,
     fallback,
     fetchOptions,
     limits,
@@ -900,6 +914,11 @@ function MejiroReaderInner(
     null,
   );
   const [autoSingle, setAutoSingle] = useState(false);
+  const floatingChrome = immersive && enableSurfaceTap;
+
+  useLayoutEffect(() => {
+    if (floatingChrome && window.matchMedia(COMPACT_VIEWPORT_QUERY).matches) setChromeHidden(true);
+  }, [floatingChrome]);
 
   useEffect(() => {
     if (spreadMode !== 'auto') return;
@@ -1691,7 +1710,7 @@ function MejiroReaderInner(
     <MejiroI18nProvider messages={resolvedMessages}>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the reader root takes keyboard navigation for the whole reader. */}
       <div
-        className={`mejiro-reader${chromeHidden ? ' mejiro-reader--chrome-hidden' : ''}${fit === 'width' ? ' mejiro-reader--fit-width' : ''}`}
+        className={`mejiro-reader${chromeHidden ? ' mejiro-reader--chrome-hidden' : ''}${fit === 'width' ? ' mejiro-reader--fit-width' : ''}${floatingChrome ? ' mejiro-reader--immersive' : ''}`}
         data-mejiro-theme={themeName}
         style={themeStyle}
         tabIndex={enableKeyboard ? 0 : undefined}

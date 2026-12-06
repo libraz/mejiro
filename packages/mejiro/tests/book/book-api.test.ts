@@ -40,11 +40,11 @@ describe('MejiroBook page size', () => {
 
     expect(geometry).toEqual({
       pageWidth: 476,
-      lineWidth: 586,
+      lineWidth: 640,
       paddingX: 52,
       paddingY: 56,
-      pageHeight: 690,
-      contentHeight: 594,
+      pageHeight: 744,
+      contentHeight: 648,
     });
     const layout = await book.layoutChapter({ paragraphs: [{ text: 'あいう' }] });
     expect(layout.geometry).toEqual(geometry);

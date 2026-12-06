@@ -117,39 +117,104 @@ describe('MejiroBook', () => {
     return container;
   }
 
-  it('fitPageSize honours minimum sizes and computes lineWidth', () => {
-    // A container smaller than the minimums → the minimum clamps apply.
-    const dims = book.fitPageSize(sized(100, 100));
-    expect(dims.pageWidth).toBeGreaterThanOrEqual(280);
-    expect(dims.pageHeight).toBeGreaterThanOrEqual(400);
-    expect(dims.contentHeight).toBeGreaterThan(0);
+  it('fitPageSize keeps the page shape in a container with room for it', () => {
+    const dims = book.fitPageSize(sized(1440, 850));
+    expect(dims.pageHeight).toBe(780);
+    expect(dims.pageWidth).toBe(Math.round(780 / 1.45));
+  });
+
+  it('fitPageSize fills the height of a container too narrow for the page shape', () => {
+    // A phone held upright: the width bounds the page, the height stays in use.
+    const dims = book.fitPageSize(sized(390, 795), { columns: 1 });
+    expect(dims.pageWidth).toBe(390 - 48);
+    expect(dims.pageHeight).toBe(795 - 56);
+  });
+
+  it('fitPageSize never fits a page larger than the room the container has', () => {
+    // A phone held sideways: shorter than the minimum page height.
+    const dims = book.fitPageSize(sized(844, 341));
+    expect(dims.pageHeight).toBe(285);
+    // Widened to the area of the minimum page, which the container has room for.
+    expect(dims.pageWidth).toBe(Math.round((280 * 400) / 285));
+  });
+
+  it('fitPageSize bounds a widened page by the container width', () => {
+    const dims = book.fitPageSize(sized(667, 326));
+    expect(dims.pageHeight).toBe(270);
+    expect(dims.pageWidth).toBe(Math.floor((667 - 48) / 2));
+  });
+
+  it('fitPageSize keeps the minimum page in a container too small to read in', () => {
+    // Fitted, the page would hold a few characters and the chapter thousands of pages.
+    for (const container of [sized(1, 1), sized(100, 100), sized(300, 200)]) {
+      const dims = book.fitPageSize(container);
+      expect(dims.pageWidth).toBe(280);
+      expect(dims.pageHeight).toBe(400);
+    }
   });
 
   it('fitPageSize honours custom min/max overrides', () => {
-    const dims = book.fitPageSize(sized(100, 100), {
-      minWidth: 200,
-      minHeight: 300,
-      aspect: 1.6,
+    const dims = book.fitPageSize(sized(1000, 1000), {
+      minWidth: 700,
+      minHeight: 900,
+      maxHeight: 600,
     });
-    expect(dims.pageWidth).toBe(200);
-    expect(dims.pageHeight).toBe(300);
+    expect(dims.pageWidth).toBe(476);
+    expect(dims.pageHeight).toBe(900);
   });
 
   it('fitPageSize gives a single-page reader the full container width', () => {
-    // Portrait-ish container where a two-page spread would be width-bound and
-    // therefore halved. A single page should instead fill the width.
-    const container = document.createElement('div');
-    Object.defineProperty(container, 'clientWidth', { value: 600, configurable: true });
-    Object.defineProperty(container, 'clientHeight', { value: 900, configurable: true });
-
+    const container = sized(600, 900);
     const double = book.fitPageSize(container); // columns defaults to 2
     const single = book.fitPageSize(container, { columns: 1 });
 
-    // Two-page spread is halved (width-bound, then clamped up to the 280 min);
-    // a single page is height-bound and ends up markedly wider.
-    expect(double.pageWidth).toBe(280);
+    // A two-page spread shares the width; a single page is height-bound.
+    expect(double.pageWidth).toBe(276);
     expect(single.pageWidth).toBe(538);
-    expect(single.pageWidth).toBeGreaterThan(double.pageWidth);
+  });
+
+  describe('fitPageSize fill', () => {
+    function surface(width: number, height: number, fit: string): HTMLElement {
+      const element = sized(width, height);
+      element.style.setProperty('--mejiro-page-fit', fit);
+      document.body.append(element);
+      return element;
+    }
+
+    it('gives the page the whole container', () => {
+      const dims = book.fitPageSize(sized(390, 844), { columns: 1, fill: true });
+      expect(dims.pageWidth).toBe(390);
+      expect(dims.pageHeight).toBe(844);
+    });
+
+    it('splits the container across a two-page spread', () => {
+      const dims = book.fitPageSize(sized(844, 390), { fill: true });
+      expect(dims.pageWidth).toBe(422);
+      expect(dims.pageHeight).toBe(390);
+    });
+
+    it('follows the fit the reader stylesheet asks for', () => {
+      const dims = book.fitPageSize(surface(390, 844, 'fill'), { columns: 1 });
+      expect(dims.pageWidth).toBe(390);
+      expect(dims.pageHeight).toBe(844);
+    });
+
+    it('prefers options over the stylesheet', () => {
+      const container = surface(390, 844, 'fill');
+      const shaped = book.fitPageSize(container, { columns: 1, fill: false });
+      expect(shaped.pageWidth).toBe(390 - 48);
+      expect(shaped.pageHeight).toBe(780);
+
+      const capped = book.fitPageSize(container, { columns: 1, maxHeight: 600, gutterOffset: 10 });
+      expect(capped.pageWidth).toBe(380);
+      expect(capped.pageHeight).toBe(600);
+    });
+
+    it('keeps the minimum page in a container too small to read in', () => {
+      const dims = book.fitPageSize(sized(100, 100), { fill: true });
+      expect(dims.pageWidth).toBe(280);
+      expect(dims.pageHeight).toBe(400);
+    });
   });
 
   describe('fitPageSize padding', () => {

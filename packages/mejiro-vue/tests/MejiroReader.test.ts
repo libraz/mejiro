@@ -4,7 +4,7 @@ import { MejiroBook } from '@libraz/mejiro/book';
 import { type EpubBook, EpubProject } from '@libraz/mejiro/epub';
 import { render, waitFor } from '@testing-library/vue';
 import { flushPromises, mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { defineComponent, h, nextTick, ref, shallowRef } from 'vue';
 import { enMessages, jaMessages, MejiroI18nProvider } from '../src/i18n.js';
 import {
@@ -354,6 +354,41 @@ describe('MejiroReader (Vue) — chrome toggles', () => {
 
     await nextTick();
     expect(root.classList.contains('mejiro-reader--chrome-hidden')).toBe(true);
+  });
+
+  describe('immersive', () => {
+    /** Makes the viewport answer every media query as a phone-sized one would. */
+    function onPhone(): void {
+      const media = vi
+        .spyOn(window, 'matchMedia')
+        .mockReturnValue({ matches: true } as MediaQueryList);
+      onTestFinished(() => media.mockRestore());
+    }
+
+    async function mounted(props: Record<string, unknown>): Promise<HTMLElement> {
+      const { container } = render(MejiroReader, { props: { epub: fakeEpub(), ...props } });
+      await waitFor(() => expect(container.querySelector('.mejiro-reader-spread')).not.toBeNull());
+      return container.querySelector('.mejiro-reader') as HTMLElement;
+    }
+
+    it('starts with the chrome hidden on a phone-sized viewport', async () => {
+      onPhone();
+      const root = await mounted({ immersive: true });
+      expect(root.classList.contains('mejiro-reader--immersive')).toBe(true);
+      expect(root.classList.contains('mejiro-reader--chrome-hidden')).toBe(true);
+    });
+
+    it('leaves the chrome showing on a larger viewport', async () => {
+      const root = await mounted({ immersive: true });
+      expect(root.classList.contains('mejiro-reader--chrome-hidden')).toBe(false);
+    });
+
+    it('is ignored when a tap cannot bring the chrome back', async () => {
+      onPhone();
+      const root = await mounted({ immersive: true, enableSurfaceTap: false });
+      expect(root.classList.contains('mejiro-reader--immersive')).toBe(false);
+      expect(root.classList.contains('mejiro-reader--chrome-hidden')).toBe(false);
+    });
   });
 });
 

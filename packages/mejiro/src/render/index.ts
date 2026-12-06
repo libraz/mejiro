@@ -2,6 +2,7 @@ export type { MejiroErrorCode, MejiroWarning, MejiroWarningCode } from '../error
 export { MejiroError } from '../errors.js';
 export type { ChapterSource } from '../types.js';
 export { DEFAULT_LINE_SPACING } from '../types.js';
+export { COMPACT_VIEWPORT_QUERY } from './compact-viewport.js';
 export type { InlineNode } from './inline-tree.js';
 export { buildInlineNodes } from './inline-tree.js';
 export type {

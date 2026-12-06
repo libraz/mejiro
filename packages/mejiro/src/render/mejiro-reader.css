@@ -140,6 +140,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     flex-shrink: 0;
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);
     z-index: 100;
@@ -234,9 +235,11 @@
   }
 
   /* ── Chapter nav ── */
+  /* Gives way in a narrow header, so a long chapter title cannot run under the actions. */
   .mejiro-reader-chapter-nav {
     display: flex;
     align-items: center;
+    min-width: 0;
   }
 
   .mejiro-reader-chapter-nav select {
@@ -254,7 +257,9 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%237a7268'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 8px center;
-    max-width: 260px;
+    min-width: 0;
+    max-width: min(260px, 100%);
+    text-overflow: ellipsis;
     cursor: pointer;
     border-radius: 0;
   }
@@ -473,8 +478,10 @@
 
   .mejiro-reader-settings-group {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 10px 12px;
+    min-width: 0;
   }
 
   .mejiro-reader-settings-group-title {
@@ -1548,6 +1555,10 @@
       padding: 0 16px;
     }
 
+    .mejiro-reader-header-left {
+      gap: 12px;
+    }
+
     .mejiro-reader-logo-sub {
       display: none;
     }
@@ -1561,6 +1572,69 @@
     .mejiro-reader-drop-zone {
       width: 300px;
       padding: 40px 24px;
+    }
+  }
+
+  /* Phone-sized viewport (`COMPACT_VIEWPORT_QUERY`): the page takes the whole
+     surface with a narrow inset, and no margin around the spread.
+     `--mejiro-page-fit` tells the layout to size it so. */
+  @media (max-width: 600px), (max-height: 480px) {
+    .mejiro-reader {
+      --mejiro-page-fit: fill;
+      --mejiro-page-pad-x: 20px;
+      --mejiro-page-pad-y: 36px;
+      --mejiro-page-pad-bottom: 28px;
+    }
+
+    .mejiro-reader-spread {
+      box-shadow: none;
+    }
+
+    /* A single page that fills the surface has no gutter to shade. */
+    .mejiro-reader-spread--single .mejiro-reader-page {
+      border: 0;
+    }
+
+    .mejiro-reader-spread--single .mejiro-reader-page::after {
+      display: none;
+    }
+
+    .mejiro-reader-page-indicator {
+      bottom: 6px;
+    }
+
+    /* Immersive: the chrome floats over the page, so showing it does not re-flow the text. */
+    .mejiro-reader--immersive {
+      position: relative;
+    }
+
+    .mejiro-reader--immersive .mejiro-reader-header {
+      position: absolute;
+      inset: 0 0 auto;
+    }
+
+    .mejiro-reader--immersive .mejiro-reader-settings-panel {
+      position: absolute;
+      inset: 48px 0 auto;
+    }
+
+    .mejiro-reader--immersive.mejiro-reader--chrome-hidden .mejiro-reader-settings-panel {
+      display: none;
+    }
+  }
+
+  /* Touch: targets a finger can hit, and text fields at the size below which
+     mobile browsers zoom the page on focus. */
+  @media (pointer: coarse) {
+    .mejiro-reader-btn {
+      min-height: 32px;
+    }
+
+    .mejiro-reader-control input,
+    .mejiro-reader-control select,
+    .mejiro-reader-chapter-nav select {
+      min-height: 32px;
+      font-size: 16px;
     }
   }
 } /* end @layer mejiro.chrome */

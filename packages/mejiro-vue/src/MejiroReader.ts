@@ -12,7 +12,11 @@ import { DEFAULT_BOOK_OPTIONS, DEFAULT_PAGE_GEOMETRY } from '@libraz/mejiro/book
 import { normalizeFontFamily } from '@libraz/mejiro/browser';
 import type { EpubBook, EpubParseLimits, ManuscriptDialect } from '@libraz/mejiro/epub';
 import { manuscriptToEpubBook } from '@libraz/mejiro/epub';
-import { type PageNumberDisplay, pageNumberFor } from '@libraz/mejiro/render';
+import {
+  COMPACT_VIEWPORT_QUERY,
+  type PageNumberDisplay,
+  pageNumberFor,
+} from '@libraz/mejiro/render';
 import {
   computed,
   defineComponent,
@@ -534,6 +538,15 @@ export interface MejiroReaderCommonProps {
   fit?: MejiroReaderFit;
   /** Toggle the chrome by tapping the spread center. @defaultValue true */
   enableSurfaceTap?: boolean;
+  /**
+   * Give a phone-sized viewport wholly to the page: the header and settings
+   * panel float over the page instead of taking room above it, and start
+   * hidden; a tap on the center of the spread shows them. Larger viewports
+   * are unaffected. Ignored without
+   * {@link MejiroReaderProps.enableSurfaceTap}, since nothing could then bring
+   * the chrome back. @defaultValue false
+   */
+  immersive?: boolean;
   /** Built-in locale for UI strings; defaults to the nearest provider's, else `'en'`. */
   locale?: MejiroLocale;
   /** Extra options merged into the EPUB `fetch` call in URL mode. */
@@ -704,6 +717,11 @@ export const MejiroReader = defineComponent({
     },
     /** Toggle the chrome by tapping the spread center. @defaultValue true */
     enableSurfaceTap: { type: Boolean, default: true },
+    /**
+     * Give a phone-sized viewport wholly to the page, with the chrome floating
+     * over it and hidden until the spread center is tapped. @defaultValue false
+     */
+    immersive: { type: Boolean, default: false },
     /** Built-in locale for UI strings; defaults to the nearest provider's, else `'en'`. */
     locale: { type: String as PropType<MejiroLocale>, default: undefined },
     /** Extra options merged into the EPUB `fetch` call in URL mode. */
@@ -822,6 +840,13 @@ export const MejiroReader = defineComponent({
       resizeObserver.observe(surface);
     }
     onMounted(() => startAutoSingleObserver());
+
+    const floatingChrome = computed(() => props.immersive && props.enableSurfaceTap);
+    onMounted(() => {
+      if (floatingChrome.value && window.matchMedia(COMPACT_VIEWPORT_QUERY).matches) {
+        chromeHidden.value = true;
+      }
+    });
     onBeforeUnmount(() => {
       stopAutoSingleObserver();
     });
@@ -1854,6 +1879,7 @@ export const MejiroReader = defineComponent({
                   {
                     'mejiro-reader--chrome-hidden': chromeHidden.value,
                     'mejiro-reader--fit-width': props.fit === 'width',
+                    'mejiro-reader--immersive': floatingChrome.value,
                   },
                 ],
                 'data-mejiro-theme': themeName.value,

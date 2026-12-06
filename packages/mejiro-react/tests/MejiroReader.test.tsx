@@ -5,7 +5,7 @@ import { MejiroBook } from '@libraz/mejiro/book';
 import { type EpubBook, EpubProject } from '@libraz/mejiro/epub';
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { createRef, type Ref, useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { enMessages, jaMessages, MejiroI18nProvider } from '../src/i18n.js';
 import {
   MejiroReader,
@@ -1884,6 +1884,46 @@ describe('MejiroReader (React) — documented interaction parity', () => {
 
     tap(container.querySelector('.mejiro-reader-spread') as HTMLElement);
     expect(root.classList.contains('mejiro-reader--chrome-hidden')).toBe(false);
+  });
+
+  describe('immersive', () => {
+    /** Makes the viewport answer every media query as a phone-sized one would. */
+    function onPhone(): void {
+      const media = vi
+        .spyOn(window, 'matchMedia')
+        .mockReturnValue({ matches: true } as MediaQueryList);
+      onTestFinished(() => media.mockRestore());
+    }
+
+    it('starts with the chrome hidden on a phone-sized viewport and shows it on a tap', async () => {
+      onPhone();
+      const { container } = render(<MejiroReader epub={fakeEpub()} immersive />);
+      await waitFor(() => expect(container.querySelector('.mejiro-reader-spread')).not.toBeNull());
+      const root = container.querySelector('.mejiro-reader') as HTMLElement;
+      expect(root.classList.contains('mejiro-reader--immersive')).toBe(true);
+      expect(root.classList.contains('mejiro-reader--chrome-hidden')).toBe(true);
+
+      tap(container.querySelector('.mejiro-reader-spread') as HTMLElement);
+      expect(root.classList.contains('mejiro-reader--chrome-hidden')).toBe(false);
+    });
+
+    it('leaves the chrome showing on a larger viewport', async () => {
+      const { container } = render(<MejiroReader epub={fakeEpub()} immersive />);
+      await waitFor(() => expect(container.querySelector('.mejiro-reader-spread')).not.toBeNull());
+      const root = container.querySelector('.mejiro-reader') as HTMLElement;
+      expect(root.classList.contains('mejiro-reader--chrome-hidden')).toBe(false);
+    });
+
+    it('is ignored when a tap cannot bring the chrome back', async () => {
+      onPhone();
+      const { container } = render(
+        <MejiroReader epub={fakeEpub()} immersive enableSurfaceTap={false} />,
+      );
+      await waitFor(() => expect(container.querySelector('.mejiro-reader-spread')).not.toBeNull());
+      const root = container.querySelector('.mejiro-reader') as HTMLElement;
+      expect(root.classList.contains('mejiro-reader--immersive')).toBe(false);
+      expect(root.classList.contains('mejiro-reader--chrome-hidden')).toBe(false);
+    });
   });
 
   it('binds and releases the arrow keys when enableKeyboard changes at runtime', async () => {

@@ -580,16 +580,24 @@ export class MejiroBook {
    * Measures `container`, saves the result as this book's page size, and
    * returns it.
    *
-   * Defaults to a 1.45 aspect ratio, page width minimums of 280×400 px,
-   * a 780 px height ceiling, a 56 px header reservation, and a 48 px
-   * gutter reservation. All of these are overridable via the second
-   * argument; see {@link FitPageSizeOptions}.
+   * A container with room for it gets a page of the 1.45 aspect ratio, up to
+   * 780 px high. One too narrow for that shape keeps the height and narrows
+   * the page, so an upright phone is filled, not letterboxed. The 280×400 px
+   * minimums give way to a smaller container, where a larger page would be
+   * clipped; one too short for the minimum height gets a wider page of the
+   * same area instead. A container too small to read in keeps the minimum
+   * page. All of these are overridable via the second argument; see
+   * {@link FitPageSizeOptions}.
+   *
+   * With {@link FitPageSizeOptions.fill} the page takes the whole container
+   * instead: no reserved space, no aspect ratio, no height ceiling.
    *
    * Padding not given in `options` follows the `--mejiro-page-pad-x`,
    * `--mejiro-page-pad-y` and `--mejiro-page-pad-bottom` custom properties the
-   * container inherits, so the layout matches the inset the reader stylesheet
-   * draws (it narrows on small screens); without the stylesheet it falls back
-   * to {@link DEFAULT_PAGE_PADDING}.
+   * container inherits, and `fill` follows `--mejiro-page-fit`, so the layout
+   * matches what the reader stylesheet draws (it narrows the padding on small
+   * screens and fills a phone-sized one); without the stylesheet they fall
+   * back to {@link DEFAULT_PAGE_PADDING} and `false`.
    *
    * @param container - DOM element representing the reading surface.
    * @param options - Page geometry and padding overrides. Defaults to
@@ -607,7 +615,7 @@ export class MejiroBook {
     }
     // The reader stylesheet draws the page inset; laying out for another one
     // would place text and image exclusion off the drawn page.
-    const drawn = stylesheetPagePadding(container);
+    const drawn = stylesheetPageMetrics(container);
     const paddingX = options?.paddingX ?? drawn.x ?? DEFAULT_PAGE_PADDING.paddingX;
     const paddingY = options?.paddingY ?? drawn.y ?? DEFAULT_PAGE_PADDING.paddingY;
     const paddingBottom =
@@ -615,29 +623,37 @@ export class MejiroBook {
     const aspect = options?.aspect ?? DEFAULT_PAGE_GEOMETRY.aspect;
     const minWidth = options?.minWidth ?? DEFAULT_PAGE_GEOMETRY.minWidth;
     const minHeight = options?.minHeight ?? DEFAULT_PAGE_GEOMETRY.minHeight;
-    const maxHeight = options?.maxHeight ?? DEFAULT_PAGE_GEOMETRY.maxHeight;
-    const headerOffset = options?.headerOffset ?? DEFAULT_PAGE_GEOMETRY.headerOffset;
-    const gutterOffset = options?.gutterOffset ?? DEFAULT_PAGE_GEOMETRY.gutterOffset;
+    const fill = options?.fill ?? drawn.fill ?? false;
+    const maxHeight =
+      options?.maxHeight ?? (fill ? Number.POSITIVE_INFINITY : DEFAULT_PAGE_GEOMETRY.maxHeight);
+    const headerOffset = options?.headerOffset ?? (fill ? 0 : DEFAULT_PAGE_GEOMETRY.headerOffset);
+    const gutterOffset = options?.gutterOffset ?? (fill ? 0 : DEFAULT_PAGE_GEOMETRY.gutterOffset);
     const columns = options?.columns ?? 2;
+    const { fontSize } = this.opts;
 
     const availH = container.clientHeight - headerOffset;
-    const availW = container.clientWidth - gutterOffset;
+    // A two-page spread shares the width across both pages.
+    const availW = Math.floor((container.clientWidth - gutterOffset) / columns);
 
-    let h = Math.min(availH, maxHeight);
-    let w = Math.round(h / aspect);
-    // Bound the page width by the container: a two-page spread shares the width
-    // across both pages, a single-page reader gets the full width.
-    if (w * columns > availW) {
-      w = Math.floor(availW / columns);
-      h = Math.round(w * aspect);
-    }
-    w = Math.max(w, minWidth);
-    h = Math.max(h, minHeight);
+    // A container too narrow for the page shape keeps the height and narrows
+    // the page; one short of the minimum height takes the lost area back in width.
+    const fitH = Math.max(Math.min(availH, maxHeight), Math.min(minHeight, availH));
+    const widthFloor =
+      fitH > 0 && fitH < minHeight ? Math.ceil((minWidth * minHeight) / fitH) : minWidth;
+    const fitW = fill ? availW : Math.min(availW, Math.max(Math.round(fitH / aspect), widthFloor));
+    const fitContentW = fitW - paddingX * 2;
+    const fitContentH = fitH - paddingY - paddingBottom;
+    const readable =
+      fitContentW > 0 &&
+      fitContentH > 0 &&
+      fitContentW * fitContentH >= MIN_FITTED_CONTENT_EMS * fontSize * fontSize;
+    const w = readable ? fitW : Math.max(fitW, minWidth);
+    const h = readable ? fitH : Math.max(fitH, minHeight);
 
     const contentHeight = h - paddingY - paddingBottom;
     const geometry: PageGeometry = {
       pageWidth: w,
-      lineWidth: verticalLineWidth(contentHeight, this.opts.fontSize),
+      lineWidth: verticalLineWidth(contentHeight, fontSize),
       paddingX,
       paddingY,
       pageHeight: h,
@@ -912,23 +928,34 @@ export class MejiroBook {
 }
 
 /**
- * Page padding the reader stylesheet applies around `container`, read from the
- * `--mejiro-page-pad-*` custom properties it inherits. A side is `undefined`
- * when no stylesheet sets it.
+ * Smallest content box, in square ems, a page is shrunk to so that it fits its
+ * container: about fifty characters at the default line spacing. Below it one
+ * chapter paginates into thousands of pages, so the minimum page is kept.
  */
-function stylesheetPagePadding(container: HTMLElement): {
+const MIN_FITTED_CONTENT_EMS = 100;
+
+/**
+ * Page padding the reader stylesheet draws, and whether it has the page fill
+ * its surface, read from the `--mejiro-page-pad-*` and `--mejiro-page-fit`
+ * custom properties `container` inherits. A value is `undefined` when no
+ * stylesheet sets it.
+ */
+function stylesheetPageMetrics(container: HTMLElement): {
   x?: number;
   y?: number;
   bottom?: number;
+  fill?: boolean;
 } {
   const style = getComputedStyle(container);
   const read = (name: string): number | undefined => {
     const value = Number.parseFloat(style.getPropertyValue(name));
     return Number.isFinite(value) ? value : undefined;
   };
+  const fit = style.getPropertyValue('--mejiro-page-fit').trim();
   return {
     x: read('--mejiro-page-pad-x'),
     y: read('--mejiro-page-pad-y'),
     bottom: read('--mejiro-page-pad-bottom'),
+    fill: fit ? fit === 'fill' : undefined,
   };
 }

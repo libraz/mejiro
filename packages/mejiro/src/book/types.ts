@@ -230,24 +230,44 @@ export interface FitPageSizeOptions {
    * `--mejiro-page-pad-bottom`, then {@link DEFAULT_PAGE_PADDING}.
    */
   paddingBottom?: number;
-  /** Page aspect ratio (height / width). @defaultValue 1.45 */
+  /**
+   * Page aspect ratio (height / width) in a container with room for it. A
+   * container too narrow for that shape keeps the page height and narrows the
+   * page instead. @defaultValue 1.45
+   */
   aspect?: number;
-  /** Minimum page width in pixels. @defaultValue 280 */
+  /**
+   * Minimum page width in pixels. Gives way to a narrower container, unless
+   * that leaves a page too small to read. @defaultValue 280
+   */
   minWidth?: number;
-  /** Minimum page height in pixels. @defaultValue 400 */
+  /**
+   * Minimum page height in pixels. Gives way to a shorter container, unless
+   * that leaves a page too small to read; a page left shorter is widened to
+   * the area of the minimum page, where the container has the width.
+   * @defaultValue 400
+   */
   minHeight?: number;
-  /** Maximum page height in pixels. @defaultValue 780 */
+  /** Maximum page height in pixels. @defaultValue 780, or none with `fill` */
   maxHeight?: number;
   /**
-   * Pixels reserved at the top of the container for header chrome.
-   * @defaultValue 56
+   * Vertical pixels of the container kept free of the page (header chrome,
+   * page indicator). @defaultValue 56, or 0 with `fill`
    */
   headerOffset?: number;
   /**
-   * Horizontal pixels reserved across the container (gutter between/around the two pages).
-   * @defaultValue 48
+   * Horizontal pixels of the container kept free of the spread, both sides
+   * together. @defaultValue 48, or 0 with `fill`
    */
   gutterOffset?: number;
+  /**
+   * The page takes the whole container, split across `columns`: `aspect` is
+   * not applied, and `maxHeight`, `headerOffset` and `gutterOffset` default to
+   * none. Defaults to whether the `--mejiro-page-fit` custom property the
+   * container inherits from the reader stylesheet is `fill`, as it is on a
+   * phone-sized viewport, then `false`.
+   */
+  fill?: boolean;
   /**
    * Number of page columns the spread occupies horizontally. Use `1` for a
    * single-page reader so the page width is derived from the full container
