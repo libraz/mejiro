@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>mejiro — React Demo</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -272,6 +272,12 @@
         height: auto;
         border-left: 0;
         border-top: 1px solid rgba(42, 37, 33, 0.18);
+      }
+    }
+    /* Phone: the reader fills the screen; the options stay below it. */
+    @media (max-width: 599px) {
+      .demo-shell {
+        grid-template-rows: 100dvh auto;
       }
     }
   </style>

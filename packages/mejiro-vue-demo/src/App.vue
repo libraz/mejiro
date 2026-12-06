@@ -1,9 +1,16 @@
 <script setup lang="ts">
-import { formatDialogueLineBreaks, type ManuscriptChapter, normalizeText } from '@libraz/mejiro';
+import {
+  formatDialogueLineBreaks,
+  type ManuscriptChapter,
+  type MejiroReaderPreferences,
+  normalizeText,
+  type PageTurnEffect,
+} from '@libraz/mejiro';
 import { DEFAULT_HEADING_STYLES } from '@libraz/mejiro/book';
 import type { InlineAnnotation } from '@libraz/mejiro/browser';
 import type { EditableEpubChapter, EditableParagraphBlock } from '@libraz/mejiro/epub';
-import type { MejiroChapterNavMode, PageNumberDisplay } from '@libraz/mejiro-vue';
+import type { MejiroPageFurniture } from '@libraz/mejiro/render';
+import type { MejiroChapterNavMode, MejiroSpreadMode, PageNumberDisplay } from '@libraz/mejiro-vue';
 import {
   MejiroNotationHighlighter,
   MejiroReader,
@@ -57,6 +64,9 @@ const customManuscript = computed(() =>
 const customCurrentBody = computed(() => customChapters.value[customSelected.value]?.body ?? '');
 const customCurrentTitle = computed(() => customChapters.value[customSelected.value]?.title ?? '');
 
+/** A phone-sized viewport at load starts the viewer as a single-page, immersive pocket reader. */
+const COMPACT_AT_LOAD = window.matchMedia('(max-width: 599px)').matches;
+
 // The header is drawn only when the reader gets a `title`; `title` here toggles passing one.
 const READER_TITLE = 'mejiro';
 const showTitle = ref(true);
@@ -65,6 +75,22 @@ const showImageOverlayButton = ref(true);
 const showStats = ref(true);
 const enableKeyboard = ref(true);
 const showPageIndicator = ref(true);
+const immersive = ref(COMPACT_AT_LOAD);
+const showPageSlider = ref(COMPACT_AT_LOAD);
+const showPageFurniture = ref(COMPACT_AT_LOAD);
+const enableChapterAdvance = ref(true);
+const spreadMode = ref<MejiroSpreadMode>(COMPACT_AT_LOAD ? 'single' : 'double');
+const spreadModes: MejiroSpreadMode[] = ['double', 'single', 'auto'];
+const preferences = ref<MejiroReaderPreferences>({
+  turnEffect: COMPACT_AT_LOAD ? 'curl' : 'fade',
+});
+const turnEffects: PageTurnEffect[] = ['curl', 'slide', 'fade', 'none'];
+
+/** Header and footer items drawn on each page while the `pageFurniture` toggle is on. */
+const PAGE_FURNITURE: MejiroPageFurniture = {
+  header: { left: ['chapterTitle'], right: ['bookTitle'] },
+  footer: { left: ['pagesLeft'], right: ['pageNumber', 'percent'] },
+};
 const pageNumbers = ref<PageNumberDisplay>('both');
 const pageNumberModes: PageNumberDisplay[] = ['both', 'right', 'left', 'none'];
 const chapterNavMode = ref<MejiroChapterNavMode>('panel');
@@ -77,6 +103,10 @@ const chromeOptions = [
   { key: 'showStats', model: showStats },
   { key: 'enableKeyboard', model: enableKeyboard },
   { key: 'showPageIndicator', model: showPageIndicator },
+  { key: 'immersive', model: immersive },
+  { key: 'showPageSlider', model: showPageSlider },
+  { key: 'pageFurniture', model: showPageFurniture },
+  { key: 'enableChapterAdvance', model: enableChapterAdvance },
 ];
 
 const headerDependentOptions = ['showSettings', 'showImageOverlayButton', 'showStats'];
@@ -308,6 +338,12 @@ function setPreviewChapter(nextChapter: number): void {
         :enable-keyboard="enableKeyboard"
         :show-page-indicator="showPageIndicator"
         :page-numbers="pageNumbers"
+        :spread-mode="spreadMode"
+        :immersive="immersive"
+        v-model:preferences="preferences"
+        :page-furniture="showPageFurniture ? PAGE_FURNITURE : undefined"
+        :show-page-slider="showPageSlider"
+        :enable-chapter-advance="enableChapterAdvance"
       />
       <MejiroReader
         v-else-if="mode === 'custom'"
@@ -379,6 +415,34 @@ function setPreviewChapter(nextChapter: number): void {
           </label>
         </div>
         <div class="demo-option-group">
+          <span class="demo-option-label">spreadMode</span>
+          <div class="demo-segments">
+            <button
+              v-for="value in spreadModes"
+              :key="value"
+              type="button"
+              :class="{ 'is-active': spreadMode === value }"
+              @click="spreadMode = value"
+            >
+              {{ value }}
+            </button>
+          </div>
+        </div>
+        <div class="demo-option-group">
+          <span class="demo-option-label">turnEffect</span>
+          <div class="demo-segments">
+            <button
+              v-for="effect in turnEffects"
+              :key="effect"
+              type="button"
+              :class="{ 'is-active': (preferences.turnEffect ?? 'fade') === effect }"
+              @click="preferences = { ...preferences, turnEffect: effect }"
+            >
+              {{ effect }}
+            </button>
+          </div>
+        </div>
+        <div class="demo-option-group">
           <span class="demo-option-label">pageNumbers</span>
           <div class="demo-segments">
             <button
@@ -416,6 +480,12 @@ function setPreviewChapter(nextChapter: number): void {
   :enable-keyboard="{{ enableKeyboard }}"
   :show-page-indicator="{{ showPageIndicator }}"
   page-numbers="{{ pageNumbers }}"
+  spread-mode="{{ spreadMode }}"
+  :immersive="{{ immersive }}"
+  v-model:preferences="{{ JSON.stringify(preferences) }}"
+  :page-furniture="{{ showPageFurniture ? JSON.stringify(PAGE_FURNITURE) : 'undefined' }}"
+  :show-page-slider="{{ showPageSlider }}"
+  :enable-chapter-advance="{{ enableChapterAdvance }}"
 /&gt;</pre>
       </template>
 

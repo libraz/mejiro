@@ -1,4 +1,10 @@
-import { formatDialogueLineBreaks, type ManuscriptChapter, normalizeText } from '@libraz/mejiro';
+import {
+  formatDialogueLineBreaks,
+  type ManuscriptChapter,
+  type MejiroReaderPreferences,
+  normalizeText,
+  type PageTurnEffect,
+} from '@libraz/mejiro';
 import { DEFAULT_HEADING_STYLES } from '@libraz/mejiro/book';
 import type { InlineAnnotation } from '@libraz/mejiro/browser';
 import type {
@@ -6,6 +12,7 @@ import type {
   EditableEpubChapter,
   EditableParagraphBlock,
 } from '@libraz/mejiro/epub';
+import type { MejiroPageFurniture } from '@libraz/mejiro/render';
 import {
   type MejiroChapterNavMode,
   type MejiroLocale,
@@ -41,6 +48,9 @@ type DemoMode = 'viewer' | 'create' | 'edit' | 'custom';
 /** The header is drawn only when the reader gets a `title`; `title` here toggles passing one. */
 const READER_TITLE = 'mejiro';
 
+/** A phone-sized viewport at load starts the viewer as a single-page, immersive pocket reader. */
+const COMPACT_AT_LOAD = window.matchMedia('(max-width: 599px)').matches;
+
 type ReaderChromeOptions = {
   title: boolean;
   showSettings: boolean;
@@ -48,6 +58,10 @@ type ReaderChromeOptions = {
   showStats: boolean;
   enableKeyboard: boolean;
   showPageIndicator: boolean;
+  immersive: boolean;
+  showPageSlider: boolean;
+  pageFurniture: boolean;
+  enableChapterAdvance: boolean;
 };
 
 const DEFAULT_CHROME_OPTIONS: ReaderChromeOptions = {
@@ -57,6 +71,16 @@ const DEFAULT_CHROME_OPTIONS: ReaderChromeOptions = {
   showStats: true,
   enableKeyboard: true,
   showPageIndicator: true,
+  immersive: COMPACT_AT_LOAD,
+  showPageSlider: COMPACT_AT_LOAD,
+  pageFurniture: COMPACT_AT_LOAD,
+  enableChapterAdvance: true,
+};
+
+/** Header and footer items drawn on each page while the `pageFurniture` toggle is on. */
+const PAGE_FURNITURE: MejiroPageFurniture = {
+  header: { left: ['chapterTitle'], right: ['bookTitle'] },
+  footer: { left: ['pagesLeft'], right: ['pageNumber', 'percent'] },
 };
 
 const HEADER_DEPENDENT_OPTIONS: (keyof ReaderChromeOptions)[] = [
@@ -71,6 +95,7 @@ const SPREAD_MODES: MejiroSpreadMode[] = ['double', 'single', 'auto'];
 const PAGE_NUMBER_MODES: PageNumberDisplay[] = ['both', 'right', 'left', 'none'];
 const THEMES: MejiroThemeName[] = ['light', 'dark', 'sepia', 'high-contrast', 'auto'];
 const LOCALES: MejiroLocale[] = ['en', 'ja'];
+const TURN_EFFECTS: PageTurnEffect[] = ['curl', 'slide', 'fade', 'none'];
 
 const DEFAULT_DRAFT = `これは｜漢字《かんじ》のルビ例です。
 
@@ -111,7 +136,12 @@ export default function App() {
   const [chrome, setChrome] = useState(DEFAULT_CHROME_OPTIONS);
   const [chapterNavMode, setChapterNavMode] = useState<MejiroChapterNavMode>('panel');
   const [readerMode, setReaderMode] = useState<MejiroReaderMode>('paginated');
-  const [spreadMode, setSpreadMode] = useState<MejiroSpreadMode>('double');
+  const [spreadMode, setSpreadMode] = useState<MejiroSpreadMode>(
+    COMPACT_AT_LOAD ? 'single' : 'double',
+  );
+  const [preferences, setPreferences] = useState<MejiroReaderPreferences>({
+    turnEffect: COMPACT_AT_LOAD ? 'curl' : 'fade',
+  });
   const [pageNumbers, setPageNumbers] = useState<PageNumberDisplay>('both');
   const [theme, setTheme] = useState<MejiroThemeName>('light');
   const [locale, setLocale] = useState<MejiroLocale>('en');
@@ -303,6 +333,12 @@ export default function App() {
             enableKeyboard={chrome.enableKeyboard}
             showPageIndicator={chrome.showPageIndicator}
             pageNumbers={pageNumbers}
+            immersive={chrome.immersive}
+            preferences={preferences}
+            onPreferencesChange={setPreferences}
+            pageFurniture={chrome.pageFurniture ? PAGE_FURNITURE : undefined}
+            showPageSlider={chrome.showPageSlider}
+            enableChapterAdvance={chrome.enableChapterAdvance}
           />
         ) : previewBook ? (
           <MejiroReader
@@ -398,6 +434,23 @@ export default function App() {
               </div>
             </div>
             <div className="demo-option-group">
+              <span className="demo-option-label">turnEffect</span>
+              <div className="demo-segments">
+                {TURN_EFFECTS.map((effect) => (
+                  <button
+                    type="button"
+                    key={effect}
+                    className={(preferences.turnEffect ?? 'fade') === effect ? 'is-active' : ''}
+                    onClick={() =>
+                      setPreferences((current) => ({ ...current, turnEffect: effect }))
+                    }
+                  >
+                    {effect}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="demo-option-group">
               <span className="demo-option-label">pageNumbers</span>
               <div className="demo-segments">
                 {PAGE_NUMBER_MODES.map((value) => (
@@ -471,6 +524,11 @@ export default function App() {
   showStats={${effectiveOption('showStats')}}
   enableKeyboard={${chrome.enableKeyboard}}
   showPageIndicator={${chrome.showPageIndicator}}
+  immersive={${chrome.immersive}}
+  preferences={${JSON.stringify(preferences)}}
+  pageFurniture={${chrome.pageFurniture ? JSON.stringify(PAGE_FURNITURE) : 'undefined'}}
+  showPageSlider={${chrome.showPageSlider}}
+  enableChapterAdvance={${chrome.enableChapterAdvance}}
 />`}</pre>
           </>
         )}
