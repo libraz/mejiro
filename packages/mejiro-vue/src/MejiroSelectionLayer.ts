@@ -18,6 +18,7 @@ export const MejiroSelectionLayer = defineComponent({
      * A rectangle may carry its own `color`, which becomes that rectangle's
      * fill. Entries without one take the fill from the shipped stylesheet
      * (`.mejiro-selection-rect`, themeable via `--mejiro-selection-bg`).
+     * A rectangle marked `live` gets `data-mejiro-selection="live"`.
      */
     rects: {
       type: Array as PropType<readonly SelectionRect[]>,
@@ -42,6 +43,7 @@ export const MejiroSelectionLayer = defineComponent({
         children.push(
           h('div', {
             class: props.rectClass,
+            'data-mejiro-selection': r.live ? 'live' : undefined,
             style: {
               position: 'absolute',
               width: `${r.width}px`,

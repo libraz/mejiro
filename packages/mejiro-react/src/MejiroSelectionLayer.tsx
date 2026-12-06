@@ -16,6 +16,7 @@ export interface MejiroSelectionLayerProps extends ComponentPropsWithoutRef<'div
    * A rectangle may carry its own `color`, which becomes that rectangle's
    * fill. Entries without one take the fill from the shipped stylesheet
    * (`.mejiro-selection-rect`, themeable via `--mejiro-selection-bg`).
+   * A rectangle marked `live` gets `data-mejiro-selection="live"`.
    */
   rects: readonly SelectionRect[];
   /** Which page-side this layer is rendered into. */
@@ -67,6 +68,7 @@ export const MejiroSelectionLayer = forwardRef<HTMLDivElement, MejiroSelectionLa
               // biome-ignore lint/suspicious/noArrayIndexKey: selection rects have no stable identity
               key={i}
               className={rectClass}
+              data-mejiro-selection={r.live ? 'live' : undefined}
               style={{
                 position: 'absolute',
                 width: r.width,

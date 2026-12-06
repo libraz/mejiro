@@ -13,11 +13,14 @@ import {
   normalizeFontFamily,
 } from '@libraz/mejiro/browser';
 import {
+  AXIS_SLOP_PX,
+  createLongPress,
   type MejiroTapZones,
   type PageFurnitureText,
   type ResolvedPageFurniture,
   resolveTapZones,
   type TapZoneAction,
+  tapZoneAt,
   turnDirectionOfDrag,
 } from '@libraz/mejiro/render';
 import {
@@ -25,6 +28,7 @@ import {
   defineComponent,
   getCurrentInstance,
   h,
+  onBeforeUnmount,
   type PropType,
   ref,
   toRaw,
@@ -46,10 +50,18 @@ export type { PageHeaderData };
 export interface SelectionRect extends AnchorRect {
   /** CSS colour that fills this rectangle; the stylesheet's selection fill when absent. */
   color?: string;
+  /** Highlight this rectangle belongs to. A tap inside it is reported through `highlight-select`. */
+  id?: string;
+  /** Marks a rectangle of the selection being made rather than a saved highlight. */
+  live?: boolean;
 }
 
 /** A reader-side highlight over a range of one chapter. */
 export interface ReaderAnnotation {
+  /** Identifier of the highlight; without one it is drawn but cannot be tapped. */
+  id?: string;
+  /** Note attached to the highlight, carried for the host. */
+  note?: string;
   /** Zero-based index of the chapter the range lies in. */
   chapterIndex: number;
   /** Start of the highlighted range. */
@@ -62,6 +74,33 @@ export interface ReaderAnnotation {
 
 const OVERLAY_SELECTOR = '.mejiro-reader-image-overlay';
 const CONTENT_SELECTOR = '.mejiro-reader-page-content';
+const HANDLE_SELECTOR = '.mejiro-selection-handle';
+/** Controls of their own that a selectable press must not start a selection on. */
+const FOREIGN_SELECTOR = `a, button:not(.mejiro-reader-nav-zone), ${OVERLAY_SELECTOR}`;
+/** Side of a selection handle's square hit area, in CSS pixels. */
+const HANDLE_HIT_PX = 44;
+
+/** A selection drag in progress; `fixed` stays put while the `moving` end follows the pointer. */
+interface SelectionSession {
+  kind: 'press' | 'long-press' | 'handle';
+  pointerId: number;
+  fixed: InChapterAnchor;
+  moving: 'start' | 'end';
+  range: AnchorRange | null;
+}
+
+/** A touch or pen press on text, waiting for the long press. */
+interface PendingPress {
+  anchor: InChapterAnchor;
+  pointerId: number;
+  el: HTMLElement;
+  x: number;
+  y: number;
+}
+
+function sameAnchor(a: InChapterAnchor, b: InChapterAnchor): boolean {
+  return a.paragraphIndex === b.paragraphIndex && a.charIndex === b.charIndex;
+}
 
 const ZONE_LABEL_KEYS = {
   next: 'nextSpread',
@@ -89,6 +128,24 @@ function contentAtPoint(root: HTMLElement, x: number, y: number): HTMLElement | 
     if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return content;
   }
   return null;
+}
+
+/** A client point in spread-local coordinates, with the page it falls on. */
+function spreadPointAt(
+  root: HTMLElement,
+  x: number,
+  y: number,
+): { point: SpreadPoint; side: 'right' | 'left' } | null {
+  const content = contentAtPoint(root, x, y);
+  if (!content) return null;
+  const pageEl = content.closest<HTMLElement>('.mejiro-reader-page');
+  const isRight = pageEl?.classList.contains('mejiro-reader-page--right') ?? true;
+  const rect = content.getBoundingClientRect();
+  const offsetX = x - rect.left;
+  return {
+    point: { x: isRight ? offsetX : offsetX - rect.width, y: y - rect.top },
+    side: isRight ? 'right' : 'left',
+  };
 }
 
 /**
@@ -206,6 +263,23 @@ export const MejiroSpread = defineComponent({
      * technology and focus (for a decorative copy). @defaultValue true
      */
     interactive: { type: Boolean, default: true },
+    /**
+     * How a selection starts. `'press'` starts it on any press on the text.
+     * `'long-press'` starts it from a touch or pen held still for `LONG_PRESS_MS`
+     * (a mouse still starts on press), anywhere `anchorAtCoord` finds text; the
+     * root then gets `.mejiro-reader-spread--selectable` and taps are resolved by
+     * position with `tapZoneAt` rather than by the zone buttons.
+     * @defaultValue 'press'
+     */
+    selectionTrigger: {
+      type: String as PropType<'press' | 'long-press'>,
+      default: 'press',
+    },
+    /**
+     * Current selection. Together with `layout`, draws a handle at each end
+     * that drags only that end.
+     */
+    selection: { type: Object as PropType<AnchorRange | null>, default: undefined },
   },
   emits: {
     /** The previous-page zone was activated. */
@@ -220,6 +294,12 @@ export const MejiroSpread = defineComponent({
     'image-close': (_id: string) => true,
     /** The drag selection changed; `null` when a new drag starts. */
     'update:selection': (_range: AnchorRange | null) => true,
+    /** A selection drag or a handle drag began. */
+    'selection-start': () => true,
+    /** That drag ended, with the range it left, or `null` when empty. */
+    'selection-end': (_range: AnchorRange | null) => true,
+    /** A tap landed inside a `selectionRects` entry that carries an `id`; replaces the tap zone action. */
+    'highlight-select': (_id: string) => true,
     /** A horizontal swipe over the spread. */
     swipe: (_direction: 'next' | 'prev') => true,
     /** A tap on the surface that hit no control, or a tap zone assigned `'chrome'` was activated. */
@@ -228,21 +308,20 @@ export const MejiroSpread = defineComponent({
   setup(props, { emit, slots }) {
     const messages = useI18n();
     const instance = getCurrentInstance();
-    let selection: { start: InChapterAnchor; pointerId: number } | null = null;
+    let selection: SelectionSession | null = null;
+    let pending: PendingPress | null = null;
+    let pointerType = '';
+    // Set when a press ends as a selection or moves too far to be a tap; its click is dropped.
+    let swallowClick = false;
+    const longPress = createLongPress(fire);
+    onBeforeUnmount(() => longPress.dispose());
 
     // By coordinates, not by target: once the spread captures the pointer, every
     // event targets the spread root, which no page content is an ancestor of.
     function resolvePointer(e: PointerEvent): InChapterAnchor | null {
       if (!props.anchorAtCoord) return null;
-      const content = contentAtPoint(e.currentTarget as HTMLElement, e.clientX, e.clientY);
-      if (!content) return null;
-      const pageEl = content.closest<HTMLElement>('.mejiro-reader-page');
-      const isRight = pageEl?.classList.contains('mejiro-reader-page--right') ?? true;
-      const rect = content.getBoundingClientRect();
-      const offsetX = e.clientX - rect.left;
-      const offsetY = e.clientY - rect.top;
-      const spreadX = isRight ? offsetX : offsetX - rect.width;
-      return props.anchorAtCoord({ x: spreadX, y: offsetY });
+      const hit = spreadPointAt(e.currentTarget as HTMLElement, e.clientX, e.clientY);
+      return hit ? props.anchorAtCoord(hit.point) : null;
     }
 
     // A declared emit never reaches `attrs`, so the presence of an
@@ -271,28 +350,155 @@ export const MejiroSpread = defineComponent({
       return vnodeProps?.onSurfaceTap != null || vnodeProps?.onSurfaceTapOnce != null;
     }
 
+    function hasHighlightHandler(): boolean {
+      const vnodeProps = instance?.vnode.props as Record<string, unknown> | null | undefined;
+      return vnodeProps?.onHighlightSelect != null || vnodeProps?.onHighlightSelectOnce != null;
+    }
+
+    function selectable(): boolean {
+      return selectionEnabled() && props.selectionTrigger === 'long-press';
+    }
+
     const zones = computed(() => resolveTapZones(props.tapZones, props.pageProgressionDirection));
+
+    function runTapAction(action: TapZoneAction): void {
+      if (action === 'chrome') emit('surface-tap');
+      else if (action === 'next') emit('next');
+      else if (action === 'prev') emit('prev');
+    }
+
+    /** Id of the tappable highlight under a client point, if any. */
+    function highlightAt(root: HTMLElement, x: number, y: number): string | null {
+      const hit = spreadPointAt(root, x, y);
+      if (!hit) return null;
+      const { point, side } = hit;
+      for (const r of visibleRects.value ?? []) {
+        if (r.id == null || r.side !== side) continue;
+        if (
+          point.x >= r.x &&
+          point.x <= r.x + r.width &&
+          point.y >= r.y &&
+          point.y <= r.y + r.height
+        ) {
+          return r.id;
+        }
+      }
+      return null;
+    }
+
+    /** A tap: a highlight under it wins, then the zone action (by position when `byZone`, else the centre's). */
+    function tapAt(root: HTMLElement, x: number, y: number, byZone: boolean): void {
+      const id = hasHighlightHandler() ? highlightAt(root, x, y) : null;
+      if (id != null) {
+        emit('highlight-select', id);
+        return;
+      }
+      if (!byZone) {
+        runTapAction(zones.value.center);
+        return;
+      }
+      const r = root.getBoundingClientRect();
+      runTapAction(tapZoneAt((x - r.left) / r.width, zones.value));
+    }
+
+    function startSession(el: HTMLElement, session: SelectionSession): void {
+      selection = session;
+      el.setPointerCapture(session.pointerId);
+      emit('selection-start');
+    }
+
+    function fire(): void {
+      const press = pending;
+      pending = null;
+      if (!press || selection) return;
+      const { anchor } = press;
+      const range = {
+        start: anchor,
+        end: { paragraphIndex: anchor.paragraphIndex, charIndex: anchor.charIndex + 1 },
+      };
+      gestureStart.value = null;
+      startSession(press.el, {
+        kind: 'long-press',
+        pointerId: press.pointerId,
+        fixed: anchor,
+        moving: 'end',
+        range,
+      });
+      emit('update:selection', range);
+    }
+
+    function startHandleDrag(e: PointerEvent, handle: HTMLElement): void {
+      const current = props.selection;
+      if (!current) return;
+      const moving = handle.classList.contains('mejiro-selection-handle--start') ? 'start' : 'end';
+      e.preventDefault();
+      startSession(e.currentTarget as HTMLElement, {
+        kind: 'handle',
+        pointerId: e.pointerId,
+        fixed: moving === 'start' ? current.end : current.start,
+        moving,
+        range: current,
+      });
+    }
 
     function handlePointerDown(e: PointerEvent): void {
       if (!selectionEnabled() || selection) return;
-      // Only a press on the text starts a selection; buttons and overlays keep theirs.
-      if (!(e.target as HTMLElement | null)?.closest(CONTENT_SELECTOR)) return;
+      const target = e.target as HTMLElement | null;
+      const handle = target?.closest<HTMLElement>(HANDLE_SELECTOR);
+      if (handle) {
+        startHandleDrag(e, handle);
+        return;
+      }
+      if (selectable()) {
+        if (!isPrimaryPointerPress(e) || target?.closest(FOREIGN_SELECTOR)) return;
+      } else if (!target?.closest(CONTENT_SELECTOR)) {
+        // Only a press on the text starts a selection; buttons and overlays keep theirs.
+        return;
+      }
       const anchor = resolvePointer(e);
       if (!anchor) return;
+      if (selectable() && (e.pointerType === 'touch' || e.pointerType === 'pen')) {
+        const { pointerId, clientX: x, clientY: y } = e;
+        pending = { anchor, pointerId, el: e.currentTarget as HTMLElement, x, y };
+        longPress.down(x, y);
+        return;
+      }
       e.preventDefault();
-      selection = { start: anchor, pointerId: e.pointerId };
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      startSession(e.currentTarget as HTMLElement, {
+        kind: 'press',
+        pointerId: e.pointerId,
+        fixed: anchor,
+        moving: 'end',
+        range: null,
+      });
       emit('update:selection', null);
     }
 
     function handlePointerMove(e: PointerEvent): void {
+      if (pending && e.pointerId === pending.pointerId) {
+        longPress.move(e.clientX, e.clientY);
+        // A press that moved far enough to have an axis is a drag, never a long press or a tap.
+        if (Math.hypot(e.clientX - pending.x, e.clientY - pending.y) >= AXIS_SLOP_PX) {
+          pending = null;
+          swallowClick = true;
+        }
+      }
       const session = selection;
       if (!session || e.pointerId !== session.pointerId) return;
       const end = resolvePointer(e);
-      if (!end) return;
-      const { start } = session;
-      if (end.paragraphIndex === start.paragraphIndex && end.charIndex === start.charIndex) return;
-      emit('update:selection', { start, end });
+      if (!end || sameAnchor(end, session.fixed)) return;
+      const range =
+        session.moving === 'end'
+          ? { start: session.fixed, end }
+          : { start: end, end: session.fixed };
+      session.range = range;
+      emit('update:selection', range);
+    }
+
+    function endPress(e: PointerEvent): void {
+      if (pending?.pointerId !== e.pointerId) return;
+      pending = null;
+      longPress.end();
     }
 
     // The one teardown path: pointerup, pointercancel and lost capture all end here, once.
@@ -302,6 +508,17 @@ export const MejiroSpread = defineComponent({
       selection = null;
       const el = e.currentTarget as HTMLElement;
       if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+      const { range } = session;
+      const empty = range == null || sameAnchor(range.start, range.end);
+      if (session.kind !== 'press' || (selectable() && !empty)) swallowClick = true;
+      emit('selection-end', empty ? null : range);
+    }
+
+    /** Whether the press `e` ends belongs to a selection that keeps it from being a swipe or a tap. */
+    function ownedBySelection(e: PointerEvent): boolean {
+      const session = selection;
+      if (!session || session.pointerId !== e.pointerId) return false;
+      return selectable() || session.kind === 'handle';
     }
 
     const gestureStart = ref<{ x: number; y: number } | null>(null);
@@ -329,31 +546,47 @@ export const MejiroSpread = defineComponent({
         emit('swipe', turnDirectionOfDrag(dx, props.pageProgressionDirection));
         return;
       }
-      if (ax < TAP_MOVE_THRESHOLD && ay < TAP_MOVE_THRESHOLD) {
+      // A selectable spread resolves taps from the click, by position.
+      if (!selectable() && ax < TAP_MOVE_THRESHOLD && ay < TAP_MOVE_THRESHOLD) {
         const target = e.target as HTMLElement | null;
         if (target?.closest(`button, a, ${OVERLAY_SELECTOR}`)) return;
-        const center = zones.value.center;
-        if (center === 'chrome') emit('surface-tap');
-        else if (center === 'next') emit('next');
-        else if (center === 'prev') emit('prev');
+        tapAt(e.currentTarget as HTMLElement, e.clientX, e.clientY, false);
       }
     }
-    function suppressSwipeClick(e: MouseEvent): void {
-      if (!swiped) return;
+    function handleClickCapture(e: MouseEvent): void {
+      const fired = longPress.takeClick();
+      const swallow = fired || swallowClick || swiped;
+      swallowClick = false;
       swiped = false;
+      if (!swallow) return;
       e.preventDefault();
       e.stopPropagation();
     }
+    function handleSelectableClick(e: MouseEvent): void {
+      // A zone button reached from the keyboard runs its own action.
+      if ((e.target as HTMLElement | null)?.closest(`button, a, ${OVERLAY_SELECTOR}`)) return;
+      tapAt(e.currentTarget as HTMLElement, e.clientX, e.clientY, true);
+    }
+    function handleContextMenu(e: MouseEvent): void {
+      if (pointerType !== 'touch' && pointerType !== 'pen') return;
+      e.preventDefault();
+      if (pending) longPress.menu();
+    }
     function combinedPointerDown(e: PointerEvent): void {
+      swallowClick = false;
+      pointerType = e.pointerType;
       handleGesturePointerDown(e);
       if (selectionEnabled()) handlePointerDown(e);
     }
     function combinedPointerUp(e: PointerEvent): void {
-      handleGesturePointerUp(e);
+      endPress(e);
+      if (ownedBySelection(e)) gestureStart.value = null;
+      else handleGesturePointerUp(e);
       endSelection(e);
     }
     // A cancelled press is neither a tap nor a swipe.
     function combinedPointerCancel(e: PointerEvent): void {
+      endPress(e);
       gestureStart.value = null;
       endSelection(e);
     }
@@ -458,8 +691,14 @@ export const MejiroSpread = defineComponent({
                   style: contentStyle,
                 }),
                 visibleRects.value && visibleRects.value.length > 0
-                  ? h(MejiroSelectionLayer, { rects: visibleRects.value, side })
+                  ? h(MejiroSelectionLayer, {
+                      key: 'selection-layer',
+                      rects: visibleRects.value,
+                      side,
+                    })
                   : null,
+                renderHandle('start', side),
+                renderHandle('end', side),
               ],
             ),
           ]),
@@ -467,6 +706,38 @@ export const MejiroSpread = defineComponent({
           ...overlays,
         ],
       );
+    }
+
+    const handleRects = computed(() => {
+      const layout = toRaw(props.layout);
+      return selectionEnabled() && props.selection && layout
+        ? layout.selectionRects(props.selection)
+        : [];
+    });
+
+    // Centred on the top of the first rectangle or the bottom of the last.
+    function renderHandle(which: 'start' | 'end', side: 'right' | 'left'): VNode | null {
+      const rects = handleRects.value;
+      const r = which === 'start' ? rects[0] : rects[rects.length - 1];
+      const elsewhere = props.spreadIndex != null && r?.spreadIndex !== props.spreadIndex;
+      if (!r || r.side !== side || elsewhere) return null;
+      const cx = r.x + r.width / 2;
+      const cy = which === 'start' ? r.y : r.y + r.height;
+      const half = HANDLE_HIT_PX / 2;
+      return h('button', {
+        key: `handle-${which}`,
+        type: 'button',
+        class: `mejiro-selection-handle mejiro-selection-handle--${which}`,
+        'aria-label':
+          messages.value[which === 'start' ? 'selectionHandleStart' : 'selectionHandleEnd'],
+        style: {
+          position: 'absolute',
+          top: `${cy - half}px`,
+          width: `${HANDLE_HIT_PX}px`,
+          height: `${HANDLE_HIT_PX}px`,
+          ...(side === 'right' ? { left: `${cx - half}px` } : { right: `${-cx - half}px` }),
+        },
+      });
     }
 
     function renderZone(side: 'left' | 'right'): VNode | null {
@@ -501,7 +772,11 @@ export const MejiroSpread = defineComponent({
             {
               class: [
                 'mejiro-reader-spread',
-                { 'is-turning': props.turning, 'mejiro-reader-spread--single': single.value },
+                {
+                  'is-turning': props.turning,
+                  'mejiro-reader-spread--single': single.value,
+                  'mejiro-reader-spread--selectable': selectable(),
+                },
               ],
               ...(props.interactive
                 ? {
@@ -510,8 +785,11 @@ export const MejiroSpread = defineComponent({
                     onPointerup: combinedPointerUp,
                     onPointercancel: combinedPointerCancel,
                     onLostpointercapture: endSelection,
-                    onClickCapture: suppressSwipeClick,
+                    onClickCapture: handleClickCapture,
                   }
+                : {}),
+              ...(selectable()
+                ? { onClick: handleSelectableClick, onContextmenu: handleContextMenu }
                 : {}),
             },
             [
