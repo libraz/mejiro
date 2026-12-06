@@ -732,6 +732,13 @@
     .mejiro-turn-shadow {
       display: none;
     }
+    .mejiro-reader-sheet,
+    .mejiro-selection-menu,
+    .mejiro-note-editor,
+    .mejiro-reader-list-main {
+      transition: none;
+      animation: none;
+    }
   }
 
   /* Visually-hidden region for aria-live spread announcements. */
@@ -1445,6 +1452,442 @@
     border-radius: 22px;
   }
 
+  /* ── Side sheet: bookmarks, search and annotation lists ── */
+  /* A column beside the page; a phone takes the whole reader (see the compact block). */
+  :where(.mejiro-reader) {
+    --mejiro-search-bg: rgba(255, 138, 0, 0.4);
+  }
+
+  .mejiro-reader-sheet {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    width: 340px;
+    max-width: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 8px 8px env(safe-area-inset-bottom, 0px);
+    background: var(--mejiro-bg-paper);
+    color: var(--mejiro-ink);
+    border-inline-start: 1px solid var(--mejiro-border);
+    z-index: 150;
+  }
+
+  .mejiro-reader-sheet :where(button) {
+    font-family: inherit;
+    color: inherit;
+  }
+
+  .mejiro-reader-sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+    padding-inline-start: 8px;
+    border-bottom: 1px solid var(--mejiro-border);
+  }
+
+  .mejiro-reader-sheet-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+
+  .mejiro-reader-sheet-close {
+    flex-shrink: 0;
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--mejiro-ink-light);
+    font-size: 1.4rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .mejiro-reader-sheet-close:focus-visible {
+    outline: 2px solid var(--mejiro-accent-soft);
+    outline-offset: -2px;
+  }
+
+  /* The header-bar button look is light-on-dark; on the sheet's paper it takes ink and control colours. */
+  .mejiro-reader-sheet .mejiro-reader-btn,
+  .mejiro-reader-sheet .mejiro-reader-btn:hover {
+    align-self: stretch;
+    min-height: 44px;
+    margin: 8px 0;
+    color: var(--mejiro-ink);
+    background: var(--mejiro-control-bg);
+    border-color: var(--mejiro-control-border);
+    border-radius: 8px;
+    font-size: 0.85rem;
+  }
+
+  .mejiro-reader-sheet .mejiro-reader-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .mejiro-reader-sheet .mejiro-reader-btn:focus-visible {
+    outline: 2px solid var(--mejiro-accent-soft);
+    outline-offset: 2px;
+  }
+
+  /* ── Back button (bottom bar) ── */
+  .mejiro-reader-back {
+    flex-shrink: 0;
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 12px;
+    background: none;
+    border: 0;
+    color: var(--mejiro-header-fg);
+    font-family: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+
+  .mejiro-reader-back:focus-visible {
+    outline: 2px solid var(--mejiro-accent-soft);
+    outline-offset: -2px;
+  }
+
+  /* ── Lists (the wrapper holds a `ul`; the search panel's `ul` carries the class itself) ── */
+  .mejiro-reader-list,
+  .mejiro-reader-list ul,
+  ul.mejiro-reader-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .mejiro-reader-list-item {
+    display: flex;
+    align-items: stretch;
+    border-bottom: 1px solid var(--mejiro-border);
+  }
+
+  .mejiro-reader-list-main {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin: 0;
+    padding: 8px 8px 8px 4px;
+    background: none;
+    border: 0;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .mejiro-reader-list-main:active {
+    background: var(--mejiro-selection-bg);
+  }
+
+  .mejiro-reader-list-remove {
+    flex-shrink: 0;
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--mejiro-ink-light);
+    font-size: 1.2rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .mejiro-reader-list-main:focus-visible,
+  .mejiro-reader-list-remove:focus-visible {
+    outline: 2px solid var(--mejiro-accent-soft);
+    outline-offset: -2px;
+  }
+
+  .mejiro-reader-list-swatch {
+    flex-shrink: 0;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 1px solid var(--mejiro-border);
+  }
+
+  .mejiro-reader-list-chapter {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.7rem;
+    color: var(--mejiro-ink-light);
+  }
+
+  .mejiro-reader-list-excerpt,
+  .mejiro-reader-list-note {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mejiro-reader-list-note {
+    font-size: 0.75rem;
+    color: var(--mejiro-ink-light);
+  }
+
+  .mejiro-reader-list-empty {
+    padding: 24px 12px;
+    text-align: center;
+    font-size: 0.8rem;
+    color: var(--mejiro-ink-faint);
+  }
+
+  /* ── Search ── */
+  .mejiro-reader-search {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .mejiro-reader-search-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    /* At least 16px, or iOS zooms the page on focus. */
+    font-size: 16px;
+    font-family: inherit;
+    color: var(--mejiro-ink);
+    background: var(--mejiro-control-bg);
+    border: 1px solid var(--mejiro-control-border);
+    border-radius: 8px;
+  }
+
+  .mejiro-reader-search-input:focus-visible {
+    outline: 2px solid var(--mejiro-accent-soft);
+    outline-offset: 1px;
+  }
+
+  .mejiro-reader-search-count {
+    padding: 0 4px;
+    font-size: 0.75rem;
+    color: var(--mejiro-ink-light);
+  }
+
+  mark.mejiro-reader-search-hit {
+    background: var(--mejiro-search-bg);
+    color: inherit;
+    border-radius: 2px;
+  }
+
+  /* ── Selection ── */
+  /* Presses must land on the text: the tap-zone buttons stay focusable but take no pointer hits. */
+  .mejiro-reader-spread--selectable {
+    touch-action: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .mejiro-reader-spread--selectable .mejiro-reader-nav-zone {
+    pointer-events: none;
+  }
+
+  [data-mejiro-selection="live"] {
+    background-color: var(--mejiro-selection-bg, rgba(255, 214, 0, 0.35));
+  }
+
+  /* The button is the 44px hit box (position and size arrive inline); the knob is drawn inside it. */
+  button.mejiro-selection-handle {
+    position: absolute;
+    box-sizing: border-box;
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    touch-action: none;
+    cursor: grab;
+    z-index: 20;
+  }
+
+  .mejiro-selection-handle::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 14px;
+    height: 14px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: var(--mejiro-accent);
+    border: 2px solid var(--mejiro-bg-paper);
+    box-sizing: border-box;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Nudged apart so the two knobs of a one-character selection do not overlap. */
+  .mejiro-selection-handle--start::before {
+    transform: translate(-50%, calc(-50% - 6px));
+  }
+
+  .mejiro-selection-handle--end::before {
+    transform: translate(-50%, calc(-50% + 6px));
+  }
+
+  button.mejiro-selection-handle:focus-visible {
+    outline: 2px solid var(--mejiro-accent-soft);
+    outline-offset: -4px;
+    border-radius: 50%;
+  }
+
+  .mejiro-selection-menu {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    min-width: 140px;
+    padding: 4px;
+    background: var(--mejiro-control-bg);
+    color: var(--mejiro-ink);
+    border: 1px solid var(--mejiro-control-border);
+    border-radius: 10px;
+    box-shadow: var(--mejiro-shadow-book);
+    font-family: var(--mejiro-font-ui);
+    z-index: 200;
+  }
+
+  .mejiro-selection-menu-item {
+    min-height: 44px;
+    margin: 0;
+    padding: 0 14px;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    color: inherit;
+    font-family: inherit;
+    font-size: 0.9rem;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .mejiro-selection-menu-item:active {
+    background: var(--mejiro-selection-bg);
+  }
+
+  .mejiro-selection-menu-colors {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0;
+  }
+
+  /* The swatch colour arrives inline as `background-color`; the transparent border keeps the 44px hit box around a smaller disc. */
+  button.mejiro-selection-menu-color {
+    box-sizing: border-box;
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 8px solid transparent;
+    border-radius: 50%;
+    background-clip: padding-box;
+    cursor: pointer;
+  }
+
+  .mejiro-selection-menu-item:focus-visible,
+  button.mejiro-selection-menu-color:focus-visible {
+    outline: 2px solid var(--mejiro-accent-soft);
+    outline-offset: -2px;
+  }
+
+  /* ── Note editor ── */
+  .mejiro-note-editor {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 240px;
+    max-width: 100%;
+    padding: 10px;
+    background: var(--mejiro-control-bg);
+    color: var(--mejiro-ink);
+    border: 1px solid var(--mejiro-control-border);
+    border-radius: 10px;
+    box-shadow: var(--mejiro-shadow-book);
+    font-family: var(--mejiro-font-ui);
+    z-index: 200;
+  }
+
+  .mejiro-note-editor-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 96px;
+    padding: 8px 10px;
+    /* At least 16px, or iOS zooms the page on focus. */
+    font-size: 16px;
+    font-family: inherit;
+    color: var(--mejiro-ink);
+    background: var(--mejiro-bg-paper);
+    border: 1px solid var(--mejiro-control-border);
+    border-radius: 8px;
+    resize: vertical;
+  }
+
+  .mejiro-note-editor-input:focus-visible,
+  .mejiro-note-editor-actions button:focus-visible {
+    outline: 2px solid var(--mejiro-accent-soft);
+    outline-offset: 1px;
+  }
+
+  .mejiro-note-editor-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .mejiro-note-editor-actions button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 14px;
+    background: none;
+    border: 1px solid var(--mejiro-control-border);
+    border-radius: 8px;
+    color: inherit;
+    font-family: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+
+  /* The editor is a direct child of the surface: a panel along its bottom edge, scrollable
+     when the on-screen keyboard leaves little height. */
+  .mejiro-reader-surface > .mejiro-note-editor {
+    position: absolute;
+    inset-inline: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100% - 16px);
+    overflow-y: auto;
+    min-width: 0;
+    margin-inline: auto;
+    max-width: 480px;
+    z-index: 200;
+  }
+
   /* ── Image overlay ── */
   .mejiro-reader-image-overlay {
     position: absolute;
@@ -1932,6 +2375,20 @@
 
     .mejiro-reader-spread {
       box-shadow: none;
+    }
+
+    /* The sheet covers the whole reader, inset by the notch and home indicator. */
+    .mejiro-reader {
+      position: relative;
+    }
+
+    .mejiro-reader-sheet {
+      position: absolute;
+      inset: 0;
+      width: auto;
+      padding: calc(8px + env(safe-area-inset-top, 0px)) calc(8px + env(safe-area-inset-right, 0px))
+        calc(8px + env(safe-area-inset-bottom, 0px)) calc(8px + env(safe-area-inset-left, 0px));
+      border-inline-start: 0;
     }
 
     /* A single page that fills the surface has no gutter to shade. */
