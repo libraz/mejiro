@@ -110,3 +110,41 @@ describe('reading time messages', () => {
     );
   });
 });
+
+describe('reader chrome messages', () => {
+  const KEYS = [
+    'toggleChrome',
+    'settingsTurnEffect',
+    'turnEffectCurl',
+    'turnEffectSlide',
+    'turnEffectFade',
+    'turnEffectNone',
+    'settingsMargins',
+    'settingsMarginX',
+    'settingsMarginY',
+    'settingsMarginBottom',
+    'settingsPaper',
+    'settingsPaperColor',
+    'settingsInkColor',
+    'settingsColorReset',
+    'settingsPaperTexture',
+    'paperTextureGrain',
+    'paperTextureLaid',
+    'paperTextureNone',
+    'pageSlider',
+    'progressPercent',
+    'pagesLeft',
+  ] as const satisfies readonly (keyof MejiroMessages)[];
+
+  it.each(KEYS)('%s is a non-empty string in both catalogs', (key) => {
+    expect(enMessages[key].length).toBeGreaterThan(0);
+    expect(jaMessages[key].length).toBeGreaterThan(0);
+  });
+
+  it('expands the percent and page-count templates', () => {
+    expect(formatMessage(enMessages.progressPercent, { percent: 42 })).toBe('42%');
+    expect(formatMessage(jaMessages.progressPercent, { percent: 42 })).toBe('42%');
+    expect(formatMessage(enMessages.pagesLeft, { count: 3 })).toBe('3 pages left');
+    expect(formatMessage(jaMessages.pagesLeft, { count: 3 })).toBe('残り3ページ');
+  });
+});

@@ -19,6 +19,8 @@ export {
 } from './constants.js';
 export type { LayoutManuscriptOptions } from './mejiro-book.js';
 export { MejiroBook } from './mejiro-book.js';
+export type { ReadingProgress } from './progress.js';
+export { createReadingProgress } from './progress.js';
 export type { FormatReadingTimeOptions, ReadingTimeOptions } from './reading-time.js';
 export { estimateReadingTime, formatReadingTime } from './reading-time.js';
 export type { FindTextOptions, SearchMatch } from './search.js';

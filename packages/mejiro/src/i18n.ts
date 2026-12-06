@@ -154,6 +154,48 @@ export interface MejiroMessages {
   readonly readingTimeMinutes: string;
   /** Reading time under a minute. Template: `{seconds}` — whole seconds. */
   readonly readingTimeSeconds: string;
+  /** Accessible name of the page-surface control that shows or hides the reader chrome. */
+  readonly toggleChrome: string;
+  /** Label of the page-turn effect selector in the settings panel. Its options are {@link turnEffectCurl}, {@link turnEffectSlide}, {@link turnEffectFade} and {@link turnEffectNone}. */
+  readonly settingsTurnEffect: string;
+  /** Option label for the curling page-turn effect. */
+  readonly turnEffectCurl: string;
+  /** Option label for the sliding page-turn effect. */
+  readonly turnEffectSlide: string;
+  /** Option label for the cross-fade page-turn effect. */
+  readonly turnEffectFade: string;
+  /** Option label for turning pages with no animation. */
+  readonly turnEffectNone: string;
+  /** Heading of the page-margin group in the settings panel. */
+  readonly settingsMargins: string;
+  /** Label of the left and right margin input. */
+  readonly settingsMarginX: string;
+  /** Label of the top margin input. */
+  readonly settingsMarginY: string;
+  /** Label of the bottom margin input. */
+  readonly settingsMarginBottom: string;
+  /** Heading of the paper group in the settings panel. */
+  readonly settingsPaper: string;
+  /** Label of the paper color input. */
+  readonly settingsPaperColor: string;
+  /** Label of the text color input. */
+  readonly settingsInkColor: string;
+  /** Label of the button that restores a color to the theme default. */
+  readonly settingsColorReset: string;
+  /** Label of the paper texture selector. Its options are {@link paperTextureGrain}, {@link paperTextureLaid} and {@link paperTextureNone}. */
+  readonly settingsPaperTexture: string;
+  /** Option label for the fine-grain paper texture. */
+  readonly paperTextureGrain: string;
+  /** Option label for the laid-paper texture. */
+  readonly paperTextureLaid: string;
+  /** Option label for a plain paper surface. */
+  readonly paperTextureNone: string;
+  /** Accessible name of the reading-position slider. */
+  readonly pageSlider: string;
+  /** Reading progress through the whole book. Template: `{percent}` — whole percent, 0 to 100. */
+  readonly progressPercent: string;
+  /** Pages remaining in the current chapter. Template: `{count}` — the number of pages left. */
+  readonly pagesLeft: string;
 }
 
 /** Built-in locale identifiers. */
@@ -225,6 +267,27 @@ export const enMessages: MejiroMessages = Object.freeze({
   readingTimeMinutesSeconds: '{minutes}m {seconds}s',
   readingTimeMinutes: '{minutes}m 0s',
   readingTimeSeconds: '{seconds}s',
+  toggleChrome: 'Show or hide the toolbar',
+  settingsTurnEffect: 'Page turn',
+  turnEffectCurl: 'Curl',
+  turnEffectSlide: 'Slide',
+  turnEffectFade: 'Fade',
+  turnEffectNone: 'None',
+  settingsMargins: 'Margins',
+  settingsMarginX: 'Left and right',
+  settingsMarginY: 'Top',
+  settingsMarginBottom: 'Bottom',
+  settingsPaper: 'Paper',
+  settingsPaperColor: 'Paper color',
+  settingsInkColor: 'Text color',
+  settingsColorReset: 'Reset',
+  settingsPaperTexture: 'Paper texture',
+  paperTextureGrain: 'Grain',
+  paperTextureLaid: 'Laid',
+  paperTextureNone: 'None',
+  pageSlider: 'Reading position',
+  progressPercent: '{percent}%',
+  pagesLeft: '{count} pages left',
 });
 
 /** Built-in Japanese catalog. */
@@ -293,6 +356,27 @@ export const jaMessages: MejiroMessages = Object.freeze({
   readingTimeMinutesSeconds: '{minutes}分{seconds}秒',
   readingTimeMinutes: '{minutes}分',
   readingTimeSeconds: '{seconds}秒',
+  toggleChrome: '操作バーの表示を切り替え',
+  settingsTurnEffect: 'ページのめくり方',
+  turnEffectCurl: 'めくり',
+  turnEffectSlide: 'スライド',
+  turnEffectFade: 'フェード',
+  turnEffectNone: 'なし',
+  settingsMargins: '余白',
+  settingsMarginX: '左右',
+  settingsMarginY: '上',
+  settingsMarginBottom: '下',
+  settingsPaper: '紙',
+  settingsPaperColor: '紙の色',
+  settingsInkColor: '文字の色',
+  settingsColorReset: 'もとに戻す',
+  settingsPaperTexture: '紙の質感',
+  paperTextureGrain: '紙目',
+  paperTextureLaid: '漉き目',
+  paperTextureNone: 'なし',
+  pageSlider: '読書位置',
+  progressPercent: '{percent}%',
+  pagesLeft: '残り{count}ページ',
 });
 
 /**

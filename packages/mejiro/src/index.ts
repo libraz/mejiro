@@ -101,5 +101,15 @@ export {
   deriveTypographyHints,
   mergeClusterIds,
 } from './typography-hints.js';
-export type { EditableSettings, FontChoice, PageHeaderData } from './ui-types.js';
+export type {
+  EditableSettings,
+  FontChoice,
+  MejiroReaderPreferences,
+  PageHeaderData,
+  PagePadding,
+  PageProgressionDirection,
+  PageTurnEffect,
+  PaperTexture,
+} from './ui-types.js';
+export { resolvePageProgressionDirection } from './ui-types.js';
 export { sanitizeUrl } from './url.js';

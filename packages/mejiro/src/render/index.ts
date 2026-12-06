@@ -3,6 +3,23 @@ export { MejiroError } from '../errors.js';
 export type { ChapterSource } from '../types.js';
 export { DEFAULT_LINE_SPACING } from '../types.js';
 export { COMPACT_VIEWPORT_QUERY } from './compact-viewport.js';
+export type { GestureAxis, LongPress, VelocityTracker } from './gesture.js';
+export {
+  AXIS_SLOP_PX,
+  createLongPress,
+  createVelocityTracker,
+  FLING_MIN_PX,
+  FLING_SPEED,
+  HORIZONTAL_BIAS,
+  LONG_PRESS_MS,
+  lockAxis,
+  SETTLE_OMEGA,
+  SETTLE_REST_PX,
+  SETTLE_TIMEOUT_MS,
+  springOffset,
+  springSettled,
+  VELOCITY_WINDOW_MS,
+} from './gesture.js';
 export type { InlineNode } from './inline-tree.js';
 export { buildInlineNodes } from './inline-tree.js';
 export type {
@@ -22,12 +39,40 @@ export {
   getImageXOffset,
 } from './measures.js';
 export { buildRenderPage } from './page.js';
+export type {
+  MejiroPageFurniture,
+  PageFurnitureContext,
+  PageFurnitureItem,
+  PageFurnitureLine,
+  PageFurnitureText,
+  ResolvedPageFurniture,
+} from './page-furniture.js';
+export { resolvePageFurniture } from './page-furniture.js';
 export type { PageNumberDisplay } from './page-number.js';
 export { pageNumberFor } from './page-number.js';
+export type {
+  TurnDirection,
+  TurnDragInput,
+  TurnFrame,
+  TurnFrameInput,
+  TurnReleaseInput,
+} from './page-turn.js';
+export {
+  applyTurnFrame,
+  resolveTurnEffect,
+  shouldCommitTurn,
+  TURN_BOUNDARY_SWIPE_PX,
+  TURN_COMMIT_PROGRESS,
+  turnDirectionOfDrag,
+  turnFrame,
+  turnProgressOfDrag,
+} from './page-turn.js';
 export type { InlineRenderNode, InlineRenderTag } from './segment-descriptor.js';
 export { segmentToInlineNode } from './segment-descriptor.js';
 export type { RenderEpubStaticOptions } from './static.js';
 export { paragraphClassName, renderEpubStatic } from './static.js';
+export type { MejiroTapZones, ResolvedTapZones, TapZoneAction } from './tap-zones.js';
+export { resolveTapZones, tapZoneAt } from './tap-zones.js';
 export type {
   LineMetric,
   LineMetricsResult,

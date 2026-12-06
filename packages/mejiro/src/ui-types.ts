@@ -29,3 +29,46 @@ export interface PageHeaderData {
   /** Page number. Hidden when `null`. */
   pageNumber?: number | null;
 }
+
+/** How a page turn is animated. `curl` and `slide` overlay the destination page; `fade` and `none` do not. */
+export type PageTurnEffect = 'curl' | 'slide' | 'fade' | 'none';
+
+/** Direction in which pages advance: `rtl` for right-bound (vertical) books, `ltr` otherwise. */
+export type PageProgressionDirection = 'rtl' | 'ltr';
+
+/** Paper surface texture drawn behind the text. */
+export type PaperTexture = 'grain' | 'laid' | 'none';
+
+/** Appearance settings a reader can change; every field falls back to the theme when absent. */
+export interface MejiroReaderPreferences {
+  /** Page turn animation. @defaultValue 'fade' */
+  turnEffect?: PageTurnEffect;
+  /** Paper color as a CSS color. Absent means the theme's paper color. */
+  paperColor?: string;
+  /** Text color as a CSS color. Absent means the theme's text color. */
+  inkColor?: string;
+  /** Paper surface texture. @defaultValue 'grain' */
+  paperTexture?: PaperTexture;
+}
+
+/** Page margins in pixels. */
+export interface PagePadding {
+  /** Left and right margin. */
+  paddingX: number;
+  /** Top margin. */
+  paddingY: number;
+  /** Bottom margin. */
+  paddingBottom: number;
+}
+
+/**
+ * Resolves an EPUB page progression direction to a concrete one.
+ *
+ * @param direction - The book's declared direction, if any.
+ * @returns `'ltr'` only for `'ltr'`; every other value, including `'default'` and `undefined`, is `'rtl'`.
+ */
+export function resolvePageProgressionDirection(
+  direction: 'rtl' | 'ltr' | 'default' | undefined,
+): PageProgressionDirection {
+  return direction === 'ltr' ? 'ltr' : 'rtl';
+}
