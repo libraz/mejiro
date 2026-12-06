@@ -1,4 +1,12 @@
-import type { EditableSettings, FontChoice, KinsokuMode } from '@libraz/mejiro';
+import type {
+  EditableSettings,
+  FontChoice,
+  KinsokuMode,
+  MejiroReaderPreferences,
+  PagePadding,
+  PageTurnEffect,
+  PaperTexture,
+} from '@libraz/mejiro';
 import { normalizeFontFamily } from '@libraz/mejiro/browser';
 import {
   type ComponentPropsWithoutRef,
@@ -29,6 +37,14 @@ function fontLabelFromCss(css: string): string {
   return first.replace(/^["']|["']$/g, '') || css;
 }
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const PADDING_MAX = 200;
+const PADDING_KEYS = [
+  ['paddingX', 'settingsMarginX'],
+  ['paddingY', 'settingsMarginY'],
+  ['paddingBottom', 'settingsMarginBottom'],
+] as const;
+
 function clampNumber(value: number, min: number, max: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback;
   return Math.max(min, Math.min(max, value));
@@ -46,6 +62,8 @@ interface CommittedNumberInputProps {
   min: number;
   max: number;
   step?: number;
+  /** Commit nothing for an empty or non-finite entry, restoring the shown value. */
+  skipInvalid?: boolean;
   onCommit: (value: number) => void;
 }
 
@@ -61,12 +79,13 @@ function CommittedNumberInput({
   min,
   max,
   step,
+  skipInvalid,
   onCommit,
 }: CommittedNumberInputProps): ReactNode {
   const [draft, setDraft] = useState(String(value));
   const [input, setInput] = useState<HTMLInputElement | null>(null);
-  const latest = useRef({ value, min, max, onCommit });
-  latest.current = { value, min, max, onCommit };
+  const latest = useRef({ value, min, max, skipInvalid, onCommit });
+  latest.current = { value, min, max, skipInvalid, onCommit };
 
   useEffect(() => {
     setDraft(String(value));
@@ -75,7 +94,17 @@ function CommittedNumberInput({
   useEffect(() => {
     if (!input) return;
     const commit = (): void => {
-      const { value: current, min: lo, max: hi, onCommit: emit } = latest.current;
+      const {
+        value: current,
+        min: lo,
+        max: hi,
+        skipInvalid: skip,
+        onCommit: emit,
+      } = latest.current;
+      if (skip && (input.value.trim() === '' || !Number.isFinite(Number(input.value)))) {
+        setDraft(String(current));
+        return;
+      }
       const next = parseClampedInput(input.value, lo, hi, current);
       setDraft(String(next));
       emit(next);
@@ -116,6 +145,20 @@ export interface MejiroSettingsPanelProps extends ComponentPropsWithoutRef<'div'
   minFontSize?: number;
   /** Max font size. @defaultValue 48 */
   maxFontSize?: number;
+  /** Appearance preferences shown by the page-turn and paper controls. */
+  preferences?: MejiroReaderPreferences;
+  /**
+   * Called when a page-turn or paper control changes, with the whole next
+   * preferences value. The page-turn and paper groups render only when this is set.
+   */
+  onPreferencesChange?: (next: MejiroReaderPreferences) => void;
+  /** Page margins shown by the margin inputs; a missing value shows as 0. */
+  pagePadding?: PagePadding;
+  /**
+   * Called when a margin input commits, with the whole next padding clamped to
+   * 0–200. The margins group renders only when this is set.
+   */
+  onPagePaddingChange?: (next: PagePadding) => void;
 }
 
 /**
@@ -130,6 +173,10 @@ export const MejiroSettingsPanel = forwardRef<HTMLDivElement, MejiroSettingsPane
       fonts = DEFAULT_FONTS,
       minFontSize = 10,
       maxFontSize = 48,
+      preferences,
+      onPreferencesChange,
+      pagePadding,
+      onPagePaddingChange,
       className,
       ...rest
     },
@@ -139,6 +186,38 @@ export const MejiroSettingsPanel = forwardRef<HTMLDivElement, MejiroSettingsPane
     // Per-instance ids keep label associations valid when two panels share a page.
     const uid = useId();
     const patch = (next: Partial<EditableSettings>) => onSettingsChange({ ...settings, ...next });
+
+    const prefs = preferences ?? {};
+    const patchPrefs = (next: MejiroReaderPreferences) =>
+      onPreferencesChange?.({ ...prefs, ...next });
+    const resetPref = (key: 'paperColor' | 'inkColor') => {
+      const next = { ...prefs };
+      delete next[key];
+      onPreferencesChange?.(next);
+    };
+    const colorControl = (
+      key: 'paperColor' | 'inkColor',
+      label: string,
+      neutral: string,
+    ): ReactNode => {
+      const current = prefs[key];
+      return (
+        <div className="mejiro-reader-control">
+          <label className="mejiro-reader-control-label" htmlFor={`${uid}-${key}`}>
+            {label}
+          </label>
+          <input
+            id={`${uid}-${key}`}
+            type="color"
+            value={current && HEX_COLOR.test(current) ? current : neutral}
+            onChange={(e) => patchPrefs({ [key]: e.target.value })}
+          />
+          <button type="button" className="mejiro-reader-btn" onClick={() => resetPref(key)}>
+            {messages.settingsColorReset}
+          </button>
+        </div>
+      );
+    };
 
     // Show the active font even when the host's `fonts` list doesn't include it,
     // so the selector never renders blank (e.g. an embed that sets a custom
@@ -261,6 +340,78 @@ export const MejiroSettingsPanel = forwardRef<HTMLDivElement, MejiroSettingsPane
                 />
               </div>
             </div>
+            {onPreferencesChange && (
+              <>
+                <div className="mejiro-reader-settings-group">
+                  <span className="mejiro-reader-settings-group-title">
+                    {messages.settingsTurnEffect}
+                  </span>
+                  <div className="mejiro-reader-control">
+                    <select
+                      aria-label={messages.settingsTurnEffect}
+                      value={prefs.turnEffect ?? 'fade'}
+                      onChange={(e) => patchPrefs({ turnEffect: e.target.value as PageTurnEffect })}
+                    >
+                      <option value="curl">{messages.turnEffectCurl}</option>
+                      <option value="slide">{messages.turnEffectSlide}</option>
+                      <option value="fade">{messages.turnEffectFade}</option>
+                      <option value="none">{messages.turnEffectNone}</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="mejiro-reader-settings-group">
+                  <span className="mejiro-reader-settings-group-title">
+                    {messages.settingsPaper}
+                  </span>
+                  {colorControl('paperColor', messages.settingsPaperColor, '#ffffff')}
+                  {colorControl('inkColor', messages.settingsInkColor, '#000000')}
+                  <div className="mejiro-reader-control">
+                    <label className="mejiro-reader-control-label" htmlFor={`${uid}-texture`}>
+                      {messages.settingsPaperTexture}
+                    </label>
+                    <select
+                      id={`${uid}-texture`}
+                      value={prefs.paperTexture ?? 'grain'}
+                      onChange={(e) => patchPrefs({ paperTexture: e.target.value as PaperTexture })}
+                    >
+                      <option value="grain">{messages.paperTextureGrain}</option>
+                      <option value="laid">{messages.paperTextureLaid}</option>
+                      <option value="none">{messages.paperTextureNone}</option>
+                    </select>
+                  </div>
+                </div>
+              </>
+            )}
+            {onPagePaddingChange && (
+              <div className="mejiro-reader-settings-group">
+                <span className="mejiro-reader-settings-group-title">
+                  {messages.settingsMargins}
+                </span>
+                {PADDING_KEYS.map(([key, labelKey]) => {
+                  const padding = {
+                    paddingX: pagePadding?.paddingX ?? 0,
+                    paddingY: pagePadding?.paddingY ?? 0,
+                    paddingBottom: pagePadding?.paddingBottom ?? 0,
+                  };
+                  return (
+                    <div className="mejiro-reader-control" key={key}>
+                      <label className="mejiro-reader-control-label" htmlFor={`${uid}-${key}`}>
+                        {messages[labelKey]}
+                      </label>
+                      <CommittedNumberInput
+                        id={`${uid}-${key}`}
+                        value={padding[key]}
+                        min={0}
+                        max={PADDING_MAX}
+                        step={2}
+                        skipInvalid
+                        onCommit={(v) => onPagePaddingChange({ ...padding, [key]: v })}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -1,7 +1,15 @@
-import type { EditableSettings, FontChoice, KinsokuMode } from '@libraz/mejiro';
+import type {
+  EditableSettings,
+  FontChoice,
+  KinsokuMode,
+  MejiroReaderPreferences,
+  PagePadding,
+  PageTurnEffect,
+  PaperTexture,
+} from '@libraz/mejiro';
 import { normalizeFontFamily } from '@libraz/mejiro/browser';
 import * as Vue from 'vue';
-import { defineComponent, h, type PropType } from 'vue';
+import { defineComponent, getCurrentInstance, h, type PropType, type VNode } from 'vue';
 import { useI18n } from './i18n.js';
 
 export type { EditableSettings, FontChoice };
@@ -28,6 +36,14 @@ let panelSeq = 0;
 function usePanelId(): string {
   return typeof Vue.useId === 'function' ? Vue.useId() : `mejiro-settings-${++panelSeq}`;
 }
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const PADDING_MAX = 200;
+const PADDING_KEYS = [
+  ['paddingX', 'settingsMarginX'],
+  ['paddingY', 'settingsMarginY'],
+  ['paddingBottom', 'settingsMarginBottom'],
+] as const;
 
 function clampNumber(value: number, min: number, max: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback;
@@ -72,10 +88,30 @@ export const MejiroSettingsPanel = defineComponent({
       type: Number,
       default: 48,
     },
+    /** Appearance preferences shown by the page-turn and paper controls. */
+    preferences: {
+      type: Object as PropType<MejiroReaderPreferences>,
+      default: undefined,
+    },
+    /** Page margins shown by the margin inputs; a missing value shows as 0. */
+    pagePadding: {
+      type: Object as PropType<PagePadding>,
+      default: undefined,
+    },
   },
   emits: {
     /** A control changed; carries the whole next settings value. */
     'update:settings': (_settings: EditableSettings) => true,
+    /**
+     * A page-turn or paper control changed; carries the whole next preferences.
+     * The page-turn and paper groups render only with a listener attached.
+     */
+    'update:preferences': (_preferences: MejiroReaderPreferences) => true,
+    /**
+     * A margin input committed; carries the whole next padding clamped to 0–200.
+     * The margins group renders only with a listener attached.
+     */
+    'update:pagePadding': (_padding: PagePadding) => true,
   },
   setup(props, { emit }) {
     const messages = useI18n();
@@ -83,6 +119,22 @@ export const MejiroSettingsPanel = defineComponent({
     const uid = usePanelId();
     function patch(next: Partial<EditableSettings>): void {
       emit('update:settings', { ...props.settings, ...next });
+    }
+
+    // A declared emit never reaches `attrs`, so a listener is read off the current vnode.
+    const instance = getCurrentInstance();
+    function hasListener(key: string): boolean {
+      const vnodeProps = instance?.vnode.props as Record<string, unknown> | null | undefined;
+      return vnodeProps?.[key] != null;
+    }
+
+    function patchPrefs(next: MejiroReaderPreferences): void {
+      emit('update:preferences', { ...props.preferences, ...next });
+    }
+    function resetPref(key: 'paperColor' | 'inkColor'): void {
+      const next = { ...props.preferences };
+      delete next[key];
+      emit('update:preferences', next);
     }
 
     return () => {
@@ -95,6 +147,122 @@ export const MejiroSettingsPanel = defineComponent({
       const fontOptions = props.fonts.some((f) => f.value === current)
         ? props.fonts
         : [{ value: current, label: fontLabelFromCss(current) }, ...props.fonts];
+      const prefs = props.preferences ?? {};
+      const colorControl = (
+        key: 'paperColor' | 'inkColor',
+        label: string,
+        neutral: string,
+      ): VNode => {
+        const current = prefs[key];
+        return h('div', { class: 'mejiro-reader-control' }, [
+          h('label', { class: 'mejiro-reader-control-label', for: `${uid}-${key}` }, label),
+          h('input', {
+            id: `${uid}-${key}`,
+            type: 'color',
+            value: current && HEX_COLOR.test(current) ? current : neutral,
+            onChange: (e: Event) => patchPrefs({ [key]: (e.target as HTMLInputElement).value }),
+          }),
+          h(
+            'button',
+            { type: 'button', class: 'mejiro-reader-btn', onClick: () => resetPref(key) },
+            m.settingsColorReset,
+          ),
+        ]);
+      };
+      const groups: VNode[] = [];
+      if (hasListener('onUpdate:preferences')) {
+        groups.push(
+          h('div', { class: 'mejiro-reader-settings-group' }, [
+            h('span', { class: 'mejiro-reader-settings-group-title' }, m.settingsTurnEffect),
+            h('div', { class: 'mejiro-reader-control' }, [
+              h(
+                'select',
+                {
+                  'aria-label': m.settingsTurnEffect,
+                  value: prefs.turnEffect ?? 'fade',
+                  onChange: (e: Event) =>
+                    patchPrefs({
+                      turnEffect: (e.target as HTMLSelectElement).value as PageTurnEffect,
+                    }),
+                },
+                [
+                  h('option', { value: 'curl' }, m.turnEffectCurl),
+                  h('option', { value: 'slide' }, m.turnEffectSlide),
+                  h('option', { value: 'fade' }, m.turnEffectFade),
+                  h('option', { value: 'none' }, m.turnEffectNone),
+                ],
+              ),
+            ]),
+          ]),
+          h('div', { class: 'mejiro-reader-settings-group' }, [
+            h('span', { class: 'mejiro-reader-settings-group-title' }, m.settingsPaper),
+            colorControl('paperColor', m.settingsPaperColor, '#ffffff'),
+            colorControl('inkColor', m.settingsInkColor, '#000000'),
+            h('div', { class: 'mejiro-reader-control' }, [
+              h(
+                'label',
+                { class: 'mejiro-reader-control-label', for: `${uid}-texture` },
+                m.settingsPaperTexture,
+              ),
+              h(
+                'select',
+                {
+                  id: `${uid}-texture`,
+                  value: prefs.paperTexture ?? 'grain',
+                  onChange: (e: Event) =>
+                    patchPrefs({
+                      paperTexture: (e.target as HTMLSelectElement).value as PaperTexture,
+                    }),
+                },
+                [
+                  h('option', { value: 'grain' }, m.paperTextureGrain),
+                  h('option', { value: 'laid' }, m.paperTextureLaid),
+                  h('option', { value: 'none' }, m.paperTextureNone),
+                ],
+              ),
+            ]),
+          ]),
+        );
+      }
+      if (hasListener('onUpdate:pagePadding')) {
+        const padding: PagePadding = {
+          paddingX: props.pagePadding?.paddingX ?? 0,
+          paddingY: props.pagePadding?.paddingY ?? 0,
+          paddingBottom: props.pagePadding?.paddingBottom ?? 0,
+        };
+        groups.push(
+          h('div', { class: 'mejiro-reader-settings-group' }, [
+            h('span', { class: 'mejiro-reader-settings-group-title' }, m.settingsMargins),
+            ...PADDING_KEYS.map(([key, labelKey]) =>
+              h('div', { class: 'mejiro-reader-control', key }, [
+                h(
+                  'label',
+                  { class: 'mejiro-reader-control-label', for: `${uid}-${key}` },
+                  m[labelKey],
+                ),
+                h('input', {
+                  id: `${uid}-${key}`,
+                  type: 'number',
+                  value: padding[key],
+                  min: 0,
+                  max: PADDING_MAX,
+                  step: 2,
+                  onChange: (e: Event) => {
+                    const input = e.target as HTMLInputElement;
+                    if (input.value.trim() === '' || !Number.isFinite(Number(input.value))) {
+                      input.value = String(padding[key]);
+                      return;
+                    }
+                    const value = clampNumber(Number(input.value), 0, PADDING_MAX, padding[key]);
+                    input.value = String(value);
+                    emit('update:pagePadding', { ...padding, [key]: value });
+                  },
+                }),
+              ]),
+            ),
+          ]),
+        );
+      }
       return h(
         'div',
         { class: ['mejiro-reader-settings-panel', { 'is-open': props.open }] },
@@ -248,6 +416,7 @@ export const MejiroSettingsPanel = defineComponent({
                 }),
               ]),
             ]),
+            ...groups,
           ]),
         ),
       );
