@@ -54,6 +54,7 @@ export function MejiroPageTurn({
       data-mejiro-turn-effect={effect}
       data-mejiro-turn-phase={turn?.phase ?? 'idle'}
       data-mejiro-turn-direction={turn?.direction}
+      data-mejiro-turn-progression={pageProgressionDirection}
     >
       {turning && (
         <div className="mejiro-turn-destination" aria-hidden inert>

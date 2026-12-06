@@ -56,6 +56,7 @@ describe('MejiroPageTurn (React)', () => {
 
     expect(root.getAttribute('data-mejiro-turn-phase')).toBe('dragging');
     expect(root.getAttribute('data-mejiro-turn-direction')).toBe('next');
+    expect(root.getAttribute('data-mejiro-turn-progression')).toBe('rtl');
     const destination = root.querySelector('.mejiro-turn-destination') as HTMLElement;
     expect(destination.getAttribute('aria-hidden')).toBe('true');
     expect(destination.hasAttribute('inert')).toBe(true);
@@ -93,6 +94,7 @@ describe('MejiroPageTurn (React)', () => {
     const flap = root.querySelector('.mejiro-turn-flap') as HTMLElement;
     expect(flap.style.right).toBe('0px');
     expect(flap.style.left).toBe('auto');
+    expect(root.getAttribute('data-mejiro-turn-progression')).toBe('ltr');
   });
 
   it('passes className, style, attributes, handlers and layerRef to the root', () => {

@@ -51,6 +51,7 @@ export const MejiroPageTurn = defineComponent({
           'data-mejiro-turn-effect': props.effect,
           'data-mejiro-turn-phase': turn?.phase ?? 'idle',
           'data-mejiro-turn-direction': turn?.direction,
+          'data-mejiro-turn-progression': props.pageProgressionDirection,
         },
         [
           turning

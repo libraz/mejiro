@@ -47,11 +47,17 @@
     --mejiro-page-pad-x: 52px;
     --mejiro-page-pad-y: 56px;
     --mejiro-page-pad-bottom: 40px;
+    /* Fold shadow and the tint on the back of a turning sheet. */
+    --mejiro-turn-shadow: rgba(32, 24, 14, 0.36);
+    --mejiro-turn-flap-shade: rgba(60, 44, 24, 0.09);
   }
 
   .mejiro-reader {
     display: flex;
     flex-direction: column;
+    box-sizing: border-box;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+      env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
     height: 100%;
     font-family: var(--mejiro-font-ui);
     background: var(--mejiro-bg-deep);
@@ -129,6 +135,13 @@
         0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.45),
         0 16px 40px rgba(0, 0, 0, 0.55);
     }
+  }
+
+  /* Host-chosen paper and ink: the secondary inks follow from the two. */
+  .mejiro-reader[data-mejiro-custom-paper] {
+    --mejiro-ink-light: color-mix(in srgb, var(--mejiro-ink) 70%, var(--mejiro-bg-paper));
+    --mejiro-ink-faint: color-mix(in srgb, var(--mejiro-ink) 45%, var(--mejiro-bg-paper));
+    --mejiro-ink-ghost: color-mix(in srgb, var(--mejiro-ink) 30%, var(--mejiro-bg-paper));
   }
 
   /* ── Header ── */
@@ -549,6 +562,15 @@
     width: 58px;
   }
 
+  .mejiro-reader-control input[type="color"] {
+    box-sizing: border-box;
+    width: 40px;
+    height: 28px;
+    cursor: pointer;
+    /* biome-ignore lint/complexity/noImportantStyles: unlayered host resets beat any layered rule */
+    padding: 2px !important;
+  }
+
   /* ── Reading surface ── */
   .mejiro-reader-surface {
     flex: 1;
@@ -703,6 +725,13 @@
     .mejiro-reader-spread.is-turning {
       opacity: 1;
     }
+    .mejiro-turn-shadow,
+    .mejiro-reader-nav-zone {
+      transition: none;
+    }
+    .mejiro-turn-shadow {
+      display: none;
+    }
   }
 
   /* Visually-hidden region for aria-live spread announcements. */
@@ -773,6 +802,21 @@
       repeat;
     pointer-events: none;
     z-index: 1;
+  }
+
+  .mejiro-reader[data-mejiro-paper-texture="none"] .mejiro-reader-page::before {
+    display: none;
+  }
+
+  /* Laid paper: fine chain lines running down the page. */
+  .mejiro-reader[data-mejiro-paper-texture="laid"] .mejiro-reader-page::before {
+    background: repeating-linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--mejiro-ink) 6%, transparent) 0,
+      color-mix(in srgb, var(--mejiro-ink) 6%, transparent) 1px,
+      transparent 1px,
+      transparent 4px
+    );
   }
 
   .mejiro-reader-page--right {
@@ -846,6 +890,39 @@
     font-size: 0.52rem;
     color: var(--mejiro-ink-ghost);
     letter-spacing: 0.08em;
+  }
+
+  /* Declared header/footer line: left and right slots in the page margin. */
+  .mejiro-reader-page-furniture {
+    position: absolute;
+    left: var(--mejiro-page-pad-x);
+    right: var(--mejiro-page-pad-x);
+    display: flex;
+    justify-content: space-between;
+    gap: 1em;
+    font-family: var(--mejiro-font-body);
+    font-size: 0.52rem;
+    letter-spacing: 0.1em;
+    color: var(--mejiro-ink-ghost);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  .mejiro-reader-page-furniture--header {
+    top: 14px;
+  }
+
+  .mejiro-reader-page-furniture--footer {
+    bottom: calc(var(--mejiro-page-pad-bottom) / 2 - 0.5em);
+  }
+
+  .mejiro-reader-page-furniture-left,
+  .mejiro-reader-page-furniture-right {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .mejiro-reader-page-viewport {
@@ -1069,7 +1146,8 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    width: 25%;
+    width: var(--mejiro-tap-zone-width, 25%);
+    min-width: 44px;
     cursor: pointer;
     z-index: 10;
     transition: background 0.15s ease;
@@ -1090,6 +1168,21 @@
     left: 0;
   }
 
+  /* Placements the `--prev` / `--next` defaults do not imply. */
+  .mejiro-reader-nav-zone--left {
+    left: 0;
+    right: auto;
+  }
+
+  .mejiro-reader-nav-zone--right {
+    left: auto;
+    right: 0;
+  }
+
+  .mejiro-reader-nav-zone--chrome:active {
+    background: none;
+  }
+
   /* ── Page indicator ── */
   /* biome-ignore lint/style/noDescendingSpecificity: the fit-width override above is section-ordered; the higher-specificity selector wins regardless of source order */
   .mejiro-reader-page-indicator {
@@ -1103,6 +1196,253 @@
     letter-spacing: 0.12em;
     z-index: 3;
     white-space: nowrap;
+  }
+
+  /* ── Page turn layer ──
+   * Layout, stacking and clipping only: JS writes every moving transform and
+   * opacity inline. The upper sheet is the current spread when advancing and
+   * the destination when going back. */
+  .mejiro-turn {
+    position: relative;
+    flex: 0 0 auto;
+    overflow: hidden;
+    touch-action: pan-y;
+  }
+
+  .mejiro-turn-current {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .mejiro-turn-destination,
+  .mejiro-turn-flap,
+  .mejiro-turn-shadow {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .mejiro-turn-destination,
+  .mejiro-turn-flap {
+    overflow: hidden;
+  }
+
+  .mejiro-turn-destination-inner {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Back of the turning sheet: paper, tinted a shade darker than the face. */
+  .mejiro-turn-flap-inner {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: max-content;
+    min-width: 100%;
+    background: var(--mejiro-bg-paper);
+  }
+
+  .mejiro-turn[data-mejiro-turn-progression="ltr"] .mejiro-turn-flap-inner {
+    left: auto;
+    right: 0;
+  }
+
+  .mejiro-turn-flap-inner::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--mejiro-turn-flap-shade);
+    pointer-events: none;
+  }
+
+  .mejiro-turn-destination {
+    z-index: 1;
+  }
+
+  .mejiro-turn-current {
+    z-index: 1;
+  }
+
+  .mejiro-turn[data-mejiro-turn-direction="next"] .mejiro-turn-current,
+  .mejiro-turn[data-mejiro-turn-direction="prev"] .mejiro-turn-destination {
+    z-index: 2;
+  }
+
+  .mejiro-turn-flap {
+    z-index: 3;
+  }
+
+  /* The shadow follows the fold: dense on the sheet's edge, a soft spill on
+     the paper it uncovers (the strip outside the box). Both ends carry it so
+     one rule serves either progression direction. */
+  .mejiro-turn-shadow {
+    z-index: 4;
+    opacity: 0;
+    background: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--mejiro-turn-shadow) 55%, transparent) 0,
+      color-mix(in srgb, var(--mejiro-turn-shadow) 22%, transparent) 10px,
+      transparent 36px,
+      transparent calc(100% - 36px),
+      color-mix(in srgb, var(--mejiro-turn-shadow) 22%, transparent) calc(100% - 10px),
+      color-mix(in srgb, var(--mejiro-turn-shadow) 55%, transparent) 100%
+    );
+  }
+
+  .mejiro-turn-shadow::before,
+  .mejiro-turn-shadow::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 64px;
+  }
+
+  .mejiro-turn-shadow::before {
+    right: 100%;
+    background: linear-gradient(
+      to left,
+      var(--mejiro-turn-shadow) 0,
+      color-mix(in srgb, var(--mejiro-turn-shadow) 40%, transparent) 30%,
+      color-mix(in srgb, var(--mejiro-turn-shadow) 12%, transparent) 65%,
+      transparent 100%
+    );
+  }
+
+  .mejiro-turn-shadow::after {
+    left: 100%;
+    background: linear-gradient(
+      to right,
+      var(--mejiro-turn-shadow) 0,
+      color-mix(in srgb, var(--mejiro-turn-shadow) 40%, transparent) 30%,
+      color-mix(in srgb, var(--mejiro-turn-shadow) 12%, transparent) 65%,
+      transparent 100%
+    );
+  }
+
+  /* At rest the layer adds no clipping, no compositing hint and no transform,
+     so the spread's own shadow shows and text stays crisp. */
+  .mejiro-turn[data-mejiro-turn-phase="idle"],
+  .mejiro-turn[data-mejiro-turn-phase="idle"] .mejiro-turn-current {
+    overflow: visible;
+  }
+
+  .mejiro-turn:not([data-mejiro-turn-phase="idle"]) .mejiro-turn-current,
+  .mejiro-turn:not([data-mejiro-turn-phase="idle"]) .mejiro-turn-current-inner,
+  .mejiro-turn:not([data-mejiro-turn-phase="idle"]) .mejiro-turn-destination,
+  .mejiro-turn:not([data-mejiro-turn-phase="idle"]) .mejiro-turn-destination-inner,
+  .mejiro-turn:not([data-mejiro-turn-phase="idle"]) .mejiro-turn-flap,
+  .mejiro-turn:not([data-mejiro-turn-phase="idle"]) .mejiro-turn-flap-inner,
+  .mejiro-turn:not([data-mejiro-turn-phase="idle"]) .mejiro-turn-shadow {
+    will-change: transform;
+  }
+
+  .mejiro-turn:not([data-mejiro-turn-phase="idle"]) .mejiro-turn-shadow {
+    will-change: transform, opacity;
+  }
+
+  .mejiro-turn[data-mejiro-turn-phase="dragging"] {
+    cursor: grabbing;
+  }
+
+  /* ── Bottom bar and page slider ── */
+  .mejiro-reader-footer {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    min-height: 48px;
+    padding: 0 28px;
+    background: var(--mejiro-header-bg);
+    color: var(--mejiro-header-fg);
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    z-index: 100;
+  }
+
+  .mejiro-reader--chrome-hidden .mejiro-reader-footer {
+    display: none;
+  }
+
+  .mejiro-reader-page-slider {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    min-height: 44px;
+  }
+
+  .mejiro-reader-page-slider-label {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.7rem;
+    letter-spacing: 0.06em;
+    font-variant-numeric: tabular-nums;
+    color: var(--mejiro-header-fg);
+  }
+
+  /* The thumb is a 44px box (the touch target) around a 20px dot. */
+  .mejiro-reader-page-slider-input {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    touch-action: pan-y;
+  }
+
+  .mejiro-reader-page-slider-input:disabled {
+    cursor: default;
+    opacity: 0.4;
+  }
+
+  .mejiro-reader-page-slider-input::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.22);
+  }
+
+  .mejiro-reader-page-slider-input::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.22);
+  }
+
+  .mejiro-reader-page-slider-input::-webkit-slider-thumb {
+    box-sizing: border-box;
+    width: 44px;
+    height: 44px;
+    margin-top: -20px;
+    border: 12px solid transparent;
+    border-radius: 50%;
+    background: var(--mejiro-accent-soft);
+    background-clip: padding-box;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  .mejiro-reader-page-slider-input::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 44px;
+    height: 44px;
+    border: 12px solid transparent;
+    border-radius: 50%;
+    background: var(--mejiro-accent-soft);
+    background-clip: padding-box;
+  }
+
+  .mejiro-reader-page-slider-input:focus-visible {
+    outline: 2px solid var(--mejiro-accent-soft);
+    outline-offset: -2px;
+    border-radius: 22px;
   }
 
   /* ── Image overlay ── */
@@ -1555,6 +1895,10 @@
       padding: 0 16px;
     }
 
+    .mejiro-reader-footer {
+      padding: 0 16px;
+    }
+
     .mejiro-reader-header-left {
       gap: 12px;
     }
@@ -1606,6 +1950,8 @@
     /* Immersive: the chrome floats over the page, so showing it does not re-flow the text. */
     .mejiro-reader--immersive {
       position: relative;
+      /* The paper colour runs on under the notch and home indicator. */
+      background: var(--mejiro-bg-paper);
     }
 
     .mejiro-reader--immersive .mejiro-reader-header {
@@ -1616,6 +1962,24 @@
     .mejiro-reader--immersive .mejiro-reader-settings-panel {
       position: absolute;
       inset: 48px 0 auto;
+    }
+
+    .mejiro-reader--immersive .mejiro-reader-header {
+      top: env(safe-area-inset-top, 0px);
+      right: env(safe-area-inset-right, 0px);
+      left: env(safe-area-inset-left, 0px);
+    }
+
+    .mejiro-reader--immersive .mejiro-reader-settings-panel {
+      top: calc(48px + env(safe-area-inset-top, 0px));
+      right: env(safe-area-inset-right, 0px);
+      left: env(safe-area-inset-left, 0px);
+    }
+
+    .mejiro-reader--immersive .mejiro-reader-footer {
+      position: absolute;
+      inset: auto env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+        env(safe-area-inset-left, 0px);
     }
 
     .mejiro-reader--immersive.mejiro-reader--chrome-hidden .mejiro-reader-settings-panel {
@@ -1635,6 +1999,11 @@
     .mejiro-reader-chapter-nav select {
       min-height: 32px;
       font-size: 16px;
+    }
+
+    .mejiro-reader-control input[type="color"] {
+      min-width: 44px;
+      min-height: 44px;
     }
   }
 } /* end @layer mejiro.chrome */
