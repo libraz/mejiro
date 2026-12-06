@@ -1,0 +1,64 @@
+import type { PageProgressionDirection } from '@libraz/mejiro';
+import { defineComponent, h, type PropType, ref } from 'vue';
+import { useI18n } from './i18n.js';
+
+const SLIDER_STEPS = 1000;
+
+/**
+ * Reading-position slider. While the handle moves only the displayed value
+ * changes; the position is reported once, through `fraction-commit`, when the
+ * user commits it.
+ */
+export const MejiroPageSlider = defineComponent({
+  name: 'MejiroPageSlider',
+  props: {
+    /** Current position, 0..1. Out-of-range values are clamped; non-finite values count as 0. */
+    fraction: { type: Number, required: true },
+    /** Reading direction; `'rtl'` puts the start at the right edge. @defaultValue 'rtl' */
+    pageProgressionDirection: {
+      type: String as PropType<PageProgressionDirection>,
+      default: 'rtl',
+    },
+    /** Text shown beside the handle; also the slider's value text. */
+    label: { type: String, default: undefined },
+    /** Disables the slider. */
+    disabled: { type: Boolean, default: false },
+  },
+  emits: {
+    /** The user released the handle; carries the chosen position (0..1). */
+    'fraction-commit': (_fraction: number) => true,
+  },
+  setup(props, { emit }) {
+    const messages = useI18n();
+    const dragValue = ref<number | null>(null);
+    return () => {
+      const safe = Number.isFinite(props.fraction) ? Math.min(1, Math.max(0, props.fraction)) : 0;
+      const shown = dragValue.value ?? Math.round(safe * SLIDER_STEPS);
+      return h('div', { class: 'mejiro-reader-page-slider' }, [
+        h('input', {
+          type: 'range',
+          class: 'mejiro-reader-page-slider-input',
+          min: 0,
+          max: SLIDER_STEPS,
+          step: 1,
+          dir: props.pageProgressionDirection === 'rtl' ? 'rtl' : undefined,
+          value: shown,
+          disabled: props.disabled,
+          'aria-label': messages.value.pageSlider,
+          'aria-valuetext': props.label,
+          onInput: (e: Event) => {
+            dragValue.value = Number((e.target as HTMLInputElement).value);
+          },
+          onChange: (e: Event) => {
+            dragValue.value = null;
+            emit('fraction-commit', Number((e.target as HTMLInputElement).value) / SLIDER_STEPS);
+          },
+        }),
+        props.label ? h('span', { class: 'mejiro-reader-page-slider-label' }, props.label) : null,
+      ]);
+    };
+  },
+});
+
+/** Props accepted by {@link MejiroPageSlider}. */
+export type MejiroPageSliderProps = InstanceType<typeof MejiroPageSlider>['$props'];
