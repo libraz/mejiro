@@ -32,6 +32,11 @@ export {
 } from './i18n.js';
 
 export {
+  MejiroAnnotationList,
+  type MejiroAnnotationListProps,
+} from './MejiroAnnotationList.js';
+export { MejiroBookmarkList, type MejiroBookmarkListProps } from './MejiroBookmarkList.js';
+export {
   MejiroChapterNav,
   type MejiroChapterNavProps,
   type MejiroChapterNavVariant,
@@ -52,6 +57,7 @@ export {
   MejiroNotationHighlighter,
   type MejiroNotationHighlighterProps,
 } from './MejiroNotationHighlighter.js';
+export { MejiroNoteEditor, type MejiroNoteEditorProps } from './MejiroNoteEditor.js';
 export { MejiroPage, type MejiroPageProps } from './MejiroPage.js';
 export { MejiroPageIndicator, type MejiroPageIndicatorProps } from './MejiroPageIndicator.js';
 export { MejiroPageSlider, type MejiroPageSliderProps } from './MejiroPageSlider.js';
@@ -83,10 +89,15 @@ export {
   type SpreadPosition,
 } from './MejiroReader.js';
 export { MejiroScrollView, type MejiroScrollViewProps } from './MejiroScrollView.js';
+export { MejiroSearchPanel, type MejiroSearchPanelProps } from './MejiroSearchPanel.js';
 export {
   MejiroSelectionLayer,
   type MejiroSelectionLayerProps,
 } from './MejiroSelectionLayer.js';
+export {
+  MejiroSelectionMenu,
+  type MejiroSelectionMenuProps,
+} from './MejiroSelectionMenu.js';
 export type {
   EditableSettings,
   FontChoice,
@@ -109,6 +120,8 @@ export type {
   UseAnnotationsReturn,
 } from './useAnnotations.js';
 export { useAnnotations } from './useAnnotations.js';
+export type { Bookmark, UseBookmarksOptions, UseBookmarksReturn } from './useBookmarks.js';
+export { useBookmarks } from './useBookmarks.js';
 export type {
   ChapterLayoutRecomputeOptions,
   UseChapterLayoutOptions,
