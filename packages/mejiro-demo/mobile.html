@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1c1915" />
+  <title>mejiro — Mobile Reader</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;700&family=Shippori+Mincho:wght@400;500;600&family=Zen+Kaku+Gothic+New:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: #1c1915;
+      overflow: hidden;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* The device: the whole viewport on a phone, a framed handset on a larger screen. */
+    .m-device {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+    }
+    .m-reader.mejiro-reader {
+      --mejiro-font-ui: "Zen Kaku Gothic New", "Helvetica Neue", sans-serif;
+      --mejiro-font-body: "Shippori Mincho", "Noto Serif JP", serif;
+      --mejiro-page-pad-x: 22px;
+      --mejiro-page-pad-y: 40px;
+      --mejiro-page-pad-bottom: 36px;
+      --m-safe-top: env(safe-area-inset-top, 0px);
+      --m-safe-right: env(safe-area-inset-right, 0px);
+      --m-safe-bottom: env(safe-area-inset-bottom, 0px);
+      --m-safe-left: env(safe-area-inset-left, 0px);
+      --m-bar-bg: #1c1915;
+      --m-bar-fg: #d6cfc5;
+      --m-bar-muted: #9a9083;
+      --m-bar-line: rgba(255, 255, 255, 0.12);
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      padding: var(--m-safe-top) var(--m-safe-right) var(--m-safe-bottom) var(--m-safe-left);
+      /* The paper runs on under the notch and the home indicator. */
+      background: var(--mejiro-bg-paper);
+      overflow: hidden;
+    }
+    .m-surface {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .m-status {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      color: var(--mejiro-ink-light);
+      font-family: var(--mejiro-font-body);
+      font-size: 0.82rem;
+      letter-spacing: 0.12em;
+    }
+    .m-reader .mejiro-reader-page-furniture {
+      font-size: 0.62rem;
+      color: var(--mejiro-ink-faint);
+    }
+
+    /* ── Chrome: floats over the page, so showing it never re-flows the text ── */
+    .m-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      box-sizing: border-box;
+      background: var(--m-bar-bg);
+      color: var(--m-bar-fg);
+      font-family: var(--mejiro-font-ui);
+      touch-action: manipulation;
+      transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s;
+    }
+    .mejiro-reader--chrome-hidden .m-bar {
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s linear 0.2s;
+    }
+    .mejiro-reader--chrome-hidden .m-top { transform: translateY(-8px); }
+    .mejiro-reader--chrome-hidden .m-bottom { transform: translateY(8px); }
+
+    .m-top {
+      top: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: var(--m-safe-top) calc(12px + var(--m-safe-right)) 0 calc(4px + var(--m-safe-left));
+      border-bottom: 1px solid var(--m-bar-line);
+    }
+    .m-top-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      height: 52px;
+      min-width: 0;
+    }
+    .m-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 10px;
+      box-sizing: border-box;
+      color: var(--m-bar-fg);
+      font-size: 0.74rem;
+      letter-spacing: 0.06em;
+      text-decoration: none;
+    }
+    .m-back::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-left: 1.5px solid currentColor;
+      border-bottom: 1.5px solid currentColor;
+      transform: rotate(45deg);
+    }
+    .m-title {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      line-height: 1.3;
+    }
+    .m-title strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: var(--mejiro-font-body);
+      font-size: 0.9rem;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      color: #e8e0d4;
+    }
+    .m-title span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 0.66rem;
+      letter-spacing: 0.06em;
+      color: var(--m-bar-muted);
+    }
+
+    .m-reader .m-bottom {
+      bottom: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 4px;
+      min-height: 0;
+      padding: 4px calc(12px + var(--m-safe-right)) calc(8px + var(--m-safe-bottom))
+        calc(12px + var(--m-safe-left));
+      border-top: 1px solid var(--m-bar-line);
+    }
+    .m-reader .mejiro-reader-page-slider-label {
+      min-width: 6.5em;
+      text-align: end;
+    }
+    .m-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .m-row-label {
+      color: var(--m-bar-muted);
+      font-size: 0.6rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+    .m-segments {
+      display: inline-flex;
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: 1px solid var(--m-bar-line);
+    }
+    .m-segments button {
+      min-width: 64px;
+      min-height: 44px;
+      padding: 0 12px;
+      border: 0;
+      border-right: 1px solid var(--m-bar-line);
+      background: none;
+      color: #b0a898;
+      font: inherit;
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+    }
+    .m-segments button:last-child { border-right: 0; }
+    .m-segments button:active { background: rgba(255, 255, 255, 0.1); }
+    .m-segments button[aria-pressed="true"] {
+      background: #8b3a3a;
+      color: #fff;
+    }
+    .m-segments button[aria-pressed="true"]:active { background: #7a3232; }
+    .m-swatches {
+      display: inline-flex;
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    .m-swatch {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border: 0;
+      background: none;
+      cursor: pointer;
+    }
+    .m-swatch::before {
+      content: "";
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--m-swatch);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+      transition: transform 0.1s ease;
+    }
+    .m-swatch:active::before { transform: scale(0.88); }
+    .m-swatch[aria-pressed="true"]::before {
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25), 0 0 0 2px #1c1915, 0 0 0 4px #a85c50;
+    }
+    .m-back:active,
+    .m-back:hover { background: rgba(255, 255, 255, 0.08); }
+    .m-bar a:focus-visible,
+    .m-bar button:focus-visible {
+      outline: 2px solid #a85c50;
+      outline-offset: -2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .m-bar,
+      .mejiro-reader--chrome-hidden .m-bar,
+      .m-swatch::before { transition: none; }
+      .mejiro-reader--chrome-hidden .m-top,
+      .mejiro-reader--chrome-hidden .m-bottom { transform: none; }
+    }
+
+    /* A screen with room for it shows the reader inside a handset frame. */
+    @media (min-width: 600px) and (min-height: 600px) {
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .m-device {
+        position: relative;
+        width: 390px;
+        height: min(844px, calc(100dvh - 48px));
+        border-radius: 48px;
+        overflow: hidden;
+        box-shadow: 0 0 0 10px #0d0c0a, 0 0 0 11px rgba(255, 255, 255, 0.08),
+          0 30px 80px rgba(0, 0, 0, 0.55);
+      }
+      /* Stand-ins for a handset's status bar and home indicator. */
+      .m-reader.mejiro-reader {
+        --m-safe-top: 44px;
+        --m-safe-right: 0px;
+        --m-safe-bottom: 24px;
+        --m-safe-left: 0px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="m-device">
+    <div class="mejiro-reader mejiro-reader--chrome-hidden m-reader" id="reader" data-mejiro-paper-texture="grain">
+      <header class="m-bar m-top" id="topBar" inert>
+        <div class="m-top-row">
+          <a class="m-back" href="./">Desktop</a>
+          <div class="m-title">
+            <strong id="bookTitle">mejiro</strong>
+            <span id="chapterTitle"></span>
+          </div>
+        </div>
+      </header>
+
+      <div class="m-surface" id="surface">
+        <div class="m-status mejiro-reader-loading" id="status" role="status">Loading…</div>
+      </div>
+
+      <footer class="mejiro-reader-footer m-bar m-bottom" id="bottomBar" inert>
+        <div class="mejiro-reader-page-slider">
+          <input class="mejiro-reader-page-slider-input" id="slider" type="range" min="0" max="1000" step="1" value="0" aria-label="Reading position" disabled />
+          <span class="mejiro-reader-page-slider-label" id="sliderLabel"></span>
+        </div>
+        <div class="m-row">
+          <fieldset class="m-segments" id="effectControls" aria-label="Page turn">
+            <button type="button" data-effect="curl" aria-pressed="true">Curl</button>
+            <button type="button" data-effect="slide" aria-pressed="false">Slide</button>
+          </fieldset>
+          <fieldset class="m-swatches" id="paperControls" aria-label="Paper colour">
+            <button type="button" class="m-swatch" style="--m-swatch: #f5f0e4" data-paper="" data-ink="" aria-label="Paper" aria-pressed="true"></button>
+            <button type="button" class="m-swatch" style="--m-swatch: #ecdfc2" data-paper="#ecdfc2" data-ink="#3b2c1c" aria-label="Sepia" aria-pressed="false"></button>
+            <button type="button" class="m-swatch" style="--m-swatch: #1f1d1a" data-paper="#1f1d1a" data-ink="#cdc4b6" aria-label="Night" aria-pressed="false"></button>
+          </fieldset>
+        </div>
+        <div class="m-row">
+          <span class="m-row-label" id="textureLabel">Texture</span>
+          <fieldset class="m-segments" id="textureControls" aria-labelledby="textureLabel">
+            <button type="button" data-texture="grain" aria-pressed="true">Grain</button>
+            <button type="button" data-texture="laid" aria-pressed="false">Laid</button>
+            <button type="button" data-texture="none" aria-pressed="false">Plain</button>
+          </fieldset>
+        </div>
+      </footer>
+    </div>
+  </main>
+  <script type="module" src="/src/mobile.ts"></script>
+</body>
+</html>
