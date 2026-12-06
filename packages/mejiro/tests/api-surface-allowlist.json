@@ -43,6 +43,18 @@
   },
   {
     "rule": "parity",
+    "file": "packages/mejiro-react/src/MejiroPageTurn.tsx",
+    "name": "MejiroPageTurn.destination",
+    "reason": "The React ReactNode prop is the Vue named slot destination; slots have no prop declaration to compare."
+  },
+  {
+    "rule": "parity",
+    "file": "packages/mejiro-react/src/MejiroPageTurn.tsx",
+    "name": "MejiroPageTurn.flap",
+    "reason": "The React ReactNode prop is the Vue named slot flap; slots have no prop declaration to compare."
+  },
+  {
+    "rule": "parity",
     "file": "packages/mejiro-react/src/MejiroReader.tsx",
     "name": "MejiroReader.fallback",
     "reason": "The React prop is the Vue named slot fallback; slots have no prop declaration to compare."

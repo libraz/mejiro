@@ -45,6 +45,14 @@ export interface UseSpreadOptions {
   onIndexChange?: (index: number) => void;
 }
 
+/** What a view draws at one navigation index. */
+export interface SpreadView {
+  /** Layout spread holding the page(s) shown. */
+  spread: SpreadResult;
+  /** Side of {@link SpreadView.spread} shown in single mode; `null` in double mode. */
+  singleSide: 'right' | 'left' | null;
+}
+
 /** Return value of {@link useSpread}. */
 export interface UseSpreadReturn {
   /** Navigation index: a page index in single mode, a spread index otherwise. `0` without a layout. */
@@ -86,6 +94,12 @@ export interface UseSpreadReturn {
    * page that does, even past `index`; `null` when no page from there on holds text.
    */
   anchorAt: (index: number) => InChapterAnchor | null;
+  /**
+   * What navigation index `index` shows, read from the layout without moving
+   * there; the current index gives the spread on screen. `null` without a
+   * layout, or for an index that is not an integer in `[0, count − 1]`.
+   */
+  peek: (index: number) => SpreadView | null;
   /** Re-read {@link UseSpreadReturn.spread} from `layout` at the current index. */
   refresh: () => void;
 }
@@ -311,6 +325,19 @@ export function useSpread(
     [layout, single],
   );
 
+  const peek = useCallback(
+    (at: number): SpreadView | null => {
+      if (!(layout && Number.isInteger(at))) return null;
+      if (at < 0 || at >= navigationCount(layout.pageCount, single)) return null;
+      const page = firstPageOf(at, single);
+      return {
+        spread: layout.getSpread(Math.floor(page / 2)),
+        singleSide: single ? (page % 2 === 0 ? 'right' : 'left') : null,
+      };
+    },
+    [layout, single],
+  );
+
   // Step from the turn in flight, so each call moves exactly one position.
   const next = useCallback(() => goTo(navigationTarget() + 1), [goTo, navigationTarget]);
   const prev = useCallback(() => goTo(navigationTarget() - 1), [goTo, navigationTarget]);
@@ -349,6 +376,7 @@ export function useSpread(
     goTo,
     indexOfPage,
     anchorAt,
+    peek,
     refresh,
   };
 }
