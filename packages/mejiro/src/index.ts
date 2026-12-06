@@ -124,6 +124,7 @@ export type {
   PageTurnEffect,
   PaperTexture,
   ReaderSelection,
+  ReadingAnchorRange,
   SelectionMenuItem,
 } from './ui-types.js';
 export {

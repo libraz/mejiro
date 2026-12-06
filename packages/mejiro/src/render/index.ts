@@ -38,6 +38,8 @@ export {
   findPhysicalColumn,
   getImageXOffset,
 } from './measures.js';
+export type { MenuBoxSize, MenuPosition } from './menu-placement.js';
+export { placeMenu } from './menu-placement.js';
 export { buildRenderPage } from './page.js';
 export type {
   MejiroPageFurniture,

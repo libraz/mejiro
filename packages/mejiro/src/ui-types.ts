@@ -81,12 +81,20 @@ export interface MenuAnchorRect {
   height: number;
 }
 
+/** Half-open range of reading anchors. */
+export interface ReadingAnchorRange {
+  /** First position of the range (inclusive). */
+  start: ReadingAnchor;
+  /** Position just past the last character of the range (exclusive). */
+  end: ReadingAnchor;
+}
+
 /** The text a reader has selected, with the range it covers. */
 export interface ReaderSelection {
   /** The selected text. */
   text: string;
   /** Half-open range of the selection: `end` is the position just past the last selected character. */
-  range: { start: ReadingAnchor; end: ReadingAnchor };
+  range: ReadingAnchorRange;
 }
 
 /** Ids of the built-in selection menu actions; a host action may not reuse them. */
