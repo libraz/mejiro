@@ -54,6 +54,8 @@ export {
 } from './MejiroNotationHighlighter.js';
 export { MejiroPage, type MejiroPageProps } from './MejiroPage.js';
 export { MejiroPageIndicator, type MejiroPageIndicatorProps } from './MejiroPageIndicator.js';
+export { MejiroPageSlider, type MejiroPageSliderProps } from './MejiroPageSlider.js';
+export { MejiroPageTurn, type MejiroPageTurnProps } from './MejiroPageTurn.js';
 export { MejiroPageView, type MejiroPageViewProps } from './MejiroPageView.js';
 export {
   type MejiroChapterNavMode,
@@ -149,6 +151,13 @@ export { useManuscriptLayout } from './useManuscriptLayout.js';
 export type { UseMejiroBookOptions, UseMejiroBookReturn } from './useMejiroBook.js';
 export { useMejiroBook } from './useMejiroBook.js';
 export type {
+  PageTurnHandlers,
+  PageTurnState,
+  UsePageTurnOptions,
+  UsePageTurnReturn,
+} from './usePageTurn.js';
+export { usePageTurn } from './usePageTurn.js';
+export type {
   UseReadingPositionOptions,
   UseReadingPositionReturn,
 } from './useReadingPosition.js';
@@ -156,6 +165,7 @@ export { useReadingPosition } from './useReadingPosition.js';
 export type {
   GoToOptions,
   ResolvedSpreadMode,
+  SpreadView,
   UseSpreadOptions,
   UseSpreadReturn,
 } from './useSpread.js';
