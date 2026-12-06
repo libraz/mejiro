@@ -72,7 +72,8 @@ export interface UseReadingPositionReturn {
 /**
  * Persistence helper for reader state. Returns the saved anchor and a
  * debounced saver. Pair with {@link MejiroReaderHandle.goToAnchor} and
- * {@link MejiroReaderHandle.subscribe} for exact reflow-safe restore.
+ * {@link MejiroReaderHandle.subscribe} (`spreadIndexChange`) for exact
+ * reflow-safe restore.
  *
  * Every stored layout {@link parseReadingPosition} reads is accepted; a stored
  * position that only names a chapter resumes at the start of that chapter.

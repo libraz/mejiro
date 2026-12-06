@@ -251,6 +251,14 @@ UI string catalogs for the bundled components. The catalogs are frozen. `resolve
 returns `null` for URLs that must not become an `href`; the render layer uses it to drop the
 anchor of an unsafe link while keeping its content, nested ruby and emphasis included.
 
+### Reader Preferences
+
+| Export | Signature |
+|---|---|
+| `resolvePageProgressionDirection` | `(direction: 'rtl' \| 'ltr' \| 'default' \| undefined) => PageProgressionDirection` |
+
+Resolves the page progression an EPUB declares (`EpubBook.pageProgressionDirection`) to a concrete one: `'ltr'` stays `'ltr'`, and every other value, `'default'` and `undefined` included, is `'rtl'`. `MejiroReader` uses it to pick the swipe direction, the default tap zones and the direction of the page slider, so a left-to-right book turns the other way without a prop. The preference types below are the values the reader's settings panel edits; see [Reader preferences](./08-react-and-vue.md#reader-preferences).
+
 ### Types
 
 **`LayoutInput`** -- Input for `computeBreaks()`:
@@ -442,6 +450,25 @@ Slots come out in reading order, and a column may contribute several slots or no
 **`EditableSettings`** — The typography the bundled settings panels edit: `fontFamily: string | readonly string[]` / `fontSize: number` / `lineSpacing?: number` / `kinsoku?: KinsokuMode` / `enableHanging?: boolean`.
 
 **`PageHeaderData`** — `{ title?: string; pageNumber?: number | null }` for running headers.
+
+**`PageTurnEffect`** — `'curl' | 'slide' | 'fade' | 'none'`. `curl` and `slide` draw the destination page under a sheet that follows the finger; `fade` is the timed cross-fade; `none` turns at once.
+
+**`PageProgressionDirection`** — `'rtl' | 'ltr'`, the direction in which pages advance. `rtl` is the right-bound order of a vertical book.
+
+**`PaperTexture`** — `'grain' | 'laid' | 'none'`, the texture drawn on the paper behind the text.
+
+**`MejiroReaderPreferences`** — Appearance settings a reader changes, edited by the settings panel; an absent field follows the theme:
+
+- `turnEffect?: PageTurnEffect` — Page turn animation (default `'fade'`)
+- `paperColor?: string` — Paper color as a CSS color
+- `inkColor?: string` — Text color as a CSS color
+- `paperTexture?: PaperTexture` — Paper texture (default `'grain'`)
+
+**`PagePadding`** — Page margins in pixels, as the settings panel edits them:
+
+- `paddingX: number` — Left and right margin
+- `paddingY: number` — Top margin
+- `paddingBottom: number` — Bottom margin
 
 **`ManuscriptToken` / `ManuscriptTokenKind`** — Source-position notation ranges returned by `tokenizeManuscriptSource()`. Each token spans `startOffset` (inclusive) to `endOffset` (exclusive) in UTF-16 offsets of the source.
 
@@ -908,6 +935,71 @@ into the nested `InlineNode` tree that `buildRenderPage()` converts into segment
 annotations survive is decided on the whole paragraph, so a partially overlapping pair is
 dropped identically however the paragraph is split into lines.
 
+### Page Turns
+
+| Export | Signature |
+|---|---|
+| `resolveTurnEffect` | `(effect: PageTurnEffect, reducedMotion: boolean) => PageTurnEffect` |
+| `turnDirectionOfDrag` | `(deltaX: number, direction: PageProgressionDirection) => TurnDirection` |
+| `turnProgressOfDrag` | `(input: TurnDragInput) => number` |
+| `shouldCommitTurn` | `(input: TurnReleaseInput) => boolean` |
+| `turnFrame` | `(input: TurnFrameInput) => TurnFrame` |
+| `applyTurnFrame` | `(layer: HTMLElement, frame: TurnFrame \| null, direction: TurnDirection) => void` |
+| `TURN_COMMIT_PROGRESS` | `0.2` — share of the layer width past which a released drag turns the page |
+| `TURN_BOUNDARY_SWIPE_PX` | `40` — travel in pixels that makes a drag at a chapter edge a request to move on |
+
+The framework-free arithmetic of a page turn that follows the finger. `usePageTurn` in both framework packages is built on it, and a host can drive its own turn layer with the same functions.
+
+- `resolveTurnEffect` turns `curl` and `slide` into `none` when `reducedMotion` is set; `fade` and `none` pass through.
+- `turnDirectionOfDrag` maps a horizontal movement to a direction. It follows the page progression: under `rtl` a rightward drag (`deltaX > 0`) is `'next'`, under `ltr` a leftward one; a zero drag is `'next'`.
+- `turnProgressOfDrag` divides the travel along the turn by the layer width and clamps it to 0..1; it is 0 when the width is not positive or an input is not finite.
+- `shouldCommitTurn` decides a release. A flick — at least `FLING_SPEED` over at least `FLING_MIN_PX` — commits when its velocity points along the turn and cancels otherwise; any other release commits once progress reaches `TURN_COMMIT_PROGRESS`. Non-finite input cancels.
+- `turnFrame` computes the offsets of the moving elements at a given progress. With `q` the fold progress (`progress` for `'next'`, `1 − progress` for `'prev'`) and `m = q × span`, `curl` moves the upper sheet to `m` with its content at `−m`, the flap to `m` with its content at `m − layerWidth`, and the shadow to `m`; `slide` moves the upper sheet and the shadow by `q × layerWidth`. The shade is `4q(1 − q)`, and `ltr` mirrors every offset. A non-positive `span` or a non-finite input gives a frame of zeros.
+- `applyTurnFrame` writes a frame to a turn layer as inline `transform: translate3d(…)` and the shadow's `opacity`. The layer is the structure `MejiroPageTurn` renders: `.mejiro-turn` holding `.mejiro-turn-destination`, `.mejiro-turn-current`, `.mejiro-turn-flap` (each with an `-inner` child) and `.mejiro-turn-shadow`. The upper sheet is `.mejiro-turn-current` for `'next'` and `.mejiro-turn-destination` for `'prev'`; the lower sheet never moves. `null` removes the inline styles, and a missing element is skipped.
+
+### Gestures
+
+| Export | Signature |
+|---|---|
+| `lockAxis` | `(dx: number, dy: number) => GestureAxis \| null` |
+| `springOffset` | `(x0: number, v0: number, t: number) => number` |
+| `springSettled` | `(x0: number, v0: number, t: number) => boolean` |
+| `createVelocityTracker` | `() => VelocityTracker` |
+| `createLongPress` | `(onFire: () => void) => LongPress` |
+| `AXIS_SLOP_PX` | `8` — distance in CSS pixels a press moves before its axis is decided |
+| `HORIZONTAL_BIAS` | `1.2` — a drag is sideways only when it runs this many times farther across than along |
+| `FLING_SPEED` | `0.4` — speed in px/ms that makes a release a flick |
+| `FLING_MIN_PX` | `24` — shortest travel a flick turns from |
+| `SETTLE_OMEGA` | `0.026` — natural frequency in 1/ms of the critically damped settle |
+| `SETTLE_REST_PX` | `0.5` — a settle this close to its target is at rest |
+| `SETTLE_TIMEOUT_MS` | `1000` — longest a settle runs before it is placed on its target |
+| `VELOCITY_WINDOW_MS` | `100` — span of recent samples a speed is measured over |
+| `LONG_PRESS_MS` | `500` — hold time that makes a press a long press |
+
+DOM-free gesture parts shared by the page turn.
+
+- `lockAxis` returns `null` while the movement is inside `AXIS_SLOP_PX` or an input is not finite, `'x'` when the movement runs `HORIZONTAL_BIAS` times farther across than along, and `'y'` otherwise.
+- `springOffset` is the remaining displacement `t` ms into a critically damped settle that starts `x0` px from its target at `v0` px/ms. A start toward the target is capped so the motion never crosses it; non-finite input gives 0. `springSettled` is true once the offset is under `SETTLE_REST_PX` and stays there 16 ms later, and for non-finite input.
+- `createVelocityTracker` measures speed between the first and last samples of the last `VELOCITY_WINDOW_MS`; fewer than two samples, or no time between them, give 0.
+- `createLongPress` calls `onFire` once a press is held for `LONG_PRESS_MS`. Moving `AXIS_SLOP_PX` or more from the start cancels it, so a drag and a long press never share a press. `menu()` treats a `contextmenu` as the hold, and `takeClick()` reports, once, that the click following a fired press must be swallowed.
+
+### Tap Zones
+
+| Export | Signature |
+|---|---|
+| `resolveTapZones` | `(zones: MejiroTapZones \| undefined, direction: PageProgressionDirection) => ResolvedTapZones` |
+| `tapZoneAt` | `(xRatio: number, zones: ResolvedTapZones) => TapZoneAction` |
+
+`resolveTapZones` applies the defaults to the host's tap zone settings. Each side zone takes `sideRatio` of the page surface (default `0.25`, clamped to 0..0.5; a non-finite value takes the default). Under `rtl` the left zone turns to the next page and the right zone to the previous one, under `ltr` the reverse; the center toggles the reader chrome. An action outside the four known values becomes `'none'`. `tapZoneAt` returns the action under a horizontal position given from 0 (left edge) to 1 (right edge); a non-finite position is in the center.
+
+### Page Furniture
+
+| Export | Signature |
+|---|---|
+| `resolvePageFurniture` | `(furniture: MejiroPageFurniture, context: PageFurnitureContext) => ResolvedPageFurniture` |
+
+Turns a declaration of header and footer items into text. Items on one side are joined with an ideographic space (U+3000). An item whose text is empty, a `percent` of `null` and an unknown item are skipped; a repeated item is kept. `pagesLeft` and `percent` are formatted with the `pagesLeft` and `progressPercent` messages of `context.messages`, the percentage rounded to an integer. An undeclared line resolves to `null`; a declared line with no items resolves to empty sides.
+
 ### CSS
 
 ```ts
@@ -979,6 +1071,100 @@ avoiding external requests.
 
 - `scale?: number` / `gapAfterEm?: number`
 
+**`TurnDirection`** — `'next' | 'prev'`, toward the following page or the preceding one.
+
+**`TurnDragInput`** — Input of `turnProgressOfDrag()`:
+
+- `travel: number` — Distance in pixels moved along the turn since the drag was recognized; negative against it
+- `layerWidth: number` — Width in pixels of the turn layer
+
+**`TurnReleaseInput`** — Input of `shouldCommitTurn()`:
+
+- `progress: number` — Drag progress at release, 0..1
+- `travel: number` — Distance in pixels moved along the turn, negative against it
+- `velocity: number` — Release velocity in px/ms, positive along the turn
+
+**`TurnFrameInput`** — Input of `turnFrame()`:
+
+- `effect: 'curl' | 'slide'` — The overlay effect; the other effects draw no frame
+- `direction: TurnDirection`
+- `pageProgressionDirection: PageProgressionDirection`
+- `progress: number` — Drag progress, 0..1
+- `span: number` — Width in pixels of one page
+- `layerWidth: number` — Width in pixels of the turn layer: one page, or two for a spread
+
+**`TurnFrame`** — Offsets in pixels of the turn layer's moving elements:
+
+- `sheetOuterX: number` / `sheetInnerX: number` — The upper sheet and its content
+- `flapOuterX: number` / `flapInnerX: number` — The curl flap and its content
+- `shadowX: number` — The shadow
+- `shade: number` — Shadow opacity, 0..1
+
+**`GestureAxis`** — `'x' | 'y'`.
+
+**`VelocityTracker`** — Speed of a pointer along one axis, from timed samples of its coordinate:
+
+- `add(at: number, coord: number): void` — Record a sample; a non-finite value is ignored
+- `velocity(now: number): number` — Speed in px/ms over the window ending at `now`, positive as the coordinate grows
+- `reset(): void` — Drop every sample
+
+**`LongPress`** — Tells a long press from a tap, for one pointer at a time:
+
+- `down(x: number, y: number): void` — Start the hold for a primary press
+- `move(x: number, y: number): void` — Cancel the hold once the pointer has moved `AXIS_SLOP_PX` or more
+- `end(): void` — End the press; a hold not yet over is dropped
+- `menu(): boolean` — Handle a `contextmenu` as the hold; true when it fired now
+- `takeClick(): boolean` — True once for the click that follows a fired press
+- `dispose(): void` — Stop a pending hold
+
+**`TapZoneAction`** — `'next' | 'prev' | 'chrome' | 'none'`: turn forward, turn back, toggle the reader chrome, or nothing.
+
+**`MejiroTapZones`** — Tap zone settings from the host; an absent field takes its default:
+
+- `sideRatio?: number` — Width of each side zone as a fraction of the page surface, clamped to 0..0.5 (default `0.25`)
+- `left?: TapZoneAction` — Default `'next'` under `rtl`, `'prev'` under `ltr`
+- `right?: TapZoneAction` — Default `'prev'` under `rtl`, `'next'` under `ltr`
+- `center?: TapZoneAction` — Default `'chrome'`
+
+**`ResolvedTapZones`** — `MejiroTapZones` with every default applied:
+
+- `sideRatio: number`
+- `left: TapZoneAction`
+- `right: TapZoneAction`
+- `center: TapZoneAction`
+
+**`PageFurnitureItem`** — `'bookTitle' | 'chapterTitle' | 'pageNumber' | 'pagesLeft' | 'percent' | 'clock'`.
+
+**`PageFurnitureLine`** — The items of one header or footer line, by side:
+
+- `left?: readonly PageFurnitureItem[]`
+- `right?: readonly PageFurnitureItem[]`
+
+**`MejiroPageFurniture`** — The header and footer content of a page; a line left undefined is not drawn:
+
+- `header?: PageFurnitureLine`
+- `footer?: PageFurnitureLine`
+
+**`PageFurnitureText`** — The text of one resolved line; a side with no items is empty:
+
+- `left: string`
+- `right: string`
+
+**`ResolvedPageFurniture`** — The resolved lines; a line is `null` when it was not declared:
+
+- `header: PageFurnitureText | null`
+- `footer: PageFurnitureText | null`
+
+**`PageFurnitureContext`** — The values the items are drawn from:
+
+- `bookTitle: string`
+- `chapterTitle: string`
+- `pageNumber: number` — One-based
+- `pagesLeft: number` — Pages remaining in the current chapter
+- `percent: number | null` — Progress through the whole book, 0..100; `null` when it cannot be computed
+- `clock: string` — Formatted time of day
+- `messages: MejiroMessages` — Catalog that formats `pagesLeft` and `percent`
+
 ---
 
 ## `@libraz/mejiro/book` — High-Level API
@@ -1045,6 +1231,20 @@ The recommended entry point for most applications. Orchestrates font loading, la
 | `formatReadingTime` | `(ms: number, options?: FormatReadingTimeOptions) => string` |
 
 `estimateReadingTime` returns milliseconds. `ReadingTimeOptions` takes `charsPerMinute?: number` (default `600`) and `includeHeadings?: boolean`. `formatReadingTime` renders the duration with the reading-time templates of `FormatReadingTimeOptions.messages` (default `jaMessages`).
+
+### Reading Progress
+
+| Export | Signature |
+|---|---|
+| `createReadingProgress` | `(chapters: readonly ChapterSource[]) => ReadingProgress` |
+
+Builds a model of the position in the whole book by character count, without laying out any chapter. A paragraph counts its NFC code points, the unit anchors use, and a chapter with no text (an image-only chapter) weighs 1 so that it keeps a position of its own. The model reads the chapters once and does not follow later changes. `MejiroReader` uses it for the page slider and the `percent` page furniture item.
+
+**`ReadingProgress`** — Maps reading positions to a fraction of the book:
+
+- `charCount: number` — Total weight of the book (read-only)
+- `fractionAt(anchor: ReadingAnchor): number` — Fraction of the book before `anchor`, 0..1. Out-of-range parts snap to the nearest valid position and fractions are floored; 0 for a book with no chapters
+- `anchorAt(fraction: number): ReadingAnchor` — The anchor at `fraction`, clamped to 0..1 (non-finite is 0); 1 is the end of the last paragraph
 
 ### Types
 
@@ -1242,7 +1442,9 @@ Every component exports a matching props type; `MejiroSettingsPanel` additionall
 | `MejiroPageView` | `MejiroPageViewProps` | Single page from a `PageResult` |
 | `MejiroPage` | `MejiroPageProps` | Single page from a `RenderPage` |
 | `MejiroSpread` | `MejiroSpreadProps` | Two-page spread; running heads use `PageHeaderData` |
-| `MejiroSettingsPanel` | `MejiroSettingsPanelProps` | Font / size / kinsoku form over `EditableSettings` and `FontChoice` |
+| `MejiroPageTurn` | `MejiroPageTurnProps` | Turn layer around the live spread for `curl` / `slide` turns; pairs with `usePageTurn` |
+| `MejiroPageSlider` | `MejiroPageSliderProps` | Reading-position slider over the whole book |
+| `MejiroSettingsPanel` | `MejiroSettingsPanelProps` | Font / size / kinsoku form over `EditableSettings` and `FontChoice`, plus page turn, paper and margin groups |
 | `MejiroChapterNav` | `MejiroChapterNavProps` | Chapter picker (`chapterIndex` + `onChapterIndexChange`); `MejiroChapterNavVariant` is `'select' \| 'panel'` |
 | `MejiroStats` | `MejiroStatsProps` | Layout statistics line (`chapter`, `pageCount`, `elapsedMs`, `charsPerMinute?`, `locale?`) |
 | `MejiroPageIndicator` | `MejiroPageIndicatorProps` | "current / total" position: zero-based `index` and `count`, displayed one-based |
@@ -1265,7 +1467,8 @@ Every component exports a matching props type; `MejiroSettingsPanel` additionall
 | `useAnnotations` | `UseAnnotationsOptions` / `UseAnnotationsReturn` | `Annotation` |
 | `useMejiroBook` | `UseMejiroBookOptions` / `UseMejiroBookReturn` | — |
 | `useChapterLayout` | `UseChapterLayoutOptions` / `UseChapterLayoutReturn` | `ChapterLayoutRecomputeOptions` |
-| `useSpread` | `UseSpreadOptions` / `UseSpreadReturn` | `ResolvedSpreadMode`, `GoToOptions` |
+| `useSpread` | `UseSpreadOptions` / `UseSpreadReturn` | `ResolvedSpreadMode`, `GoToOptions`, `SpreadView` |
+| `usePageTurn` | `UsePageTurnOptions` / `UsePageTurnReturn` | `PageTurnState`, `PageTurnHandlers` |
 | `useReadingPosition` | `UseReadingPositionOptions` / `UseReadingPositionReturn` | — |
 | `useI18n` | `UseI18nOptions` | `MejiroLocale`, `MejiroMessages`; `enMessages`, `jaMessages`, `resolveMessages`, `formatMessage` |
 | `useImageOverlay` | `UseImageOverlayOptions` / `UseImageOverlayReturn` | `ImageOverlayRect`, `MultiImageItem` |
@@ -1279,7 +1482,8 @@ Every component exports a matching props type; `MejiroSettingsPanel` additionall
 - `useChapterLayout(book, { epub, chapterIndex, surface, enableResize?, resizeDebounceMs?, pageGeometry?, capturePosition?, restorePosition?, onError? })` lays out the selected chapter and lays it out again when the surface resizes; a resize observation reporting the box the current layout was measured with does not re-flow, and a surface that measures zero is not laid out until it reports a size. Returns `{ layout, pageWidth, pageHeight, contentHeight, elapsedMs, error, recompute, pendingRestore }`. A re-layout replays the line-breaking hints the book already derived, so it never re-runs the analyzer. For the reading position across a re-flow, see [Keeping the reading position across a re-flow](./08-react-and-vue.md#keeping-the-reading-position-across-a-re-flow). A failed layout of the current request is stored in `error` and passed to `onError` once, whichever path started it (source change, resize or `recompute`); a superseded layout reports nothing. With `onError`, `recompute` resolves; without it, an awaited `recompute` rejects and the hook's own triggers drop the failure.
 - `useManuscriptLayout(book, { chapter, surface, dialect?, enableResize?, resizeDebounceMs?, capturePosition?, restorePosition?, onError? })` lays out a single manuscript chapter directly, with no EPUB ZIP round-trip. Returns the same shape as `useChapterLayout` and reports failures the same way. Designed for live preview surfaces.
 - `useMejiroBook(options, hookOptions?)` owns one `MejiroBook` and returns `{ book, options, updateOptions }`. `hookOptions` is `UseMejiroBookOptions`: `{ debounceMs?, onError? }`. A later change to a key `updateOptions` accepts — compared by value, so an object literal recreated every render is fine — is applied to the book; a change to a construction-time key (`strictFontCheck`, `analyzer`, `pageSize`, …) is ignored and the book is not recreated. Give the component a new `key` to start over with a new book. `updateOptions(patch)` updates the `options` snapshot synchronously; once the latest change settles, the snapshot resets to the options the book applied, so a rejected change rolls back. With `onError`, a failed application is reported there and `updateOptions` resolves instead of rejecting.
-- `useSpread(layout, { spreadMode?, enableKeyboard?, turnDurationMs?, preservePosition?, onIndexChange? })` navigates a layout. `index` / `count` are the navigation position — pages under `spreadMode: 'single'`, spreads otherwise — and `spreadIndex` / `spreadCount` the layout spread on screen; `pageCount`, `spread`, `firstPage`, `singleSide` and `turning` describe the page shown. `goTo(index, { animate? })` clamps to `0 … count − 1`, throws `RangeError` for a non-integer, is a no-op without a layout, and during a turn replaces that turn's target. `preservePosition: true` opens a replacement layout at the text the old one showed. `indexOfPage(pageIndex)`, `anchorAt(index)`, `next`, `prev` and `refresh` complete the set.
+- `useSpread(layout, { spreadMode?, enableKeyboard?, turnDurationMs?, preservePosition?, onIndexChange? })` navigates a layout. `index` / `count` are the navigation position — pages under `spreadMode: 'single'`, spreads otherwise — and `spreadIndex` / `spreadCount` the layout spread on screen; `pageCount`, `spread`, `firstPage`, `singleSide` and `turning` describe the page shown. `goTo(index, { animate? })` clamps to `0 … count − 1`, throws `RangeError` for a non-integer, is a no-op without a layout, and during a turn replaces that turn's target. `preservePosition: true` opens a replacement layout at the text the old one showed. `indexOfPage(pageIndex)`, `anchorAt(index)`, `next`, `prev` and `refresh` complete the set. `peek(index)` returns the `SpreadView` (`{ spread, singleSide }`) drawn at a navigation index, without moving there — the current index gives the spread on screen — or `null` without a layout or for an index outside `0 … count − 1`; a turn layer draws its destination from it.
+- `usePageTurn({ effect, pageProgressionDirection?, span, canTurn, onTurn, onBoundary?, onTurnStart?, onTurnEnd?, canStartDrag? })` runs a page turn that follows the finger, for a `MejiroPageTurn` layer. Spread `handlers` on the layer and pass it `layerRef` and `turn`. Under `curl` and `slide` a horizontal drag moves the page, and on release `shouldCommitTurn` decides whether it turns; the page then settles with a spring that keeps the release velocity. A drag toward a direction `canTurn` refuses starts no turn: dragged `TURN_BOUNDARY_SWIPE_PX` or more, it calls `onBoundary` once. `start(direction)` turns one page from a button or key: animated under `curl` and `slide`, at once under `none` and `fade`, and through `onBoundary` when `canTurn` refuses; a turn in flight lands first. `onTurn(direction)` is the host's cue to move its index without animating, `onTurnStart` fires once per turn and `onTurnEnd(direction, committed)` once per landing, cancelled turns included. `cancel()` stops the turn in flight without committing it. A vertical drag, a drag while `canStartDrag()` returns false and a press on an image overlay are left alone, and the click that ends a drag is swallowed. A change of `effect`, `span` or direction, and unmount, drop the turn in flight with `onTurnEnd(direction, false)`.
 - `useImageOverlay(layout, { spreadIndex, defaultWidth?, defaultHeight?, defaultX?, defaultY?, margin?, onReflow? })` manages draggable, resizable image overlays per spread and re-flows the text around them through `ChapterLayout.setImages`. Returns `imagesBySpread`, `currentImages`, `hasOverlays`, `addOverlay(overrides?)`, `removeOverlay(id)`, `updateOverlay(id, rect)`, `clearOverlays(spreadIndex?)`, `onOverlayPointerDown(id, event)` and `onResizePointerDown(id, event)`. `onReflow(spread)` is called with every spread re-flowed after a change; pair it with `useSpread().refresh()`.
 - `useAnnotations({ key, storage?, debounceMs?, onAnnotationsChange?, onError? })` persists highlights / bookmarks / comments. Returns `{ annotations, add, remove, update, clear }`. `onAnnotationsChange(next)` fires synchronously after `add` / `remove` / `update` / `clear` (skipped on initial hydration and `key` changes, and on no-ops such as `clear()` on an empty list) — handy for forwarding each mutation to a server. `debounceMs` (default 250) delays the write until that long after the last change; a pending write is flushed on page hide, `key` change and unmount. A storage that throws is reported to `onError` as `storage-read-failed` / `storage-write-failed`, unreadable data as `storage-corrupt` (left in place until the first change); without `onError` the failure goes to `console.warn`.
 - `useReadingPosition({ key, storage?, debounceMs?, onPositionChange?, onError? })` returns `{ position, save, clear }` and fires `onPositionChange(next | null)` right after `save` / `clear`. `debounceMs` and `onError` behave as in `useAnnotations`.
@@ -1294,11 +1498,13 @@ Every component exports a matching props type; `MejiroSettingsPanel` additionall
 - **`MejiroReaderEventMap`** — Listeners for `subscribe`: `spreadIndexChange(event: MejiroReaderSpreadIndexChangeEvent)` (`{ chapterIndex, spreadIndex }`), `turnStart(event: MejiroReaderTurnStartEvent)` (`{ from }`), `turnEnd(event: MejiroReaderTurnEndEvent)` (`{ to }`), `chapterFinished(event: MejiroReaderChapterFinishedEvent)` (`{ chapterIndex }`). An event name is the matching prop name without `on`.
 - **`SpreadPosition`** — `{ chapterIndex, spreadIndex, spreadCount, pageCount }` returned by `getSpreadPosition()`.
 - **`ReadingAnchorRange`** — `{ start: ReadingAnchor; end: ReadingAnchor }` returned by `getVisibleRange()`.
-- **`MejiroReaderSettingsSlot`** — Context for the `renderSettings` render prop: `{ settings: EditableSettings; update; open; toggle }`.
+- **`MejiroReaderSettingsSlot`** — Context for the `renderSettings` render prop: `{ settings: EditableSettings; update; open; toggle; preferences; updatePreferences; pagePadding; updatePagePadding }`. `updatePreferences(patch)` and `updatePagePadding(patch)` merge a partial change, as the built-in page turn, paper and margin controls do; `pagePadding` holds the margins in effect.
 - **`MejiroTheme`** — `MejiroThemeName` or `{ name, override }` to layer custom CSS variables on a preset. **`MejiroThemeName`** is `'light' | 'dark' | 'sepia' | 'high-contrast' | 'auto'`.
 - **`MejiroReaderMode`** — `'paginated' | 'scroll'`. **`MejiroSpreadMode`** — `'double' | 'single' | 'auto'`; the reader resolves `'auto'` and hands `useSpread` / `MejiroSpread` a `ResolvedSpreadMode` (`'single' | 'double'`). **`MejiroReaderFit`** — `'fill' | 'width'`. **`PageNumberDisplay`** — `'both' | 'right' | 'left' | 'none'`. **`MejiroChapterNavMode`** — `'select' | 'panel' | 'both' | 'none'`.
 
 **`MejiroReader` presentation props** -- `theme?: MejiroTheme` (reflected as `data-mejiro-theme` on the reader root, which the bundled CSS reads to swap palettes), `mode?: MejiroReaderMode` (`'paginated'` default / `'scroll'` stacks every page in a vertical scroller), `spreadMode?: MejiroSpreadMode` (`'double'` default / `'single'` / `'auto'`), `fit?: MejiroReaderFit` (`'fill'` default / `'width'`), `immersive?: boolean` (default `false`; on a phone-sized viewport the header and settings panel float over the page and start hidden, and a tap on the spread center shows them; ignored without `enableSurfaceTap`), `pageNumbers?: PageNumberDisplay`, `locale?: MejiroLocale` and `messages?: Partial<MejiroMessages>` for UI strings, `title?` / `subtitle?` / `logo?` for the header, which is drawn only when there is a title or a logo, and `renderSettings?: (slot: MejiroReaderSettingsSlot) => ReactNode` to replace the settings panel body with a custom form. The chrome switches are `showSettings` (default `true`), `showPageIndicator` (default `true`), `showStats` (default `false`), `showImageOverlayButton` (default `false`), `chapterNavMode` (`'none'` hides the chapter navigation), `enableDropZone`, `enableKeyboard` (arrow keys and Escape on the focused reader root) and `enableSurfaceTap`.
+
+**`MejiroReader` reading props** -- `preferences?: MejiroReaderPreferences` (default `{}`; the page turn effect, paper and ink colors and paper texture; controlled once `onPreferencesChange?: (preferences: MejiroReaderPreferences) => void` is given, and edited by the built-in settings panel either way), `tapZones?: MejiroTapZones` (width and actions of the left, right and center tap zones; defaults follow the book's page progression), `pageFurniture?: MejiroPageFurniture` (items drawn in the header and footer margins of each page; a declared header replaces the default running head), `showPageSlider?: boolean` (default `false`; a reading-position slider in a bar under the pages), `enableChapterAdvance?: boolean` (default `false`; a next turn on the last page opens the next chapter at its start, a previous turn on the first page opens the previous chapter at its end) and `onPageGeometryChange?: (pageGeometry: FitPageSizeOptions) => void` (receives `pageGeometry` with the margins edited in the settings panel merged in, and leaves applying them to the host; without it the reader keeps the edits on top of `pageGeometry`). The `curl`, `slide` and `none` effects apply in `mode="paginated"`; under `prefers-reduced-motion: reduce`, `curl` and `slide` turn without motion. The page progression comes from `EpubBook.pageProgressionDirection` through `resolvePageProgressionDirection`, and a swipe follows it: in a right-to-left book a rightward swipe turns forward. Under `curl` and `slide`, `turnEnd` also fires for a cancelled drag, with `to` set to the index that stayed on screen. See [Reader features](./08-react-and-vue.md#reader-features).
 
 **`MejiroReader` manuscript source** -- A fourth source mode alongside `epub` / `epubUrl`. Pass `manuscript: ManuscriptChapter[]` plus `dialect?: ManuscriptDialect` and the Reader renders the chapters directly, skipping the EPUB ZIP entirely.
 
@@ -1306,7 +1512,13 @@ Every component exports a matching props type; `MejiroSettingsPanel` additionall
 
 **`MejiroScrollView`** -- The page stack behind `mode="scroll"`. It draws highlights and image overlays like `MejiroSpread`: `selectionRects` are painted on the page each entry's `pageIndex` addresses, and `images` (the overlays of the spread at `spreadIndex`) each render on the page containing their centre, with `onImagePointerDown`, `onImageResizePointerDown` and `onImageClose` for the handles. A new `images` array is also what makes the view re-read reflowed pages; `useImageOverlay`'s `currentImages` provides one on every change. `onVisiblePageChange(pageIndex, source)` reports the page in view. `pageNumbers?: PageNumberDisplay` (default `'both'`) chooses which pages print their number, by the same rule as `pageNumberFor`.
 
-**`MejiroSpread`** -- Draws a `SpreadResult` as two pages, or one under `spreadMode: 'single'` (`singleSide` picks the page). Given `layout`, it takes the page size and typography from `layout.geometry` / `layout.typography`; explicit props win. `anchorAtCoord?: (point: SpreadPoint) => InChapterAnchor | null` resolves text selection.
+**`MejiroSpread`** -- Draws a `SpreadResult` as two pages, or one under `spreadMode: 'single'` (`singleSide` picks the page). Given `layout`, it takes the page size and typography from `layout.geometry` / `layout.typography`; explicit props win. `anchorAtCoord?: (point: SpreadPoint) => InChapterAnchor | null` resolves text selection. `pageProgressionDirection?: PageProgressionDirection` (default `'rtl'`) sets the swipe direction and the default tap zones: `onSwipe` receives `'next'` for a rightward swipe under `'rtl'` and for a leftward one under `'ltr'`; a host that wants the opposite reverses the argument. `tapZones?: MejiroTapZones` sets the navigation zones, `rightFurniture?` / `leftFurniture?: ResolvedPageFurniture` the header and footer text of each page (`renderPageHeader` wins over a furniture header), and `interactive={false}` draws a decorative copy with no zones, gestures or selection, hidden from assistive technology and focus.
+
+**`MejiroPageTurn`** -- The turn layer for `curl` and `slide`. Props: `effect` (already resolved for reduced motion), `turn` and `layerRef` from `usePageTurn`, `span` (the width of one page), `pageProgressionDirection?` (default `'rtl'`), `destination?` (the page the turn lands on, drawn only while a turn is in flight), `flap?` (the face of the turning sheet under `curl`; a plain paper face without it) and `children` (the live spread). The root `.mejiro-turn` is always rendered and other `div` attributes, `handlers` included, go to it, so the live spread is never remounted when the effect changes or a turn starts.
+
+**`MejiroPageSlider`** -- A range input over the whole book. Props: `fraction` (0..1; clamped, non-finite reads as 0), `onFractionCommit(fraction)` (called once when the handle is released, not while it moves), `pageProgressionDirection?` (default `'rtl'`, which puts the start at the right edge), `label?` (shown beside the handle and used as its value text) and `disabled?`. Pair it with `createReadingProgress` to convert between anchors and fractions.
+
+**`MejiroSettingsPanel`** -- Besides the typography form, `preferences?` with `onPreferencesChange?(next)` adds the page turn and paper groups (turn effect, paper and ink colors with a reset each, paper texture), and `pagePadding?` with `onPagePaddingChange?(next)` adds the margin inputs (0–200 px; an empty or non-finite entry is not reported). Each group renders only when its handler is given, and the handler receives the whole next value.
 
 **`MejiroNotationHighlighter`** -- Textarea wrapped with an overlay that tints notation tokens (ruby, emphasis, TCY, em, strong, link, footnote). Props: `{ value, onValueChange, dialect?, wrapperClassName?, wrapperStyle? }` plus textarea attributes, which reach the textarea (a native `onChange` included). Override per-token colors via CSS on `.mejiro-notation-token[data-token="…"]`.
 
@@ -1371,6 +1583,8 @@ Each component exports a props alias declared as `InstanceType<typeof Component>
 | `MejiroPageView` | `MejiroPageViewProps` |
 | `MejiroPage` | `MejiroPageProps` |
 | `MejiroSpread` | `MejiroSpreadProps` |
+| `MejiroPageTurn` | `MejiroPageTurnProps` |
+| `MejiroPageSlider` | `MejiroPageSliderProps` |
 | `MejiroSettingsPanel` | `MejiroSettingsPanelProps` |
 | `MejiroChapterNav` | `MejiroChapterNavProps` |
 | `MejiroStats` | `MejiroStatsProps` |
@@ -1380,7 +1594,7 @@ Each component exports a props alias declared as `InstanceType<typeof Component>
 | `MejiroI18nProvider` | `MejiroI18nProviderProps` |
 | `MejiroManuscriptEditor` (preview passthrough) | `ManuscriptPreviewProps` |
 
-Props and events correspond to React by one rule: a React `onXxxChange` is the Vue `update:xxx` event, so `v-model:xxx` binds it (`v-model:chapter-index`, `v-model:spread-index`, `v-model:anchor` on `MejiroReader`, `v-model:value` on `MejiroNotationHighlighter`, `v-model:settings` on `MejiroSettingsPanel`, `v-model:chapters` on `MejiroManuscriptEditor`); any other React `onXxx` is the kebab-case event `xxx` (`chapter-select`, `volume-select`, `chapter-finished`, `page-read`, `image-pointer-down`, …), emitted with a typed payload. A component is controlled for a value when the parent listens to its `update:xxx` event. React `className` / `style` are the fallthrough `class` / `style` attributes, React `xxxClassName` is Vue `xxxClass`, `children` is the default slot, and a React node prop is a named slot: `MejiroSpread` `renderPageHeader` / `indicator` are the `pageHeader` / `indicator` slots, and `MejiroReader` `renderSettings`, `logo` and `fallback` are the `settings`, `logo` and `fallback` slots (put `renderEpubStatic()` output in `fallback` with `v-html`).
+Props and events correspond to React by one rule: a React `onXxxChange` is the Vue `update:xxx` event, so `v-model:xxx` binds it (`v-model:chapter-index`, `v-model:spread-index`, `v-model:anchor`, `v-model:preferences` on `MejiroReader`, `v-model:value` on `MejiroNotationHighlighter`, `v-model:settings`, `v-model:preferences` and `v-model:page-padding` on `MejiroSettingsPanel`, `v-model:chapters` on `MejiroManuscriptEditor`); any other React `onXxx` is the kebab-case event `xxx` (`chapter-select`, `volume-select`, `chapter-finished`, `page-read`, `image-pointer-down`, `fraction-commit`, …), emitted with a typed payload. A component is controlled for a value when the parent listens to its `update:xxx` event. React `className` / `style` are the fallthrough `class` / `style` attributes, React `xxxClassName` is Vue `xxxClass`, `children` is the default slot, and a React node prop is a named slot: `MejiroSpread` `renderPageHeader` / `indicator` are the `pageHeader` / `indicator` slots, `MejiroPageTurn` `destination` / `flap` are the `destination` / `flap` slots, and `MejiroReader` `renderSettings`, `logo` and `fallback` are the `settings`, `logo` and `fallback` slots (put `renderEpubStatic()` output in `fallback` with `v-html`).
 
 The reader's source type names exist in Vue too — `MejiroReaderCommonProps`, `MejiroReaderParsedProps`, `MejiroReaderUrlProps`, `MejiroReaderPickerProps`, `MejiroReaderManuscriptProps` — but `MejiroReaderProps` is a single object type rather than a discriminated union, so the source props are not mutually exclusive at the type level: `epub` wins over `epubUrl`, and `manuscript` cannot be combined with either.
 
@@ -1390,21 +1604,23 @@ The Vue `MejiroShelf` is not generic: `defineComponent` cannot carry a type para
 
 ### Composables
 
-The Vue composables take the same arguments and return the same keys as the React hooks, under the same option / return type names: `useEpub`, `useEditableEpub`, `useEpubProject`, `useLibrary`, `useManuscriptDraft`, `useManuscriptLayout`, `useAnnotations`, `useMejiroBook`, `useChapterLayout`, `useSpread`, `useReadingPosition`, `useI18n` and `useImageOverlay`, with `UseEpubOptions` / `UseEpubReturn`, `FetchEpubOptions`, `UseEditableEpubOptions` / `UseEditableEpubReturn`, `EditableEpubSelection`, `UseEpubProjectOptions` / `UseEpubProjectReturn`, `UseLibraryOptions` / `UseLibraryReturn`, `VolumeInfo`, `UseManuscriptDraftOptions` / `UseManuscriptDraftReturn`, `UseManuscriptLayoutOptions` / `UseManuscriptLayoutReturn`, `ChapterLayoutRecomputeOptions`, `UseAnnotationsOptions` / `UseAnnotationsReturn`, `Annotation`, `UseMejiroBookOptions` / `UseMejiroBookReturn`, `UseChapterLayoutOptions` / `UseChapterLayoutReturn`, `UseSpreadOptions` / `UseSpreadReturn`, `ResolvedSpreadMode`, `GoToOptions`, `UseReadingPositionOptions` / `UseReadingPositionReturn`, `UseI18nOptions`, `MejiroLocale`, `MejiroMessages`, `UseImageOverlayOptions` / `UseImageOverlayReturn`, `ImageOverlayRect` and `MultiImageItem`.
+The Vue composables take the same arguments and return the same keys as the React hooks, under the same option / return type names: `useEpub`, `useEditableEpub`, `useEpubProject`, `useLibrary`, `useManuscriptDraft`, `useManuscriptLayout`, `useAnnotations`, `useMejiroBook`, `useChapterLayout`, `useSpread`, `usePageTurn`, `useReadingPosition`, `useI18n` and `useImageOverlay`, with `UseEpubOptions` / `UseEpubReturn`, `FetchEpubOptions`, `UseEditableEpubOptions` / `UseEditableEpubReturn`, `EditableEpubSelection`, `UseEpubProjectOptions` / `UseEpubProjectReturn`, `UseLibraryOptions` / `UseLibraryReturn`, `VolumeInfo`, `UseManuscriptDraftOptions` / `UseManuscriptDraftReturn`, `UseManuscriptLayoutOptions` / `UseManuscriptLayoutReturn`, `ChapterLayoutRecomputeOptions`, `UseAnnotationsOptions` / `UseAnnotationsReturn`, `Annotation`, `UseMejiroBookOptions` / `UseMejiroBookReturn`, `UseChapterLayoutOptions` / `UseChapterLayoutReturn`, `UseSpreadOptions` / `UseSpreadReturn`, `ResolvedSpreadMode`, `GoToOptions`, `SpreadView`, `UsePageTurnOptions` / `UsePageTurnReturn`, `PageTurnState`, `PageTurnHandlers`, `UseReadingPositionOptions` / `UseReadingPositionReturn`, `UseI18nOptions`, `MejiroLocale`, `MejiroMessages`, `UseImageOverlayOptions` / `UseImageOverlayReturn`, `ImageOverlayRect` and `MultiImageItem`.
 
-Reactive inputs take `MaybeRefOrGetter<T>` — a plain value, a `Ref` or a getter — and are read with `toValue()`, so a change is followed. State a composable manages is returned as a readonly `Ref` / `ComputedRef`; `pendingRestore` is a writable `Ref<InChapterAnchor | null>`. `useMejiroBook(options, hookOptions?)` takes `MaybeRefOrGetter<BookOptions>` and applies changes to its runtime keys through `updateOptions`, ignoring construction-time keys as in React. `useLibrary` re-resolves the current volume on an in-place mutation of a reactive `volumes` array as well as on reassignment.
+Reactive inputs take `MaybeRefOrGetter<T>` — a plain value, a `Ref` or a getter — and are read with `toValue()`, so a change is followed. State a composable manages is returned as a readonly `Ref` / `ComputedRef`; `pendingRestore` is a writable `Ref<InChapterAnchor | null>`. `useMejiroBook(options, hookOptions?)` takes `MaybeRefOrGetter<BookOptions>` and applies changes to its runtime keys through `updateOptions`, ignoring construction-time keys as in React. `useLibrary` re-resolves the current volume on an in-place mutation of a reactive `volumes` array as well as on reassignment. `usePageTurn` returns `turn` as a readonly ref and `layerRef` as a `Ref<HTMLElement | null>` to pass to `MejiroPageTurn`'s `layerRef` prop; its `PageTurnHandlers` are spelled the way `h()` and `v-bind` read them — `onPointerdown`, `onPointermove`, `onPointerup`, `onPointercancel`, `onLostpointercapture` and `onClickCapture` — so `v-bind="pageTurn.handlers"` on the layer attaches them.
 
 `MejiroBook`, `ChapterLayout`, `EditableEpub` and `EpubProject` keep internal state keyed on the raw instance. The Vue binding accepts them inside reactive state — a `reactive()` object, a deep `ref()`, a component prop — and unwraps them before calling the core, and the instances its composables create (`useMejiroBook`'s book, the layouts of `useChapterLayout` / `useManuscriptLayout`, `useEditableEpub`'s editor, `useEpubProject`'s `buildProject()` result) are `markRaw`ed. A host that calls a core API directly with an instance it holds in reactive state — a method on it, or a function taking it — goes through `toRaw(instance)`.
 
 ### `MejiroReader`
 
-The props are the React `MejiroReaderCommonProps` and source props, declared as Vue props: `theme`, `mode`, `spreadMode`, `fit`, `pageNumbers`, `chapterNavMode`, `locale`, `messages`, `title`, `subtitle`, `showSettings`, `showPageIndicator`, `showStats`, `showImageOverlayButton`, `enableDropZone`, `enableKeyboard`, `enableSurfaceTap`, `immersive`, `fetchOptions`, `fetchEpub`, `limits`, `annotations`, `options`, `pageGeometry`, `fonts`, and the position props `chapterIndex`, `spreadIndex` and `anchor` with their `v-model` events. Non-finite position values read as `0` and fractions are truncated, silently, as in React.
+The props are the React `MejiroReaderCommonProps` and source props, declared as Vue props: `theme`, `mode`, `spreadMode`, `fit`, `pageNumbers`, `chapterNavMode`, `locale`, `messages`, `title`, `subtitle`, `showSettings`, `showPageIndicator`, `showStats`, `showImageOverlayButton`, `enableDropZone`, `enableKeyboard`, `enableSurfaceTap`, `immersive`, `fetchOptions`, `fetchEpub`, `limits`, `annotations`, `options`, `pageGeometry`, `fonts`, `preferences`, `tapZones`, `pageFurniture`, `showPageSlider`, `enableChapterAdvance`, and the position props `chapterIndex`, `spreadIndex` and `anchor` with their `v-model` events. Non-finite position values read as `0` and fractions are truncated, silently, as in React.
 
 Slots: `settings` (receives the `MejiroReaderSettingsSlot` context), `header`, `logo`, `dropZone`, `fallback` and `loading`.
 
-Events: `load`, `error`, `update:chapterIndex`, `update:spreadIndex`, `update:anchor`, `page-read` and `chapter-finished`. `MejiroReaderEventMap` describes the payloads of the imperative `MejiroReaderHandle.subscribe()`, with the event types `MejiroReaderSpreadIndexChangeEvent`, `MejiroReaderTurnStartEvent`, `MejiroReaderTurnEndEvent` and `MejiroReaderChapterFinishedEvent`. `MejiroReaderHandle` exposes the same methods as in React (`goToSpread`, `next`, `prev`, `goToChapter`, `getSpreadPosition(): SpreadPosition`, `goToAnchor`, `getAnchor`, `getVisibleRange(): ReadingAnchorRange | null`, `updateOptions`, `subscribe`). The theme, mode and chapter-navigation types are the same: `MejiroTheme`, `MejiroThemeName`, `MejiroReaderMode`, `MejiroSpreadMode`, `MejiroReaderFit`, `PageNumberDisplay`, `MejiroChapterNavMode`, `MejiroReaderSettingsSlot`.
+Events: `load`, `error`, `update:chapterIndex`, `update:spreadIndex`, `update:anchor`, `update:preferences` (`v-model:preferences`; listening makes `preferences` controlled), `update:pageGeometry` (the React `onPageGeometryChange`), `page-read` and `chapter-finished`. `MejiroReaderEventMap` describes the payloads of the imperative `MejiroReaderHandle.subscribe()`, with the event types `MejiroReaderSpreadIndexChangeEvent`, `MejiroReaderTurnStartEvent`, `MejiroReaderTurnEndEvent` and `MejiroReaderChapterFinishedEvent`. `MejiroReaderHandle` exposes the same methods as in React (`goToSpread`, `next`, `prev`, `goToChapter`, `getSpreadPosition(): SpreadPosition`, `goToAnchor`, `getAnchor`, `getVisibleRange(): ReadingAnchorRange | null`, `updateOptions`, `subscribe`). The theme, mode and chapter-navigation types are the same: `MejiroTheme`, `MejiroThemeName`, `MejiroReaderMode`, `MejiroSpreadMode`, `MejiroReaderFit`, `PageNumberDisplay`, `MejiroChapterNavMode`, `MejiroReaderSettingsSlot`.
 
 The Vue `MejiroScrollView` takes the same `selectionRects`, `spreadIndex` and `images` props as React, and emits `update:visiblePage`, `image-pointer-down`, `image-resize-pointer-down` and `image-close` where React takes callback props.
+
+The Vue `MejiroPageTurn` takes `effect`, `turn`, `span`, `pageProgressionDirection` and `layerRef` as props and renders the live spread in its default slot, the destination in the `destination` slot and the curl face in the `flap` slot. The Vue `MejiroPageSlider` takes the React props except `onFractionCommit`, which is the `fraction-commit` event. The Vue `MejiroSettingsPanel` shows the page turn and paper groups while `update:preferences` is listened to, and the margin inputs while `update:pagePadding` is.
 
 ### `MejiroManuscriptEditor` and `MejiroEditor`
 

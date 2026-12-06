@@ -103,8 +103,8 @@ Lifecycle events available via `subscribe`:
 | Event | Payload | Fires |
 |-------|---------|-------|
 | `spreadIndexChange` | `{ chapterIndex, spreadIndex }` | After the current spread index changes. |
-| `turnStart` | `{ from }` | When a turn animation begins, before the new spread is shown. |
-| `turnEnd` | `{ to }` | When a turn animation completes. |
+| `turnStart` | `{ from }` | When a turn begins, before the new spread is shown. |
+| `turnEnd` | `{ to }` | When a turn completes. Under the `curl` and `slide` effects a drag released without turning also fires it, with `to` the index that stayed on screen. |
 | `chapterFinished` | `{ chapterIndex }` | When the reader reaches the last spread of a chapter. Mirrors the `onChapterFinished` prop, which receives the chapter index. |
 
 The first position the reader settles on after loading is the baseline and fires nothing. After that, each change of chapter or spread index fires `spreadIndexChange` once, then `chapterFinished` if the new index is the last one in the chapter, and a re-layout that keeps the index fires nothing. The `onPageRead(anchor, dwellMs)` prop fires on the same transitions, for the spread that was left; a book swap and unmount do not fire it. When an uncontrolled reader on another chapter resets to chapter 0 on a book swap, `onChapterIndexChange` fires with `0`. React and Vue emit the same sequence.
@@ -154,6 +154,91 @@ if (restored) reader.current?.goToAnchor(restored);
 ```
 
 `onPositionChange` fires synchronously after `save()` or `clear()` (never on initial hydration or `key` changes). Local persistence stays on its own `debounceMs`, so you can pick a different rate for the network call without coordinating the two. A storage that throws, or data it cannot read back, is reported to `onError` (`storage-read-failed`, `storage-write-failed`, `storage-corrupt`); corrupt data is left in place until the first change.
+
+### Reader features
+
+`MejiroReader` carries the controls of a pocket e-book reader: page turns that follow the finger, reader preferences for the turn and the paper, configurable tap zones, page furniture in the margins, a reading-position slider, editable margins, safe-area insets and turning across chapters. Everything except the settings panel groups is off until you ask for it, so the shortest call keeps the plain reader:
+
+```tsx
+import type { MejiroReaderPreferences } from '@libraz/mejiro';
+import { MejiroReader } from '@libraz/mejiro-react';
+import { useState } from 'react';
+
+const [preferences, setPreferences] = useState<MejiroReaderPreferences>({ turnEffect: 'curl' });
+
+<MejiroReader
+  epubUrl="/books/sample.epub"
+  spreadMode="single"
+  immersive
+  preferences={preferences}
+  onPreferencesChange={setPreferences}
+  pageFurniture={{
+    header: { left: ['chapterTitle'], right: ['bookTitle'] },
+    footer: { left: ['pagesLeft'], right: ['pageNumber', 'percent'] },
+  }}
+  showPageSlider
+  enableChapterAdvance
+/>
+```
+
+#### Page turns and swipe direction
+
+`preferences.turnEffect` picks how a page turns:
+
+| Value | Effect |
+|---|---|
+| `'fade'` | Timed cross-fade (default). |
+| `'curl'` | The sheet folds back along a vertical line that follows the finger, showing the next page beneath. |
+| `'slide'` | The sheet slides off with the finger, showing the next page beneath. |
+| `'none'` | The page changes at once. |
+
+Under `curl` and `slide` a horizontal drag on the page moves the sheet. On release the page turns once it has travelled a fifth of the width on screen (the page, or the whole spread), or on a quick flick, and otherwise springs back; either way it settles with the speed of the release. Tap zones, arrow keys and `MejiroReaderHandle.next()` / `prev()` play the same turn. A vertical drag is left alone. These effects apply in `mode="paginated"`, and under `prefers-reduced-motion: reduce` `curl` and `slide` change the page without motion. The fold shadow and the tint on the back of the turning sheet come from the `--mejiro-turn-shadow` and `--mejiro-turn-flap-shade` custom properties.
+
+A swipe follows the book's page progression, which the reader reads from `EpubBook.pageProgressionDirection`: in a right-to-left book, the usual order for vertical Japanese, a rightward swipe turns forward and a leftward one turns back; in a left-to-right book it is the reverse. This holds for every effect, `fade` included, and the reader has no prop to reverse it. A host drawing `MejiroSpread` itself can reverse the direction its `onSwipe` handler receives.
+
+At a chapter edge no sheet is drawn, since there is no page beneath it; the turn stops there unless chapter advance is on (below).
+
+#### Reader preferences
+
+`MejiroReaderPreferences` holds the appearance a reader changes: `turnEffect`, `paperColor` and `inkColor` (CSS colors) and `paperTexture` (`'grain'` default, `'laid'` or `'none'`). The built-in settings panel shows a page turn group and a paper group (paper and ink colors, each with a reset, and the texture), and edits the value.
+
+`preferences` alone is the starting value and the reader keeps the edits; passing `onPreferencesChange` makes it controlled, which is how a host saves the reader's choice. The value is plain JSON, so it can go straight into `localStorage` or a server. `paperColor` and `inkColor` override the theme's `--mejiro-bg-paper` and `--mejiro-ink` on the reader root, and the secondary text colors are derived from the two, so the reader stays legible on a custom paper. A custom `renderSettings` form receives `preferences` and `updatePreferences(patch)` in its slot.
+
+#### Margins
+
+The settings panel also has a margin group: left and right, top and bottom, in pixels from 0 to 200. Each edited field is laid over the matching field of `pageGeometry` and the chapter is laid out again; fields not edited keep following `pageGeometry` or the stylesheet. Pass `onPageGeometryChange` to own the margins instead: it receives `pageGeometry` with the edit merged in, and the edit takes effect when you pass that geometry back. A custom `renderSettings` form gets `pagePadding` (the margins in effect) and `updatePagePadding(patch)`.
+
+#### Tap zones
+
+`tapZones` sets what a tap on the left, right and center of the page does: `'next'`, `'prev'`, `'chrome'` (show or hide the reader chrome) or `'none'`. Unset fields follow the page progression: in a right-to-left book the left zone turns forward and the right zone back, and the center toggles the chrome (with `enableSurfaceTap`, the default). `sideRatio` (default `0.25`, at most `0.5`) is the share of the page width each side zone takes; the reader passes it to the zones as `--mejiro-tap-zone-width`.
+
+```tsx
+<MejiroReader epubUrl="/books/sample.epub" tapZones={{ sideRatio: 0.3, center: 'next' }} />
+```
+
+#### Page furniture
+
+`pageFurniture` declares the items printed in the top and bottom margins of each page, by line and by side: `bookTitle`, `chapterTitle`, `pageNumber`, `pagesLeft` (pages left in the chapter), `percent` (position in the whole book) and `clock`. Items on one side are joined with an ideographic space. A declared `header` replaces the default running head; a `footer` is drawn in the bottom margin, independently of `pageNumbers`. `percent` counts characters over the whole book, so it does not wait for other chapters to be laid out. `clock` updates on the minute and is empty in server rendering. Without `pageFurniture` the default running head is drawn.
+
+#### Page slider
+
+`showPageSlider` adds a bar under the pages holding a slider over the whole book, labelled with the percentage read and the page within the chapter. Moving the handle only updates the label; releasing it opens that position, in another chapter if need be. The slider runs in the book's page progression (the start is at the right edge of a right-to-left book), hides with the rest of the chrome, and floats over the page under `immersive` on a phone-sized viewport.
+
+#### Safe area
+
+The reader root pads itself by the `env(safe-area-inset-*)` insets, and under `immersive` on a phone-sized viewport the floating header and slider bar keep clear of them while the paper color runs under the notch. Browsers report the insets only when the page opts in with `viewport-fit=cover`; without it the padding is 0 and nothing changes:
+
+```html
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+```
+
+#### Chapter advance
+
+By default a turn stops at the chapter edge. With `enableChapterAdvance`, a forward turn on the last page opens the next chapter at its start and a backward turn on the first page opens the previous chapter at its end, from a tap, a key, a swipe or a drag. The ends of the book still stop.
+
+#### Building a page turn yourself
+
+The reader is assembled from parts a custom reader can use directly. `usePageTurn` runs the drag and the settle and returns `turn`, `layerRef`, `handlers` and `start(direction)`; `MejiroPageTurn` draws the layer around the live spread, with the destination page in `destination` and, for `curl` on a spread, the face of the turning sheet in `flap`; `useSpread().peek(index)` returns what to draw for a neighbouring index without moving to it. `onTurn` is where the host moves its index (`goTo(index, { animate: false })`), and `onBoundary` receives a request past the chapter edge. `MejiroPageSlider` with `createReadingProgress` from `@libraz/mejiro/book`, and `resolveTapZones` / `resolvePageFurniture` from `@libraz/mejiro/render`, cover the rest. See the [API reference](./10-api-reference.md) for their signatures.
 
 ### MejiroPageView (Recommended)
 
@@ -438,6 +523,30 @@ const { position, save } = useReadingPosition({ key: `mejiro:position:${props.bo
 
 <template>
   <MejiroReader :epub-url="url" :anchor="position" @update:anchor="save" />
+</template>
+```
+
+The [reader features](#reader-features) are the same props in Vue. `preferences` binds with `v-model:preferences`, the React `onPageGeometryChange` is the `update:pageGeometry` event, and `MejiroPageTurn` takes the destination and the flap in its `destination` and `flap` slots:
+
+```vue
+<script setup lang="ts">
+import type { MejiroReaderPreferences } from '@libraz/mejiro';
+import { MejiroReader } from '@libraz/mejiro-vue';
+import { ref } from 'vue';
+
+const preferences = ref<MejiroReaderPreferences>({ turnEffect: 'curl' });
+</script>
+
+<template>
+  <MejiroReader
+    epub-url="/books/sample.epub"
+    spread-mode="single"
+    immersive
+    v-model:preferences="preferences"
+    :page-furniture="{ header: { left: ['chapterTitle'], right: ['bookTitle'] } }"
+    show-page-slider
+    enable-chapter-advance
+  />
 </template>
 ```
 

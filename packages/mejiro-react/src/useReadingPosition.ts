@@ -73,7 +73,7 @@ export interface UseReadingPositionReturn {
  * }, []);
  *
  * useEffect(() => {
- *   const off = reader.current?.subscribe('spreadChanged', () => {
+ *   const off = reader.current?.subscribe('spreadIndexChange', () => {
  *     const anchor = reader.current?.getAnchor();
  *     if (anchor) save(anchor);
  *   });

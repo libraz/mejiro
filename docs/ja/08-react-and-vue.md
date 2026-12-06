@@ -101,8 +101,8 @@ reader.current?.goToSpread(12);
 | イベント | ペイロード | 発火タイミング |
 |---------|-----------|---------------|
 | `spreadIndexChange` | `{ chapterIndex, spreadIndex }` | 見開きが切り替わった後。 |
-| `turnStart` | `{ from }` | めくりアニメーション開始時（表示前）。 |
-| `turnEnd` | `{ to }` | めくりアニメーション完了時。 |
+| `turnStart` | `{ from }` | めくりの開始時（新しい見開きの表示前）。 |
+| `turnEnd` | `{ to }` | めくりの完了時。`curl` と `slide` の効果では、めくらずに指を離したドラッグでも発火し、`to` には表示が変わらなかった位置が入る。 |
 | `chapterFinished` | `{ chapterIndex }` | 章の最終見開きに到達したとき。章の添字を受け取る `onChapterFinished` プロップと同等。 |
 
 読み込み後に最初に落ち着いた位置は基準点として扱い、イベントは発火しません。以降は章か見開きインデックスが変わるたびに `spreadIndexChange` が 1 回発火し、新しいインデックスが章の最後であれば続けて `chapterFinished` が発火します。インデックスが変わらない再レイアウトでは何も発火しません。`onPageRead(anchor, dwellMs)` プロップも同じ遷移で呼ばれ、離れた側の見開きを受け取ります。書籍の差し替えとアンマウントでは呼ばれません。非制御のリーダーが別の章にいるときに書籍を差し替えると、章 0 へリセットされ、`onChapterIndexChange` が `0` で発火します。React と Vue は同じ順序でイベントを発火します。
@@ -152,6 +152,91 @@ if (restored) reader.current?.goToAnchor(restored);
 ```
 
 `onPositionChange` は `save()` / `clear()` の直後に同期的に呼ばれます（初回ハイドレートと `key` の変更では発火しません）。ローカル永続化（`storage`）は `debounceMs` のままなので、サーバ側で別レートに調整したい場合はこちらに任せます。例外を投げたストレージや読み戻せないデータは `onError` に報告されます（`storage-read-failed`、`storage-write-failed`、`storage-corrupt`）。壊れたデータは最初の変更まで上書きしません。
+
+### リーダーの機能
+
+`MejiroReader` は、手のひらで読む電子書籍リーダーの操作をひととおり備えています。指に付いてくるページめくり、めくりと紙の見た目を読み手が選ぶ設定、割り当てを変えられるタップ領域、余白に出す柱、読書位置のスライダー、編集できる余白、セーフエリアへの対応、章をまたぐめくりです。設定パネルの項目を除いて、どれも指定するまでは働かないので、最短の呼び出しでは素のリーダーのままです:
+
+```tsx
+import type { MejiroReaderPreferences } from '@libraz/mejiro';
+import { MejiroReader } from '@libraz/mejiro-react';
+import { useState } from 'react';
+
+const [preferences, setPreferences] = useState<MejiroReaderPreferences>({ turnEffect: 'curl' });
+
+<MejiroReader
+  epubUrl="/books/sample.epub"
+  spreadMode="single"
+  immersive
+  preferences={preferences}
+  onPreferencesChange={setPreferences}
+  pageFurniture={{
+    header: { left: ['chapterTitle'], right: ['bookTitle'] },
+    footer: { left: ['pagesLeft'], right: ['pageNumber', 'percent'] },
+  }}
+  showPageSlider
+  enableChapterAdvance
+/>
+```
+
+#### ページめくりとスワイプの向き
+
+めくり方は `preferences.turnEffect` で選びます:
+
+| 値 | 効果 |
+|---|---|
+| `'fade'` | 時間で切り替わるクロスフェード（既定）。 |
+| `'curl'` | 指に付いてくる垂直の折り線で紙がめくれ、下から次のページが現れる。 |
+| `'slide'` | 紙が指と一緒に滑って抜け、下から次のページが現れる。 |
+| `'none'` | すぐに切り替わる。 |
+
+`curl` と `slide` では、紙面を横にドラッグすると紙が動きます。指を離したとき、画面上の幅（1 ページ、または見開き全体）の 5 分の 1 以上動いていれば、または素早くはじけばページがめくれ、そうでなければ元に戻ります。どちらの場合も、離したときの速さを引き継いで落ち着きます。タップ領域、矢印キー、`MejiroReaderHandle.next()` / `prev()` も同じめくりを再生します。縦のドラッグには反応しません。これらの効果は `mode="paginated"` で働き、`prefers-reduced-motion: reduce` では `curl` と `slide` も動きなしで切り替わります。折り目の影とめくれた紙の裏の色は、カスタムプロパティ `--mejiro-turn-shadow` と `--mejiro-turn-flap-shade` で決まります。
+
+スワイプの向きは本のページ進行方向に従います。リーダーはこれを `EpubBook.pageProgressionDirection` から読みます。縦書きの日本語の本で一般的な右から左へ進む本では、右へのスワイプで先へ、左へのスワイプで前へめくれます。左から右へ進む本ではその逆です。この規則は `fade` を含むすべての効果に当てはまり、リーダーには向きを反転する prop はありません。`MejiroSpread` を自分で描くホストは、`onSwipe` のハンドラが受け取る向きを反転できます。
+
+章の端では、下に描くページがないので紙を描きません。後述の章送りを有効にしない限り、めくりはそこで止まります。
+
+#### 読み手の設定
+
+`MejiroReaderPreferences` は、読み手が変える見た目をまとめた値です。`turnEffect`、`paperColor` と `inkColor`（CSS の色）、`paperTexture`（既定 `'grain'`、ほかに `'laid'` と `'none'`）を持ちます。組み込みの設定パネルには、めくりの項目と紙の項目（紙と文字の色、それぞれの解除ボタン、地紋）が出て、この値を編集します。
+
+`preferences` だけを渡すとそれが初期値になり、編集はリーダーが保持します。`onPreferencesChange` も渡すと controlled になるので、読み手の選択を保存したいホストはこちらを使います。値は素の JSON なので、そのまま `localStorage` やサーバに保存できます。`paperColor` と `inkColor` はリーダーのルートでテーマの `--mejiro-bg-paper` と `--mejiro-ink` を上書きし、補助的な文字色はこの 2 色から導くので、好みの紙色でも読みやすさが保たれます。独自の `renderSettings` フォームには、スロット経由で `preferences` と `updatePreferences(patch)` が渡ります。
+
+#### 余白
+
+設定パネルには余白の項目もあり、左右・上・下を 0〜200 px で編集できます。編集した項目は `pageGeometry` の同じ項目に重ねられ、章を組み直します。編集していない項目は引き続き `pageGeometry` かスタイルシートに従います。余白をホストで管理したい場合は `onPageGeometryChange` を渡してください。編集を重ねた `pageGeometry` を受け取るので、その値を `pageGeometry` に渡し返したときに反映されます。独自の `renderSettings` フォームには、`pagePadding`（実際に効いている余白）と `updatePagePadding(patch)` が渡ります。
+
+#### タップ領域
+
+`tapZones` は、紙面の左・右・中央をタップしたときの動作を決めます。値は `'next'`、`'prev'`、`'chrome'`（リーダーの UI の表示を切り替える）、`'none'` のいずれかです。指定しない項目はページ進行方向に従い、右から左へ進む本では左の領域で先へ、右の領域で前へめくり、中央で UI の表示を切り替えます（中央は既定で有効な `enableSurfaceTap` のときだけ働きます）。`sideRatio`（既定 `0.25`、最大 `0.5`）は左右それぞれの領域が紙面の幅に占める割合で、リーダーはこれを `--mejiro-tap-zone-width` として領域に渡します。
+
+```tsx
+<MejiroReader epubUrl="/books/sample.epub" tapZones={{ sideRatio: 0.3, center: 'next' }} />
+```
+
+#### 柱
+
+`pageFurniture` は、各ページの上下の余白に出す項目を、行と左右ごとに宣言します。項目は `bookTitle`、`chapterTitle`、`pageNumber`、`pagesLeft`（章の残りページ数）、`percent`（本全体での位置）、`clock` です。同じ側の項目は全角空白でつなぎます。`header` を宣言すると既定の柱を置き換え、`footer` は `pageNumbers` とは別に下の余白に描きます。`percent` は本全体の文字数で数えるので、ほかの章のレイアウトを待ちません。`clock` は分が変わるたびに更新し、サーバレンダリングでは空です。`pageFurniture` を渡さなければ既定の柱を描きます。
+
+#### ページスライダー
+
+`showPageSlider` を指定すると、紙面の下に本全体のスライダーを載せたバーが出ます。ラベルには読んだ割合と章内のページ番号が出ます。つまみを動かしている間はラベルだけが変わり、離すとその位置を開きます。必要なら別の章へ移ります。スライダーは本のページ進行方向に沿って並び（右から左へ進む本では先頭が右端）、ほかの UI と一緒に隠れ、スマートフォン大のビューポートで `immersive` のときは紙面の上に浮きます。
+
+#### セーフエリア
+
+リーダーのルートは `env(safe-area-inset-*)` の分だけ内側に余白を取ります。スマートフォン大のビューポートで `immersive` のときは、浮いているヘッダとスライダーのバーがセーフエリアを避け、紙の色はノッチの下まで続きます。ブラウザがこの値を報告するのは、ページが `viewport-fit=cover` を指定したときだけです。指定しなければ余白は 0 で、何も変わりません:
+
+```html
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+```
+
+#### 章送り
+
+既定では、めくりは章の端で止まります。`enableChapterAdvance` を指定すると、最終ページで先へめくれば次の章の先頭を、最初のページで前へめくれば前の章の末尾を開きます。タップ、キー、スワイプ、ドラッグのどれでも同じです。本の最初と最後では止まります。
+
+#### ページめくりを自分で組む
+
+リーダーは、独自のリーダーでもそのまま使える部品から組み立てられています。`usePageTurn` はドラッグと着地を動かし、`turn`、`layerRef`、`handlers`、`start(direction)` を返します。`MejiroPageTurn` は生きた見開きを包む層を描き、行き先のページを `destination` に、見開きで `curl` を使うときはめくれる紙の面を `flap` に受け取ります。`useSpread().peek(index)` は、隣の位置に描くものを移動せずに返します。ホストは `onTurn` で位置を動かし（`goTo(index, { animate: false })`）、章の端を越える要求を `onBoundary` で受け取ります。残りは、`@libraz/mejiro/book` の `createReadingProgress` と組み合わせる `MejiroPageSlider`、`@libraz/mejiro/render` の `resolveTapZones` / `resolvePageFurniture` で賄えます。シグネチャは [API リファレンス](./10-api-reference.md) を参照してください。
 
 ### MejiroPageView（推奨）
 
@@ -436,6 +521,30 @@ const { position, save } = useReadingPosition({ key: `mejiro:position:${props.bo
 
 <template>
   <MejiroReader :epub-url="url" :anchor="position" @update:anchor="save" />
+</template>
+```
+
+[リーダーの機能](#リーダーの機能) は Vue でも同じ props です。`preferences` は `v-model:preferences` で結び、React の `onPageGeometryChange` は `update:pageGeometry` イベントになります。`MejiroPageTurn` は行き先とめくれ面を `destination` と `flap` スロットで受け取ります:
+
+```vue
+<script setup lang="ts">
+import type { MejiroReaderPreferences } from '@libraz/mejiro';
+import { MejiroReader } from '@libraz/mejiro-vue';
+import { ref } from 'vue';
+
+const preferences = ref<MejiroReaderPreferences>({ turnEffect: 'curl' });
+</script>
+
+<template>
+  <MejiroReader
+    epub-url="/books/sample.epub"
+    spread-mode="single"
+    immersive
+    v-model:preferences="preferences"
+    :page-furniture="{ header: { left: ['chapterTitle'], right: ['bookTitle'] } }"
+    show-page-slider
+    enable-chapter-advance
+  />
 </template>
 ```
 
