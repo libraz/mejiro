@@ -1,5 +1,12 @@
 // biome-ignore-all lint/correctness/useHookAtTopLevel: MejiroReaderInner is a React forwardRef render function.
-import type { BinaryInput } from '@libraz/mejiro';
+import {
+  type BinaryInput,
+  type MejiroReaderPreferences,
+  normalizeText,
+  type PagePadding,
+  type PageTurnEffect,
+  resolvePageProgressionDirection,
+} from '@libraz/mejiro';
 import type {
   BookOptions,
   BookOptionsPatch,
@@ -9,14 +16,25 @@ import type {
   ManuscriptChapter,
   ReadingAnchor,
 } from '@libraz/mejiro/book';
-import { DEFAULT_BOOK_OPTIONS, DEFAULT_PAGE_GEOMETRY } from '@libraz/mejiro/book';
+import {
+  createReadingProgress,
+  DEFAULT_BOOK_OPTIONS,
+  DEFAULT_PAGE_GEOMETRY,
+  DEFAULT_PAGE_PADDING,
+} from '@libraz/mejiro/book';
 import { normalizeFontFamily } from '@libraz/mejiro/browser';
 import type { EpubBook, EpubParseLimits, ManuscriptDialect } from '@libraz/mejiro/epub';
 import { manuscriptToEpubBook } from '@libraz/mejiro/epub';
 import {
   COMPACT_VIEWPORT_QUERY,
+  type MejiroPageFurniture,
+  type MejiroTapZones,
   type PageNumberDisplay,
   pageNumberFor,
+  type ResolvedPageFurniture,
+  resolvePageFurniture,
+  resolveTurnEffect,
+  type TurnDirection,
 } from '@libraz/mejiro/render';
 import {
   type CSSProperties,
@@ -44,6 +62,8 @@ import {
 import { MejiroChapterNav } from './MejiroChapterNav.js';
 import { MejiroDropZone } from './MejiroDropZone.js';
 import { MejiroPageIndicator } from './MejiroPageIndicator.js';
+import { MejiroPageSlider } from './MejiroPageSlider.js';
+import { MejiroPageTurn } from './MejiroPageTurn.js';
 import { MejiroScrollView } from './MejiroScrollView.js';
 import type { EditableSettings, FontChoice } from './MejiroSettingsPanel.js';
 import { MejiroSettingsPanel } from './MejiroSettingsPanel.js';
@@ -55,6 +75,7 @@ import type { FetchEpubOptions } from './useEpub.js';
 import { useEpub } from './useEpub.js';
 import { useImageOverlay } from './useImageOverlay.js';
 import { useMejiroBook } from './useMejiroBook.js';
+import { usePageTurn } from './usePageTurn.js';
 import { type ResolvedSpreadMode, type UseSpreadReturn, useSpread } from './useSpread.js';
 
 /**
@@ -160,6 +181,51 @@ function scrollTargetPage(
   return userPage != null && spread.indexOfPage(userPage) === spread.index
     ? userPage
     : spread.firstPage;
+}
+
+/** Media query under which `curl` and `slide` turn without motion. */
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+const TURN_EFFECTS: readonly PageTurnEffect[] = ['curl', 'slide', 'fade', 'none'];
+
+/** Turn effect `preferences` asks for; a missing or unknown value reads as `fade`. */
+function turnEffectOf(preferences: MejiroReaderPreferences): PageTurnEffect {
+  const effect = preferences.turnEffect;
+  return effect !== undefined && TURN_EFFECTS.includes(effect) ? effect : 'fade';
+}
+
+/** Navigation step of a turn in `direction`. */
+function turnStep(direction: TurnDirection): number {
+  return direction === 'next' ? 1 : -1;
+}
+
+/** Anchor just past the last character of `chapter`, counted in NFC code points as anchors are. */
+function chapterEndAnchor(
+  chapter: EpubBook['chapters'][number],
+  chapterIndex: number,
+): ReadingAnchor {
+  const last = chapter.paragraphs.length - 1;
+  if (last < 0) return { chapterIndex, paragraphIndex: 0, charIndex: 0 };
+  const length = [...normalizeText(chapter.paragraphs[last].text)].length;
+  return { chapterIndex, paragraphIndex: last, charIndex: length };
+}
+
+/** Whether a furniture declaration shows the clock on any line. */
+function furnitureShowsClock(furniture: MejiroPageFurniture): boolean {
+  return [furniture.header, furniture.footer].some((line) =>
+    [line?.left, line?.right].some((items) => Array.isArray(items) && items.includes('clock')),
+  );
+}
+
+/** Furniture of a page the spread leaves blank: the declared lines, with no text. */
+function blankFurniture(furniture: MejiroPageFurniture): ResolvedPageFurniture {
+  const empty = { left: '', right: '' };
+  return { header: furniture.header ? empty : null, footer: furniture.footer ? empty : null };
+}
+
+/** The current time as the page furniture prints it. */
+function formatClock(locale: string | undefined): string {
+  return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(new Date());
 }
 
 /** Receivers for the lifecycle events {@link createLifecycleTracker} decides to fire. */
@@ -507,6 +573,14 @@ export interface MejiroReaderSettingsSlot {
   open: boolean;
   /** Toggles the settings panel open/closed (same as the header button). */
   toggle: () => void;
+  /** Current reader preferences (page turn, paper and ink colors, paper texture). */
+  preferences: MejiroReaderPreferences;
+  /** Merges a change into the preferences, as the built-in page-turn and paper controls do. */
+  updatePreferences: (patch: Partial<MejiroReaderPreferences>) => void;
+  /** Page margins in effect, in pixels. */
+  pagePadding: PagePadding;
+  /** Overrides the given page margins and re-lays out the chapter, as the built-in margin inputs do. */
+  updatePagePadding: (patch: Partial<PagePadding>) => void;
 }
 
 /**
@@ -733,6 +807,54 @@ export interface MejiroReaderCommonProps {
    * {@link useAnnotations} for persistence.
    */
   annotations?: readonly ReaderAnnotation[];
+  /**
+   * Reader preferences: page-turn effect, paper and ink colors, paper texture.
+   * The initial value unless
+   * {@link MejiroReaderCommonProps.onPreferencesChange} is given, which makes
+   * it controlled. The built-in settings panel edits them. The `curl`,
+   * `slide` and `none` effects apply in `paginated` mode; under
+   * `prefers-reduced-motion: reduce`, `curl` and `slide` turn without motion.
+   * @defaultValue `{}`
+   */
+  preferences?: MejiroReaderPreferences;
+  /**
+   * Called with the whole next preferences value when the reader changes it.
+   * Passing it makes {@link MejiroReaderCommonProps.preferences} controlled.
+   */
+  onPreferencesChange?: (preferences: MejiroReaderPreferences) => void;
+  /**
+   * Width and actions of the left, right and center tap zones of the page.
+   * Omitted fields follow the book's page progression: the left zone turns to
+   * the next page in a right-to-left book, the center toggles the chrome.
+   */
+  tapZones?: MejiroTapZones;
+  /**
+   * Items printed in the header and footer margins of each page (book title,
+   * chapter title, page number, pages left, percent read, clock). A declared
+   * header replaces the default running head; without it the default running
+   * head is drawn.
+   */
+  pageFurniture?: MejiroPageFurniture;
+  /**
+   * Show a reading-position slider over the whole book in a bar under the
+   * pages. Releasing it opens the chosen position. @defaultValue false
+   */
+  showPageSlider?: boolean;
+  /**
+   * Let page turns cross chapters: a next turn on the last page opens the next
+   * chapter at its start, a previous turn on the first page opens the previous
+   * chapter at its end. Without it a turn stops at the chapter edge.
+   * @defaultValue false
+   */
+  enableChapterAdvance?: boolean;
+  /**
+   * Called with the next page geometry when the settings panel edits a margin:
+   * {@link MejiroReaderCommonProps.pageGeometry} with the edited padding
+   * merged in. Passing it leaves the margins to the host, which applies an
+   * edit by passing that geometry back; without it the reader keeps the edits
+   * itself, on top of `pageGeometry`.
+   */
+  onPageGeometryChange?: (pageGeometry: FitPageSizeOptions) => void;
 
   /** Called after a successful EPUB load. */
   onLoad?: (epub: EpubBook) => void;
@@ -882,6 +1004,13 @@ function MejiroReaderInner(
     showPageIndicator = true,
     pageNumbers = 'both',
     annotations,
+    preferences: preferencesProp,
+    onPreferencesChange,
+    tapZones,
+    pageFurniture,
+    showPageSlider = false,
+    enableChapterAdvance = false,
+    onPageGeometryChange,
     onLoad,
     onError,
     onPageRead,
@@ -915,6 +1044,27 @@ function MejiroReaderInner(
   );
   const [autoSingle, setAutoSingle] = useState(false);
   const floatingChrome = immersive && enableSurfaceTap;
+
+  const [preferencesState, setPreferencesState] = useState<MejiroReaderPreferences>(
+    () => preferencesProp ?? {},
+  );
+  const preferences =
+    onPreferencesChange !== undefined ? (preferencesProp ?? {}) : preferencesState;
+  const updatePreferences = (next: MejiroReaderPreferences): void => {
+    if (onPreferencesChange === undefined) setPreferencesState(next);
+    onPreferencesChange?.(next);
+  };
+
+  // Margins edited in the settings panel, layered over `pageGeometry` unless the host takes them.
+  const [editedPadding, setEditedPadding] = useState<Partial<PagePadding>>({});
+  const geometryDelegated = onPageGeometryChange !== undefined;
+  const pageGeometryInput = useMemo<FitPageSizeOptions | undefined>(
+    () =>
+      geometryDelegated || Object.keys(editedPadding).length === 0
+        ? pageGeometryProp
+        : { ...pageGeometryProp, ...editedPadding },
+    [geometryDelegated, editedPadding, pageGeometryProp],
+  );
 
   useLayoutEffect(() => {
     if (floatingChrome && window.matchMedia(COMPACT_VIEWPORT_QUERY).matches) setChromeHidden(true);
@@ -957,7 +1107,7 @@ function MejiroReaderInner(
     // instead of halving it for a two-page spread (the host can still override
     // `columns` via `pageGeometry`).
     const columns: 1 | 2 = single ? 1 : 2;
-    const geometry = pageGeometryProp ?? {};
+    const geometry = pageGeometryInput ?? {};
     if (fit !== 'width') return mergeDefined<FitPageSizeOptions>({ columns }, geometry);
     return mergeDefined<FitPageSizeOptions>(
       {
@@ -970,7 +1120,7 @@ function MejiroReaderInner(
       },
       geometry,
     );
-  }, [fit, pageGeometryProp, single]);
+  }, [fit, pageGeometryInput, single]);
 
   // The spread aspect (width / height) used to self-size the surface in
   // `fit="width"` mode: one or two page columns wide, `aspect` tall. Exposed as
@@ -1498,6 +1648,86 @@ function MejiroReaderInner(
     prevTurningRef.current = spreadCtx.turning;
   }, [spreadCtx.turning, spreadCtx.index, emit]);
 
+  const progression = resolvePageProgressionDirection(e?.pageProgressionDirection);
+  const turnEffect = turnEffectOf(preferences);
+  const motionTurn = turnEffect === 'curl' || turnEffect === 'slide';
+  const [reducedMotion, setReducedMotion] = useState(false);
+  useEffect(() => {
+    if (!motionTurn || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia(REDUCED_MOTION_QUERY);
+    const update = () => setReducedMotion(query.matches === true);
+    update();
+    query.addEventListener?.('change', update);
+    return () => query.removeEventListener?.('change', update);
+  }, [motionTurn]);
+  // `fade` keeps the timed turn of useSpread; the other effects turn on the layer.
+  const layered = turnEffect !== 'fade' && mode === 'paginated';
+  const resolvedEffect: PageTurnEffect = layered
+    ? resolveTurnEffect(turnEffect, reducedMotion)
+    : 'fade';
+
+  /** A turn that cannot stay in the chapter: crosses to the neighbouring chapter when allowed. */
+  const turnBoundary = (direction: TurnDirection): void => {
+    if (!(enableChapterAdvance && e)) return;
+    const target = chapter + turnStep(direction);
+    const neighbour = e.chapters[target];
+    if (!neighbour) return;
+    const anchor =
+      direction === 'next'
+        ? { chapterIndex: target, paragraphIndex: 0, charIndex: 0 }
+        : chapterEndAnchor(neighbour, target);
+    void anchorResolverRef.current?.request(anchor, anchorTargetRef.current, true);
+  };
+
+  // Navigation positions a layered turn leaves and lands on, fixed when it starts.
+  const flightRef = useRef<{ from: number; to: number } | null>(null);
+  const pageTurn = usePageTurn({
+    effect: resolvedEffect,
+    pageProgressionDirection: progression,
+    span: layoutCtx.pageWidth,
+    canTurn: (direction) => {
+      const target = indexNowRef.current + turnStep(direction);
+      return target >= 0 && target < spreadCtx.count;
+    },
+    onTurn: (direction) => {
+      const target = flightRef.current?.to ?? indexNowRef.current + turnStep(direction);
+      indexNowRef.current = target;
+      spreadGoToRef.current(target, { animate: false });
+    },
+    onBoundary: turnBoundary,
+    onTurnStart: (direction) => {
+      const from = indexNowRef.current;
+      flightRef.current = { from, to: from + turnStep(direction) };
+      emit('turnStart', { from });
+    },
+    onTurnEnd: (_direction, committed) => {
+      const flight = flightRef.current;
+      flightRef.current = null;
+      if (flight) emit('turnEnd', { to: committed ? flight.to : flight.from });
+    },
+  });
+
+  /** One page turn from a key, a tap zone, a swipe or the handle. */
+  const turnPage = (direction: TurnDirection): void => {
+    if (layered) {
+      pageTurn.start(direction);
+      return;
+    }
+    if (!spreadCtx.turning && spreadCtx.count > 0) {
+      const target = spreadCtx.index + turnStep(direction);
+      if (target < 0 || target >= spreadCtx.count) {
+        turnBoundary(direction);
+        return;
+      }
+    }
+    if (direction === 'next') spreadCtx.next();
+    else spreadCtx.prev();
+  };
+  const turnPageRef = useRef(turnPage);
+  turnPageRef.current = turnPage;
+  const readerNext = useCallback(() => turnPageRef.current('next'), []);
+  const readerPrev = useCallback(() => turnPageRef.current('prev'), []);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -1507,8 +1737,8 @@ function MejiroReaderInner(
         }
         spreadGoToRef.current(navigationIndexOfSpread(spreadIndex, singleRef.current));
       },
-      next: () => spreadCtx.next(),
-      prev: () => spreadCtx.prev(),
+      next: readerNext,
+      prev: readerPrev,
       goToChapter: (i: number) => onChapter(i),
       getSpreadPosition: () => ({
         chapterIndex: chapter,
@@ -1548,8 +1778,8 @@ function MejiroReaderInner(
       },
     }),
     [
-      spreadCtx.next,
-      spreadCtx.prev,
+      readerNext,
+      readerPrev,
       spreadCtx.index,
       spreadCtx.spreadIndex,
       spreadCtx.spreadCount,
@@ -1582,6 +1812,30 @@ function MejiroReaderInner(
     [updateOptions],
   );
 
+  // A margin neither given nor edited shows as the layout drew it.
+  const drawn = layoutCtx.layout?.geometry;
+  const pagePadding: PagePadding = {
+    paddingX: pageGeometryInput?.paddingX ?? drawn?.paddingX ?? DEFAULT_PAGE_PADDING.paddingX,
+    paddingY: pageGeometryInput?.paddingY ?? drawn?.paddingY ?? DEFAULT_PAGE_PADDING.paddingY,
+    paddingBottom:
+      pageGeometryInput?.paddingBottom ??
+      (drawn
+        ? drawn.pageHeight - drawn.paddingY - drawn.contentHeight
+        : DEFAULT_PAGE_PADDING.paddingBottom),
+  };
+  const updatePagePadding = (patch: Partial<PagePadding>): void => {
+    if (onPageGeometryChange) onPageGeometryChange({ ...pageGeometryProp, ...patch });
+    else setEditedPadding((prev) => ({ ...prev, ...patch }));
+  };
+  // The panel reports the whole padding; only the fields it changed become edits.
+  const onPanelPaddingChange = (next: PagePadding): void => {
+    const patch: Partial<PagePadding> = {};
+    for (const key of ['paddingX', 'paddingY', 'paddingBottom'] as const) {
+      if (next[key] !== pagePadding[key]) patch[key] = next[key];
+    }
+    if (Object.keys(patch).length > 0) updatePagePadding(patch);
+  };
+
   const fontLabel = (() => {
     const css = normalizeFontFamily(bookOptions.fontFamily);
     const f = fonts?.find((x) => x.value === css);
@@ -1597,26 +1851,33 @@ function MejiroReaderInner(
 
   const themeName: MejiroThemeName = typeof theme === 'string' ? theme : theme.name;
   const themeOverride = typeof theme === 'string' ? undefined : theme.override;
+  const { paperColor, inkColor } = preferences;
   const themeStyle = useMemo<CSSProperties | undefined>(() => {
     // Keep the page's *visual* padding (CSS vars) in sync with the *layout*
     // padding (`pageGeometry.padding*`). Without this the text is laid out for
     // one inset but clipped at another, so a custom padding overflows the page.
     const styleVars: Record<string, string> = {};
-    if (pageGeometryProp?.paddingX != null) {
-      styleVars['--mejiro-page-pad-x'] = `${pageGeometryProp.paddingX}px`;
+    if (pageGeometryInput?.paddingX != null) {
+      styleVars['--mejiro-page-pad-x'] = `${pageGeometryInput.paddingX}px`;
     }
-    if (pageGeometryProp?.paddingY != null) {
-      styleVars['--mejiro-page-pad-y'] = `${pageGeometryProp.paddingY}px`;
+    if (pageGeometryInput?.paddingY != null) {
+      styleVars['--mejiro-page-pad-y'] = `${pageGeometryInput.paddingY}px`;
     }
-    if (pageGeometryProp?.paddingBottom != null) {
-      styleVars['--mejiro-page-pad-bottom'] = `${pageGeometryProp.paddingBottom}px`;
+    if (pageGeometryInput?.paddingBottom != null) {
+      styleVars['--mejiro-page-pad-bottom'] = `${pageGeometryInput.paddingBottom}px`;
     }
     // In `fit="width"` the surface self-sizes from this aspect ratio.
     if (fit === 'width') styleVars['--mejiro-surface-aspect'] = surfaceAspect;
+    // Reader colors go after the theme override, so they win over it.
+    if (typeof paperColor === 'string') styleVars['--mejiro-bg-paper'] = paperColor;
+    if (typeof inkColor === 'string') styleVars['--mejiro-ink'] = inkColor;
     const hasVars = Object.keys(styleVars).length > 0;
     if (!(themeOverride || hasVars)) return undefined;
     return { ...themeOverride, ...styleVars } as CSSProperties;
-  }, [themeOverride, pageGeometryProp, fit, surfaceAspect]);
+  }, [themeOverride, pageGeometryInput, fit, surfaceAspect, paperColor, inkColor]);
+  const customPaper = typeof paperColor === 'string' || typeof inkColor === 'string';
+  const paperTexture =
+    typeof preferences.paperTexture === 'string' ? preferences.paperTexture : undefined;
 
   const resolvedMessages = useI18n({ locale, messages });
   const effectiveSubtitle = subtitle ?? resolvedMessages.logoSubtitle;
@@ -1627,12 +1888,15 @@ function MejiroReaderInner(
       return;
     }
     if (!enableKeyboard || ignoreNavigationKey(event)) return;
-    if (event.key === 'ArrowLeft') {
+    // The arrow pointing the way the pages advance turns forward.
+    const forward = progression === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+    const backward = progression === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
+    if (event.key === forward) {
       event.preventDefault();
-      spreadCtx.next();
-    } else if (event.key === 'ArrowRight') {
+      turnPage('next');
+    } else if (event.key === backward) {
       event.preventDefault();
-      spreadCtx.prev();
+      turnPage('prev');
     }
   };
 
@@ -1699,12 +1963,182 @@ function MejiroReaderInner(
       </header>
     ) : null;
 
+  // Progress over the whole book, built only when something shows it.
+  const progressShown = showPageSlider || pageFurniture !== undefined;
+  const readingProgress = useMemo(
+    () => (progressShown && e ? createReadingProgress(e.chapters) : null),
+    [progressShown, e],
+  );
+  const readingProgressRef = useRef(readingProgress);
+  readingProgressRef.current = readingProgress;
+
+  const clockShown = pageFurniture !== undefined && furnitureShowsClock(pageFurniture);
+  const [clock, setClock] = useState('');
+  useEffect(() => {
+    if (!clockShown) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = (): void => {
+      setClock(formatClock(locale));
+      // Wake on the next minute boundary.
+      timer = setTimeout(tick, 60_000 - (Date.now() % 60_000));
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [clockShown, locale]);
+
+  /** Furniture of page `pageIndex` of a chapter of `pageCount` pages. */
+  const furnitureOf = (pageIndex: number, pageCount: number): ResolvedPageFurniture | undefined => {
+    if (!pageFurniture) return undefined;
+    const l = layoutCtx.layout;
+    if (!l || pageIndex >= pageCount) return blankFurniture(pageFurniture);
+    const side = pageIndex % 2 === 0 ? 'right' : 'left';
+    const start = l.anchorAt(Math.floor(pageIndex / 2), { side });
+    const percent =
+      readingProgress && start
+        ? readingProgress.fractionAt({ chapterIndex: chapter, ...start }) * 100
+        : null;
+    return resolvePageFurniture(pageFurniture, {
+      bookTitle: e?.title ?? '',
+      chapterTitle: runningTitleLeft,
+      pageNumber: pageIndex + 1,
+      pagesLeft: Math.max(0, pageCount - pageIndex - 1),
+      percent,
+      clock,
+      messages: resolvedMessages,
+    });
+  };
+
+  /** Running heads and furniture of layout spread `spreadIndex`. */
+  const spreadPageProps = (spreadIndex: number, pageCount: number) => {
+    const showLeft = spreadIndex * 2 + 2 <= pageCount;
+    return {
+      rightHeader: {
+        title: runningTitleRight,
+        pageNumber: pageNumberFor(pageNumbers, spreadIndex * 2),
+      },
+      leftHeader: {
+        title: runningTitleLeft,
+        pageNumber: showLeft ? pageNumberFor(pageNumbers, spreadIndex * 2 + 1) : null,
+      },
+      rightFurniture: furnitureOf(spreadIndex * 2, pageCount),
+      leftFurniture: furnitureOf(spreadIndex * 2 + 1, pageCount),
+    };
+  };
+
+  /** A non-interactive copy of what navigation index `at` shows, for the turn layer. */
+  const peekSpread = (at: number): ReactNode => {
+    const view = spreadCtx.peek(at);
+    if (!view) return undefined;
+    const spreadIndex = spreadIndexOfNavigation(at, single);
+    return (
+      <MejiroSpread
+        interactive={false}
+        spreadMode={resolvedSpreadMode}
+        singleSide={view.singleSide}
+        pageProgressionDirection={progression}
+        spread={view.spread}
+        pageWidth={layoutCtx.pageWidth}
+        pageHeight={layoutCtx.pageHeight}
+        contentHeight={layoutCtx.contentHeight}
+        fontFamily={bookOptions.fontFamily}
+        fontSize={bookOptions.fontSize}
+        lineSpacing={bookOptions.lineSpacing}
+        {...spreadPageProps(spreadIndex, view.spread.pageCount)}
+        spreadIndex={spreadIndex}
+        selectionRects={annotationRects.length ? annotationRects : undefined}
+      />
+    );
+  };
+  const flight = pageTurn.turn ? flightRef.current : null;
+
+  // Read only when the slider shows it: an anchor read re-breaks a layout an option change left stale.
+  const shownAnchor =
+    showPageSlider && readingProgress && layout ? spreadCtx.anchorAt(spreadCtx.index) : null;
+  const sliderFraction = readingProgress
+    ? readingProgress.fractionAt({
+        chapterIndex: chapter,
+        ...(shownAnchor ?? { paragraphIndex: 0, charIndex: 0 }),
+      })
+    : 0;
+  const sliderPercent = formatMessage(resolvedMessages.progressPercent, {
+    percent: Math.round(sliderFraction * 100),
+  });
+  const sliderLabel =
+    spreadCtx.count > 0
+      ? `${sliderPercent}　${spreadCtx.index + 1} / ${spreadCtx.count}`
+      : sliderPercent;
+  const commitSliderFraction = useCallback((fraction: number) => {
+    const progress = readingProgressRef.current;
+    if (!progress) return;
+    void anchorResolverRef.current?.request(
+      progress.anchorAt(fraction),
+      anchorTargetRef.current,
+      true,
+    );
+  }, []);
+
   const currentSpread = spreadCtx.spreadIndex;
-  const leftPage = currentSpread * 2 + 2;
-  const showLeft = spreadCtx.spread != null && leftPage <= spreadCtx.spread.pageCount;
   const pageIndicator = showPageIndicator ? (
     <MejiroPageIndicator index={spreadCtx.index} count={spreadCtx.count} />
   ) : null;
+
+  const spreadOnScreen = spreadCtx.spread;
+  const liveSpread =
+    layoutReady && mode === 'paginated' && spreadOnScreen ? (
+      <MejiroSpread
+        key={`${chapter}-${spreadCtx.index}-${layoutCtx.pageWidth}x${layoutCtx.pageHeight}`}
+        spreadMode={resolvedSpreadMode}
+        singleSide={spreadCtx.singleSide}
+        pageProgressionDirection={progression}
+        tapZones={tapZones}
+        // A drag on the layer turns `curl` and `slide`; a swipe turns the others.
+        onSwipe={
+          layered && resolvedEffect !== 'none'
+            ? undefined
+            : (dir) => (dir === 'next' ? readerNext() : readerPrev())
+        }
+        onSurfaceTap={enableSurfaceTap ? () => setChromeHidden((v) => !v) : undefined}
+        spread={spreadOnScreen}
+        pageWidth={layoutCtx.pageWidth}
+        pageHeight={layoutCtx.pageHeight}
+        contentHeight={layoutCtx.contentHeight}
+        fontFamily={bookOptions.fontFamily}
+        fontSize={bookOptions.fontSize}
+        lineSpacing={bookOptions.lineSpacing}
+        turning={spreadCtx.turning}
+        {...spreadPageProps(currentSpread, spreadOnScreen.pageCount)}
+        images={imageCtx.currentImages}
+        indicator={pageIndicator}
+        onPrev={readerPrev}
+        onNext={readerNext}
+        onImagePointerDown={imageCtx.onOverlayPointerDown}
+        onImageResizePointerDown={imageCtx.onResizePointerDown}
+        onImageClose={imageCtx.removeOverlay}
+        spreadIndex={spreadCtx.spreadIndex}
+        selectionRects={annotationRects.length ? annotationRects : undefined}
+      />
+    ) : null;
+  const paginatedView =
+    liveSpread && layered ? (
+      <MejiroPageTurn
+        effect={resolvedEffect}
+        turn={pageTurn.turn}
+        pageProgressionDirection={progression}
+        span={layoutCtx.pageWidth}
+        layerRef={pageTurn.layerRef}
+        destination={flight ? peekSpread(flight.to) : undefined}
+        flap={
+          flight && pageTurn.turn && !single && resolvedEffect === 'curl'
+            ? peekSpread(pageTurn.turn.direction === 'next' ? flight.to : flight.from)
+            : undefined
+        }
+        {...pageTurn.handlers}
+      >
+        {liveSpread}
+      </MejiroPageTurn>
+    ) : (
+      liveSpread
+    );
 
   return (
     <MejiroI18nProvider messages={resolvedMessages}>
@@ -1712,6 +2146,8 @@ function MejiroReaderInner(
       <div
         className={`mejiro-reader${chromeHidden ? ' mejiro-reader--chrome-hidden' : ''}${fit === 'width' ? ' mejiro-reader--fit-width' : ''}${floatingChrome ? ' mejiro-reader--immersive' : ''}`}
         data-mejiro-theme={themeName}
+        data-mejiro-paper-texture={paperTexture}
+        data-mejiro-custom-paper={customPaper ? '' : undefined}
         style={themeStyle}
         tabIndex={enableKeyboard ? 0 : undefined}
         onKeyDown={onRootKeyDown}
@@ -1727,6 +2163,10 @@ function MejiroReaderInner(
                     update: updateOptions,
                     open: settingsOpen,
                     toggle: () => setSettingsOpen((v) => !v),
+                    preferences,
+                    updatePreferences: (patch) => updatePreferences({ ...preferences, ...patch }),
+                    pagePadding,
+                    updatePagePadding,
                   })}
                 </div>
               </div>
@@ -1737,6 +2177,10 @@ function MejiroReaderInner(
               settings={editable}
               fonts={fonts}
               onSettingsChange={applySettings}
+              preferences={preferences}
+              onPreferencesChange={updatePreferences}
+              pagePadding={pagePadding}
+              onPagePaddingChange={onPanelPaddingChange}
             />
           ))}
         <div className={`mejiro-reader-body${showChapterPanel ? ' has-chapter-panel' : ''}`}>
@@ -1792,42 +2236,20 @@ function MejiroReaderInner(
               />
             )}
             {layoutReady && mode === 'scroll' && layoutCtx.layout && pageIndicator}
-            {layoutReady && mode === 'paginated' && spreadCtx.spread && (
-              <MejiroSpread
-                key={`${chapter}-${spreadCtx.index}-${layoutCtx.pageWidth}x${layoutCtx.pageHeight}`}
-                spreadMode={resolvedSpreadMode}
-                singleSide={spreadCtx.singleSide}
-                onSwipe={(dir) => (dir === 'next' ? spreadCtx.next() : spreadCtx.prev())}
-                onSurfaceTap={enableSurfaceTap ? () => setChromeHidden((v) => !v) : undefined}
-                spread={spreadCtx.spread}
-                pageWidth={layoutCtx.pageWidth}
-                pageHeight={layoutCtx.pageHeight}
-                contentHeight={layoutCtx.contentHeight}
-                fontFamily={bookOptions.fontFamily}
-                fontSize={bookOptions.fontSize}
-                lineSpacing={bookOptions.lineSpacing}
-                turning={spreadCtx.turning}
-                rightHeader={{
-                  title: runningTitleRight,
-                  pageNumber: pageNumberFor(pageNumbers, currentSpread * 2),
-                }}
-                leftHeader={{
-                  title: runningTitleLeft,
-                  pageNumber: showLeft ? pageNumberFor(pageNumbers, currentSpread * 2 + 1) : null,
-                }}
-                images={imageCtx.currentImages}
-                indicator={pageIndicator}
-                onPrev={spreadCtx.prev}
-                onNext={spreadCtx.next}
-                onImagePointerDown={imageCtx.onOverlayPointerDown}
-                onImageResizePointerDown={imageCtx.onResizePointerDown}
-                onImageClose={imageCtx.removeOverlay}
-                spreadIndex={spreadCtx.spreadIndex}
-                selectionRects={annotationRects.length ? annotationRects : undefined}
-              />
-            )}
+            {paginatedView}
           </div>
         </div>
+        {showPageSlider && (
+          <footer className="mejiro-reader-footer">
+            <MejiroPageSlider
+              fraction={sliderFraction}
+              onFractionCommit={commitSliderFraction}
+              pageProgressionDirection={progression}
+              label={sliderLabel}
+              disabled={!readingProgress}
+            />
+          </footer>
+        )}
         <input
           ref={fileRef}
           type="file"
