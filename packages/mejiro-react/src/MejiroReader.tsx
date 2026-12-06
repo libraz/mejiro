@@ -1,26 +1,43 @@
 // biome-ignore-all lint/correctness/useHookAtTopLevel: MejiroReaderInner is a React forwardRef render function.
 import {
+  type Annotation,
+  type AnnotationInput,
+  type AnnotationPatch,
   type BinaryInput,
+  type Bookmark,
+  type BookmarkInput,
+  DEFAULT_HIGHLIGHT_COLORS,
   type MejiroReaderPreferences,
+  type MenuAnchorRect,
   normalizeText,
   type PagePadding,
   type PageTurnEffect,
+  type ReaderSelection,
+  type ReadingAnchorRange,
   resolvePageProgressionDirection,
+  SELECTION_ACTION_IDS,
+  type SelectionMenuItem,
 } from '@libraz/mejiro';
 import type {
+  AnchorRange,
   BookOptions,
   BookOptionsPatch,
+  BookSearchMatch,
   ChapterLayout,
   FitPageSizeOptions,
   InChapterAnchor,
   ManuscriptChapter,
   ReadingAnchor,
+  SpreadPoint,
 } from '@libraz/mejiro/book';
 import {
   createReadingProgress,
   DEFAULT_BOOK_OPTIONS,
   DEFAULT_PAGE_GEOMETRY,
   DEFAULT_PAGE_PADDING,
+  excerptAt,
+  searchBook,
+  textOfRange,
 } from '@libraz/mejiro/book';
 import { normalizeFontFamily } from '@libraz/mejiro/browser';
 import type { EpubBook, EpubParseLimits, ManuscriptDialect } from '@libraz/mejiro/epub';
@@ -41,6 +58,7 @@ import {
   type ForwardedRef,
   forwardRef,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -59,15 +77,20 @@ import {
   type MejiroMessages,
   useI18n,
 } from './i18n.js';
+import { MejiroAnnotationList } from './MejiroAnnotationList.js';
+import { MejiroBookmarkList } from './MejiroBookmarkList.js';
 import { MejiroChapterNav } from './MejiroChapterNav.js';
 import { MejiroDropZone } from './MejiroDropZone.js';
+import { MejiroNoteEditor } from './MejiroNoteEditor.js';
 import { MejiroPageIndicator } from './MejiroPageIndicator.js';
 import { MejiroPageSlider } from './MejiroPageSlider.js';
 import { MejiroPageTurn } from './MejiroPageTurn.js';
 import { MejiroScrollView } from './MejiroScrollView.js';
+import { MejiroSearchPanel } from './MejiroSearchPanel.js';
+import { MejiroSelectionMenu } from './MejiroSelectionMenu.js';
 import type { EditableSettings, FontChoice } from './MejiroSettingsPanel.js';
 import { MejiroSettingsPanel } from './MejiroSettingsPanel.js';
-import { MejiroSpread, type ReaderAnnotation } from './MejiroSpread.js';
+import { MejiroSpread, type ReaderAnnotation, type SelectionRect } from './MejiroSpread.js';
 import { MejiroStats } from './MejiroStats.js';
 import { mergeDefined } from './persistence.js';
 import { useChapterLayout } from './useChapterLayout.js';
@@ -226,6 +249,84 @@ function blankFurniture(furniture: MejiroPageFurniture): ResolvedPageFurniture {
 /** The current time as the page furniture prints it. */
 function formatClock(locale: string | undefined): string {
   return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(new Date());
+}
+
+/** Most positions the back stack keeps; a jump past it drops the oldest. */
+const BACK_STACK_LIMIT = 20;
+
+/** Delay (ms) between the last edit of the search text and the search. */
+const SEARCH_DEBOUNCE_MS = 200;
+
+/** Fill of the search hit opened from the search sheet. */
+const SEARCH_HIT_COLOR = 'var(--mejiro-search-bg)';
+
+const NO_ANCHORS: readonly ReadingAnchor[] = [];
+
+/** The side sheets of the reader; at most one shows at a time. */
+type ReaderSheet = 'bookmarks' | 'search' | 'notes';
+
+/** The floating menu: over a fresh selection (`rect` measured after it renders) or a tapped highlight. */
+type ReaderMenu =
+  | { kind: 'selection'; range: AnchorRange; rect: MenuAnchorRect | null }
+  | { kind: 'highlight'; id: string; rect: MenuAnchorRect };
+
+/** The note being edited: a new highlight over `range`, or the note of highlight `id`. */
+type NoteEdit = { kind: 'add'; range: AnchorRange } | { kind: 'edit'; id: string; note: string };
+
+/** `range` with its ends in reading order. */
+function orderedRange(range: AnchorRange): AnchorRange {
+  const { start, end } = range;
+  const reversed =
+    start.paragraphIndex !== end.paragraphIndex
+      ? start.paragraphIndex > end.paragraphIndex
+      : start.charIndex > end.charIndex;
+  return reversed ? { start: end, end: start } : range;
+}
+
+/** The string entries of `colors`, or the default highlight colors when there are none. */
+function resolveHighlightColors(colors: readonly string[] | undefined): readonly string[] {
+  const valid = (colors ?? []).filter((color) => typeof color === 'string');
+  return valid.length > 0 ? valid : DEFAULT_HIGHLIGHT_COLORS;
+}
+
+/** Host menu items that are well formed and do not reuse a built-in id. */
+function hostSelectionActions(
+  items: readonly SelectionMenuItem[] | undefined,
+): SelectionMenuItem[] {
+  const reserved: readonly string[] = SELECTION_ACTION_IDS;
+  return (items ?? []).filter(
+    (item) =>
+      typeof item?.id === 'string' && typeof item.label === 'string' && !reserved.includes(item.id),
+  );
+}
+
+/** Union of the client rectangles of `elements`, relative to `frame`; a zero rectangle at its origin when empty. */
+function unionRect(elements: Iterable<Element>, frame: DOMRect): MenuAnchorRect {
+  let left = Number.POSITIVE_INFINITY;
+  let top = Number.POSITIVE_INFINITY;
+  let right = Number.NEGATIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
+  for (const el of elements) {
+    const r = el.getBoundingClientRect();
+    left = Math.min(left, r.left);
+    top = Math.min(top, r.top);
+    right = Math.max(right, r.right);
+    bottom = Math.max(bottom, r.bottom);
+  }
+  if (left > right) return { left: 0, top: 0, width: 0, height: 0 };
+  return {
+    left: left - frame.left,
+    top: top - frame.top,
+    width: right - left,
+    height: bottom - top,
+  };
+}
+
+/** Whether the viewport is phone-sized, where a sheet covers the page. */
+function compactViewport(): boolean {
+  return (
+    typeof window.matchMedia === 'function' && window.matchMedia(COMPACT_VIEWPORT_QUERY).matches
+  );
 }
 
 /** Receivers for the lifecycle events {@link createLifecycleTracker} decides to fire. */
@@ -469,14 +570,6 @@ export interface MejiroReaderTurnEndEvent {
   to: number;
 }
 
-/** Half-open range of reading anchors, as {@link MejiroReaderHandle.getVisibleRange} returns it. */
-export interface ReadingAnchorRange {
-  /** First visible position (inclusive). */
-  start: ReadingAnchor;
-  /** Position where the text after the visible range begins (exclusive). */
-  end: ReadingAnchor;
-}
-
 /**
  * Event payloads emitted by {@link MejiroReaderHandle.subscribe}.
  *
@@ -536,6 +629,16 @@ export interface MejiroReaderHandle {
    * position that has any (or the end of the chapter when none does).
    */
   getVisibleRange(): ReadingAnchorRange | null;
+  /**
+   * Returns to the position left by the latest jump (from the page slider,
+   * a bookmark, a search hit, the highlight list or a chapter switch in the
+   * reader's own navigation), dropping it from the back stack. Page turns are
+   * not remembered. Resolves as {@link MejiroReaderHandle.goToAnchor} does,
+   * and at once when there is nothing to return to.
+   */
+  goBack(): Promise<void>;
+  /** Whether {@link MejiroReaderHandle.goBack} has a position to return to. */
+  canGoBack(): boolean;
   /**
    * Merges `patch` into the book options at runtime; font / size changes
    * re-measure and re-layout asynchronously.
@@ -804,7 +907,8 @@ export interface MejiroReaderCommonProps {
    * `chapterIndex` matches the current chapter is converted to spread-local
    * rectangles via `ChapterLayout.selectionRects`; the rectangles landing on
    * the spread on screen are drawn on top of the page content. Pair with
-   * {@link useAnnotations} for persistence.
+   * {@link useAnnotations} for persistence. An annotation without an `id` is
+   * drawn but cannot be tapped and is not listed.
    */
   annotations?: readonly ReaderAnnotation[];
   /**
@@ -855,6 +959,64 @@ export interface MejiroReaderCommonProps {
    * itself, on top of `pageGeometry`.
    */
   onPageGeometryChange?: (pageGeometry: FitPageSizeOptions) => void;
+  /**
+   * Show a header button that opens the bookmark sheet: the listed
+   * {@link MejiroReaderCommonProps.bookmarks}, and a button that bookmarks the
+   * current page when {@link MejiroReaderCommonProps.onBookmarkAdd} is given.
+   * Draws the header even without a `title` or `logo`. @defaultValue false
+   */
+  showBookmarks?: boolean;
+  /** Bookmarks listed in the bookmark sheet. Pair with `useBookmarks`. @defaultValue `[]` */
+  bookmarks?: readonly Bookmark[];
+  /** Called with the current position and the text there when the user bookmarks the page. */
+  onBookmarkAdd?: (input: BookmarkInput) => void;
+  /** Called with the id of the bookmark the user removes; without it the list has no remove control. */
+  onBookmarkRemove?: (id: string) => void;
+  /**
+   * Show a header button that opens the search sheet, which searches every
+   * chapter of the book and opens the hit the user picks, marking it with
+   * `--mejiro-search-bg` until the next move. Draws the header even without a
+   * `title` or `logo`. @defaultValue false
+   */
+  showSearch?: boolean;
+  /**
+   * Let the reader select text in `paginated` mode: a touch or pen held still
+   * on the page, or a mouse press, starts a selection whose menu offers
+   * highlight, note, copy, search (with `showSearch`) and
+   * {@link MejiroReaderCommonProps.selectionActions}. A press that moves first
+   * still turns the page. Tapping a highlight that has an `id` opens its menu.
+   * @defaultValue false
+   */
+  enableSelection?: boolean;
+  /**
+   * Host-defined items appended to the selection menu (a dictionary, a web
+   * search, …). Items reusing a built-in id are dropped. @defaultValue `[]`
+   */
+  selectionActions?: readonly SelectionMenuItem[];
+  /** Called with the id of the chosen host item and the selection it applies to. */
+  onSelectionAction?: (id: string, selection: ReaderSelection) => void;
+  /**
+   * Highlight colors offered in the selection and highlight menus; the first is
+   * used when no swatch is picked. An empty array means the defaults.
+   * @defaultValue `DEFAULT_HIGHLIGHT_COLORS`
+   */
+  highlightColors?: readonly string[];
+  /**
+   * Called with a new highlight (with a note when made through the note
+   * editor). Without it the selection menu offers no highlight or note.
+   */
+  onAnnotationAdd?: (input: AnnotationInput) => void;
+  /** Called with the id of a highlight and its new color or note, from the highlight menu. */
+  onAnnotationUpdate?: (id: string, patch: AnnotationPatch) => void;
+  /** Called with the id of the highlight the user deletes, from its menu or the highlight list. */
+  onAnnotationRemove?: (id: string) => void;
+  /**
+   * Show a header button that opens the list of highlights and notes in
+   * {@link MejiroReaderCommonProps.annotations}; only annotations with an `id`
+   * are listed. Draws the header even without a `title` or `logo`.
+   * @defaultValue false
+   */
+  showAnnotationList?: boolean;
 
   /** Called after a successful EPUB load. */
   onLoad?: (epub: EpubBook) => void;
@@ -1011,6 +1173,19 @@ function MejiroReaderInner(
     showPageSlider = false,
     enableChapterAdvance = false,
     onPageGeometryChange,
+    showBookmarks = false,
+    bookmarks,
+    onBookmarkAdd,
+    onBookmarkRemove,
+    showSearch = false,
+    enableSelection = false,
+    selectionActions,
+    onSelectionAction,
+    highlightColors,
+    onAnnotationAdd,
+    onAnnotationUpdate,
+    onAnnotationRemove,
+    showAnnotationList = false,
     onLoad,
     onError,
     onPageRead,
@@ -1391,23 +1566,35 @@ function MejiroReaderInner(
     onReflow: () => spreadCtx.refresh(),
   });
 
+  // Search hit opened from the search sheet, with the book and position it was opened at.
+  const [searchHit, setSearchHit] = useState<{
+    chapterIndex: number;
+    range: AnchorRange;
+    book: unknown;
+    at: string;
+  } | null>(null);
+
   // The layout reflows in place when images change, so the image state keys this too.
   // biome-ignore lint/correctness/useExhaustiveDependencies: currentImages changes whenever the layout's exclusions do.
   const annotationRects = useMemo(() => {
-    if (!(annotations && layoutCtx.layout)) return [];
-    const result = [];
-    for (const annotation of annotations) {
+    const l = layoutCtx.layout;
+    if (!l) return [];
+    const result: SelectionRect[] = [];
+    for (const annotation of annotations ?? []) {
       if (annotation.chapterIndex !== chapter) continue;
-      const rects = layoutCtx.layout.selectionRects({
-        start: annotation.start,
-        end: annotation.end,
-      });
+      const rects = l.selectionRects({ start: annotation.start, end: annotation.end });
       // Carry the annotation's color onto every rectangle it produced — the
       // selection layer paints each rectangle from its own `color`.
-      for (const rect of rects) result.push({ ...rect, color: annotation.color });
+      for (const rect of rects)
+        result.push({ ...rect, color: annotation.color, id: annotation.id });
+    }
+    if (searchHit?.chapterIndex === chapter) {
+      for (const rect of l.selectionRects(searchHit.range)) {
+        result.push({ ...rect, color: SEARCH_HIT_COLOR });
+      }
     }
     return result;
-  }, [annotations, layoutCtx.layout, chapter, imageCtx.currentImages]);
+  }, [annotations, layoutCtx.layout, chapter, imageCtx.currentImages, searchHit]);
 
   // A given source is rendered directly instead of being copied into the
   // loader state. Copying introduces a render where layout can see the old
@@ -1679,12 +1866,15 @@ function MejiroReaderInner(
     void anchorResolverRef.current?.request(anchor, anchorTargetRef.current, true);
   };
 
+  // Set while a selection drag owns the press, so it never becomes a page-turn drag.
+  const selectingRef = useRef(false);
   // Navigation positions a layered turn leaves and lands on, fixed when it starts.
   const flightRef = useRef<{ from: number; to: number } | null>(null);
   const pageTurn = usePageTurn({
     effect: resolvedEffect,
     pageProgressionDirection: progression,
     span: layoutCtx.pageWidth,
+    canStartDrag: () => !selectingRef.current,
     canTurn: (direction) => {
       const target = indexNowRef.current + turnStep(direction);
       return target >= 0 && target < spreadCtx.count;
@@ -1728,6 +1918,258 @@ function MejiroReaderInner(
   const readerNext = useCallback(() => turnPageRef.current('next'), []);
   const readerPrev = useCallback(() => turnPageRef.current('prev'), []);
 
+  // ── Back stack: positions left by jumps, kept for the book they belong to ──
+  const [backStack, setBackStack] = useState<{ book: unknown; anchors: readonly ReadingAnchor[] }>({
+    book: bookKey,
+    anchors: NO_ANCHORS,
+  });
+  const backAnchors = backStack.book === bookKey ? backStack.anchors : NO_ANCHORS;
+  const backAnchorsRef = useRef(backAnchors);
+  backAnchorsRef.current = backAnchors;
+  const bookKeyRef = useRef(bookKey);
+  bookKeyRef.current = bookKey;
+
+  /** Pushes the position on screen onto the back stack. */
+  const rememberPosition = (): void => {
+    const inCh = layout ? spreadCtx.anchorAt(spreadCtx.index) : null;
+    if (!inCh) return;
+    const anchors = [...backAnchorsRef.current, { chapterIndex: chapter, ...inCh }].slice(
+      -BACK_STACK_LIMIT,
+    );
+    backAnchorsRef.current = anchors;
+    setBackStack({ book: bookKey, anchors });
+  };
+  const rememberPositionRef = useRef(rememberPosition);
+  rememberPositionRef.current = rememberPosition;
+
+  /** Opens `anchor` as a jump the back stack remembers. */
+  const jumpTo = (anchor: ReadingAnchor): Promise<void> => {
+    rememberPosition();
+    return (
+      anchorResolverRef.current?.request(anchor, anchorTargetRef.current, true) ?? Promise.resolve()
+    );
+  };
+
+  const goBack = useCallback((): Promise<void> => {
+    const anchors = backAnchorsRef.current;
+    const anchor = anchors[anchors.length - 1];
+    if (!anchor) return Promise.resolve();
+    const rest = anchors.slice(0, -1);
+    backAnchorsRef.current = rest;
+    setBackStack({ book: bookKeyRef.current, anchors: rest });
+    return (
+      anchorResolverRef.current?.request(anchor, anchorTargetRef.current, true) ?? Promise.resolve()
+    );
+  }, []);
+
+  /** A chapter switch from the reader's own chapter navigation, remembered for going back. */
+  const onChapterNav = (index: number): void => {
+    if (clampChapter(index, e) !== chapter) rememberPosition();
+    onChapter(index);
+  };
+
+  // ── Sheets ──
+  const [sheet, setSheet] = useState<ReaderSheet | null>(null);
+  const sheetShown: Record<ReaderSheet, boolean> = {
+    bookmarks: showBookmarks,
+    search: showSearch,
+    notes: showAnnotationList,
+  };
+  const openSheet = sheet && sheetShown[sheet] && e ? sheet : null;
+  const toggleSheet = (kind: ReaderSheet): void => setSheet((s) => (s === kind ? null : kind));
+  /** After a jump from a sheet: a phone-sized sheet covers the page, so it closes. */
+  const leaveSheet = (): void => {
+    if (compactViewport()) setSheet(null);
+  };
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchMatches, setSearchMatches] = useState<readonly BookSearchMatch[]>([]);
+  useEffect(() => {
+    if (!(showSearch && e && searchQuery)) {
+      setSearchMatches([]);
+      return;
+    }
+    const chapters = e.chapters;
+    const timer = setTimeout(
+      () => setSearchMatches(searchBook(chapters, searchQuery)),
+      SEARCH_DEBOUNCE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [showSearch, e, searchQuery]);
+
+  // The search hit stays marked until the position moves off the one it was opened at.
+  const positionKey = `${chapter}:${spreadCtx.index}`;
+  const positionKeyRef = useRef(positionKey);
+  positionKeyRef.current = positionKey;
+  useEffect(() => {
+    if (searchHit && (searchHit.at !== positionKey || searchHit.book !== bookKey)) {
+      setSearchHit(null);
+    }
+  }, [searchHit, positionKey, bookKey]);
+  const searchRequestRef = useRef(0);
+  const openSearchMatch = (match: BookSearchMatch): void => {
+    const request = ++searchRequestRef.current;
+    setSearchHit(null);
+    const { chapterIndex, paragraphIndex } = match;
+    void jumpTo({ chapterIndex, paragraphIndex, charIndex: match.startIndex }).then(() => {
+      if (request !== searchRequestRef.current) return;
+      setSearchHit({
+        chapterIndex,
+        range: {
+          start: { paragraphIndex, charIndex: match.startIndex },
+          end: { paragraphIndex, charIndex: match.endIndex },
+        },
+        book: bookKeyRef.current,
+        at: positionKeyRef.current,
+      });
+    });
+    leaveSheet();
+  };
+
+  const addBookmark = (): void => {
+    const inCh = layout ? spreadCtx.anchorAt(spreadCtx.index) : null;
+    const source = e?.chapters[chapter];
+    if (!(inCh && source && onBookmarkAdd)) return;
+    onBookmarkAdd({ chapterIndex: chapter, ...inCh, excerpt: excerptAt(source, inCh) });
+  };
+
+  const listedAnnotations = useMemo(
+    () => (annotations ?? []).filter((a): a is Annotation => typeof a.id === 'string'),
+    [annotations],
+  );
+
+  // ── Selection ──
+  const selectionOn = enableSelection && mode === 'paginated';
+  const [selection, setSelection] = useState<AnchorRange | null>(null);
+  const [menu, setMenu] = useState<ReaderMenu | null>(null);
+  const [noteEdit, setNoteEdit] = useState<NoteEdit | null>(null);
+  const tapPointRef = useRef<{ x: number; y: number } | null>(null);
+  const colors = useMemo(() => resolveHighlightColors(highlightColors), [highlightColors]);
+  const hostActions = useMemo(() => hostSelectionActions(selectionActions), [selectionActions]);
+
+  // A move to another page, chapter or layout ends the selection, its menu and the note editor.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each listed value is a move that ends them.
+  useEffect(() => {
+    selectingRef.current = false;
+    setSelection(null);
+    setMenu(null);
+    setNoteEdit(null);
+  }, [chapter, spreadCtx.index, layoutCtx.layout, selectionOn]);
+
+  // The selection menu points at the selection as drawn, so it is measured once that renders.
+  useLayoutEffect(() => {
+    if (menu?.kind !== 'selection' || menu.rect) return;
+    const surface = surfaceRef.current;
+    if (!surface) return;
+    const live = surface.querySelectorAll('[data-mejiro-selection="live"]');
+    setMenu({ ...menu, rect: unionRect(live, surface.getBoundingClientRect()) });
+  }, [menu]);
+
+  const closeMenu = useCallback((): void => {
+    setMenu(null);
+    setSelection(null);
+  }, []);
+
+  const onSelectionStart = (): void => {
+    selectingRef.current = true;
+    setMenu(null);
+  };
+  const onSelectionEnd = (range: AnchorRange | null): void => {
+    selectingRef.current = false;
+    if (!range) {
+      setSelection(null);
+      return;
+    }
+    const ordered = orderedRange(range);
+    setSelection(ordered);
+    setMenu({ kind: 'selection', range: ordered, rect: null });
+  };
+
+  const onHighlightSelect = (id: string): void => {
+    const surface = surfaceRef.current;
+    const tap = tapPointRef.current;
+    if (!(surface && tap)) return;
+    const frame = surface.getBoundingClientRect();
+    setSelection(null);
+    setMenu({
+      kind: 'highlight',
+      id,
+      rect: { left: tap.x - frame.left, top: tap.y - frame.top, width: 0, height: 0 },
+    });
+  };
+
+  const readerSelectionOf = (range: AnchorRange): ReaderSelection => {
+    const source = e?.chapters[chapter];
+    return {
+      text: source ? textOfRange(source, range) : '',
+      range: {
+        start: { chapterIndex: chapter, ...range.start },
+        end: { chapterIndex: chapter, ...range.end },
+      },
+    };
+  };
+
+  /** Writes `text` to the clipboard inside the user's gesture; a refusal goes to `onError`. */
+  const copyText = (text: string): void => {
+    const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
+    if (typeof clipboard?.writeText !== 'function') {
+      reportError(new Error('The clipboard is not available'));
+      return;
+    }
+    try {
+      clipboard.writeText(text).catch((err: unknown) => reportError(toError(err)));
+    } catch (err) {
+      reportError(toError(err));
+    }
+  };
+
+  const addHighlight = (range: AnchorRange, color: string, note?: string): void => {
+    const input: AnnotationInput = {
+      chapterIndex: chapter,
+      start: range.start,
+      end: range.end,
+      color,
+    };
+    onAnnotationAdd?.(note === undefined ? input : { ...input, note });
+  };
+
+  const onMenuItem = (id: string): void => {
+    const current = menu;
+    if (!current) return;
+    closeMenu();
+    if (current.kind === 'highlight') {
+      if (id === 'remove') onAnnotationRemove?.(current.id);
+      else if (id === 'note') {
+        const note = listedAnnotations.find((a) => a.id === current.id)?.note ?? '';
+        setNoteEdit({ kind: 'edit', id: current.id, note });
+      }
+      return;
+    }
+    const { range } = current;
+    if (id === 'highlight') addHighlight(range, colors[0]);
+    else if (id === 'note') setNoteEdit({ kind: 'add', range });
+    else if (id === 'copy') copyText(readerSelectionOf(range).text);
+    else if (id === 'find') {
+      setSearchQuery(readerSelectionOf(range).text);
+      setSheet('search');
+    } else onSelectionAction?.(id, readerSelectionOf(range));
+  };
+
+  const onMenuColor = (color: string): void => {
+    const current = menu;
+    if (!current) return;
+    closeMenu();
+    if (current.kind === 'highlight') onAnnotationUpdate?.(current.id, { color });
+    else addHighlight(current.range, color);
+  };
+
+  const saveNote = (note: string): void => {
+    const current = noteEdit;
+    setNoteEdit(null);
+    if (current?.kind === 'add') addHighlight(current.range, colors[0], note);
+    else if (current) onAnnotationUpdate?.(current.id, { note });
+  };
+
   useImperativeHandle(
     ref,
     () => ({
@@ -1764,6 +2206,8 @@ function MejiroReaderInner(
           end: { chapterIndex: chapter, ...end },
         };
       },
+      goBack,
+      canGoBack: () => backAnchorsRef.current.length > 0,
       updateOptions: (patch: BookOptionsPatch) => updateOptions(patch),
       subscribe: <E extends EventName>(event: E, listener: MejiroReaderEventMap[E]) => {
         let set = listenersRef.current.get(event);
@@ -1789,6 +2233,7 @@ function MejiroReaderInner(
       chapter,
       layout,
       updateOptions,
+      goBack,
     ],
   );
 
@@ -1887,6 +2332,11 @@ function MejiroReaderInner(
       setSettingsOpen(false);
       return;
     }
+    // The menu and the note editor take their own Escape first.
+    if (event.key === 'Escape' && openSheet && !menu && !event.defaultPrevented) {
+      setSheet(null);
+      return;
+    }
     if (!enableKeyboard || ignoreNavigationKey(event)) return;
     // The arrow pointing the way the pages advance turns forward.
     const forward = progression === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
@@ -1906,16 +2356,32 @@ function MejiroReaderInner(
       {effectiveSubtitle && <span className="mejiro-reader-logo-sub">{effectiveSubtitle}</span>}
     </div>
   );
+  const branded = title !== undefined || logo !== undefined;
+  /** Header button that toggles sheet `kind`. */
+  const sheetButton = (kind: ReaderSheet, label: string): ReactNode =>
+    sheetShown[kind] && (
+      <button
+        type="button"
+        className={`mejiro-reader-btn${openSheet === kind ? ' is-active' : ''}`}
+        aria-expanded={openSheet === kind}
+        onClick={() => toggleSheet(kind)}
+      >
+        {label}
+      </button>
+    );
   const header =
-    title !== undefined || logo !== undefined ? (
+    branded || showBookmarks || showSearch || showAnnotationList ? (
       <header className="mejiro-reader-header">
         <div className="mejiro-reader-header-left">
-          {logo === undefined ? defaultLogo : logo}
+          {branded && (logo === undefined ? defaultLogo : logo)}
           {showChapterSelect && (
-            <MejiroChapterNav epub={e} chapterIndex={chapter} onChapterIndexChange={onChapter} />
+            <MejiroChapterNav epub={e} chapterIndex={chapter} onChapterIndexChange={onChapterNav} />
           )}
         </div>
         <div className="mejiro-reader-header-actions">
+          {sheetButton('bookmarks', resolvedMessages.bookmarksButton)}
+          {sheetButton('search', resolvedMessages.searchButton)}
+          {sheetButton('notes', resolvedMessages.notesButton)}
           {showStats && (
             <MejiroStats
               chapter={e?.chapters[chapter] ?? null}
@@ -2070,6 +2536,7 @@ function MejiroReaderInner(
   const commitSliderFraction = useCallback((fraction: number) => {
     const progress = readingProgressRef.current;
     if (!progress) return;
+    rememberPositionRef.current();
     void anchorResolverRef.current?.request(
       progress.anchorAt(fraction),
       anchorTargetRef.current,
@@ -2081,6 +2548,32 @@ function MejiroReaderInner(
   const pageIndicator = showPageIndicator ? (
     <MejiroPageIndicator index={spreadCtx.index} count={spreadCtx.count} />
   ) : null;
+
+  // The selection being made is drawn over the highlights, marked live for the menu to measure.
+  const liveRects = useMemo<readonly SelectionRect[]>(() => {
+    if (!(selectionOn && selection && layout)) return annotationRects;
+    const rects = layout.selectionRects(selection).map((r) => ({ ...r, live: true }));
+    return [...annotationRects, ...rects];
+  }, [selectionOn, selection, layout, annotationRects]);
+  const highlightTappable = onAnnotationUpdate !== undefined || onAnnotationRemove !== undefined;
+  const selectionProps =
+    selectionOn && layout
+      ? {
+          layout,
+          anchorAtCoord: (point: SpreadPoint) => layout.anchorAtCoord(spreadCtx.spreadIndex, point),
+          selectionTrigger: 'long-press' as const,
+          selection,
+          onSelectionChange: (range: AnchorRange | null) =>
+            setSelection(range && orderedRange(range)),
+          onSelectionStart,
+          onSelectionEnd,
+          onHighlightSelect: highlightTappable ? onHighlightSelect : undefined,
+          // A highlight tap reports only its id; the menu opens where the tap landed.
+          onClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => {
+            tapPointRef.current = { x: event.clientX, y: event.clientY };
+          },
+        }
+      : {};
 
   const spreadOnScreen = spreadCtx.spread;
   const liveSpread =
@@ -2115,7 +2608,8 @@ function MejiroReaderInner(
         onImageResizePointerDown={imageCtx.onResizePointerDown}
         onImageClose={imageCtx.removeOverlay}
         spreadIndex={spreadCtx.spreadIndex}
-        selectionRects={annotationRects.length ? annotationRects : undefined}
+        selectionRects={liveRects.length ? liveRects : undefined}
+        {...selectionProps}
       />
     ) : null;
   const paginatedView =
@@ -2139,6 +2633,105 @@ function MejiroReaderInner(
     ) : (
       liveSpread
     );
+
+  const m = resolvedMessages;
+  const menuItems: SelectionMenuItem[] = [];
+  let menuColors: readonly string[] | undefined;
+  if (menu?.kind === 'selection') {
+    if (onAnnotationAdd) {
+      menuItems.push(
+        { id: 'highlight', label: m.selectionHighlight },
+        { id: 'note', label: m.selectionNote },
+      );
+      menuColors = colors;
+    }
+    menuItems.push({ id: 'copy', label: m.selectionCopy });
+    if (showSearch) menuItems.push({ id: 'find', label: m.selectionFind });
+    menuItems.push(...hostActions);
+  } else if (menu?.kind === 'highlight') {
+    if (onAnnotationUpdate) {
+      menuItems.push({ id: 'note', label: m.selectionNote });
+      menuColors = colors;
+    }
+    if (onAnnotationRemove) menuItems.push({ id: 'remove', label: m.annotationRemove });
+  }
+  const menuView =
+    menu?.rect && selectionOn ? (
+      <MejiroSelectionMenu
+        anchorRect={menu.rect}
+        items={menuItems}
+        colors={menuColors}
+        onItemSelect={onMenuItem}
+        onColorSelect={onMenuColor}
+        onDismiss={closeMenu}
+      />
+    ) : null;
+
+  const sheetTitles: Record<ReaderSheet, string> = {
+    bookmarks: m.bookmarksTitle,
+    search: m.searchTitle,
+    notes: m.notesTitle,
+  };
+  const sheetView =
+    openSheet && e ? (
+      <aside className="mejiro-reader-sheet" aria-label={sheetTitles[openSheet]}>
+        <div className="mejiro-reader-sheet-header">
+          <span className="mejiro-reader-sheet-title">{sheetTitles[openSheet]}</span>
+          <button
+            type="button"
+            className="mejiro-reader-sheet-close"
+            aria-label={m.closePanel}
+            onClick={() => setSheet(null)}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+        {openSheet === 'bookmarks' && (
+          <>
+            {onBookmarkAdd && (
+              <button
+                type="button"
+                className="mejiro-reader-btn"
+                disabled={!layout}
+                onClick={addBookmark}
+              >
+                {m.bookmarkAdd}
+              </button>
+            )}
+            <MejiroBookmarkList
+              bookmarks={bookmarks ?? []}
+              epub={e}
+              onBookmarkSelect={(bookmark) => {
+                const { chapterIndex, paragraphIndex, charIndex } = bookmark;
+                void jumpTo({ chapterIndex, paragraphIndex, charIndex });
+                leaveSheet();
+              }}
+              onBookmarkRemove={onBookmarkRemove}
+            />
+          </>
+        )}
+        {openSheet === 'search' && (
+          <MejiroSearchPanel
+            query={searchQuery}
+            onQueryChange={setSearchQuery}
+            matches={searchMatches}
+            epub={e}
+            onMatchSelect={openSearchMatch}
+          />
+        )}
+        {openSheet === 'notes' && (
+          <MejiroAnnotationList
+            annotations={listedAnnotations}
+            epub={e}
+            onAnnotationSelect={(annotation) => {
+              void jumpTo({ chapterIndex: annotation.chapterIndex, ...annotation.start });
+              leaveSheet();
+            }}
+            onAnnotationRemove={onAnnotationRemove}
+          />
+        )}
+      </aside>
+    ) : null;
 
   return (
     <MejiroI18nProvider messages={resolvedMessages}>
@@ -2188,7 +2781,7 @@ function MejiroReaderInner(
             <MejiroChapterNav
               epub={e}
               chapterIndex={chapter}
-              onChapterIndexChange={onChapter}
+              onChapterIndexChange={onChapterNav}
               variant="panel"
             />
           )}
@@ -2237,17 +2830,42 @@ function MejiroReaderInner(
             )}
             {layoutReady && mode === 'scroll' && layoutCtx.layout && pageIndicator}
             {paginatedView}
+            {menuView}
+            {noteEdit && (
+              <MejiroNoteEditor
+                key={noteEdit.kind === 'edit' ? noteEdit.id : 'add'}
+                note={noteEdit.kind === 'edit' ? noteEdit.note : ''}
+                onNoteSave={saveNote}
+                onCancel={() => setNoteEdit(null)}
+                onRemove={
+                  noteEdit.kind === 'edit' && onAnnotationRemove
+                    ? () => {
+                        setNoteEdit(null);
+                        onAnnotationRemove(noteEdit.id);
+                      }
+                    : undefined
+                }
+              />
+            )}
           </div>
+          {sheetView}
         </div>
-        {showPageSlider && (
+        {(showPageSlider || backAnchors.length > 0) && (
           <footer className="mejiro-reader-footer">
-            <MejiroPageSlider
-              fraction={sliderFraction}
-              onFractionCommit={commitSliderFraction}
-              pageProgressionDirection={progression}
-              label={sliderLabel}
-              disabled={!readingProgress}
-            />
+            {backAnchors.length > 0 && (
+              <button type="button" className="mejiro-reader-back" onClick={() => void goBack()}>
+                {resolvedMessages.goBack}
+              </button>
+            )}
+            {showPageSlider && (
+              <MejiroPageSlider
+                fraction={sliderFraction}
+                onFractionCommit={commitSliderFraction}
+                pageProgressionDirection={progression}
+                label={sliderLabel}
+                disabled={!readingProgress}
+              />
+            )}
           </footer>
         )}
         <input
