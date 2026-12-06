@@ -1,5 +1,7 @@
 import {
   type Annotation,
+  type AnnotationInput,
+  type AnnotationPatch,
   createAnnotationId,
   type MejiroError,
   type MejiroStorage,
@@ -66,13 +68,11 @@ export interface UseAnnotationsReturn {
   /** Currently saved annotations, sorted by chapter / paragraph / charIndex. */
   annotations: readonly Annotation[];
   /** Add a new annotation. `id` and `createdAt` are auto-filled when omitted. */
-  add(
-    input: Omit<Annotation, 'id' | 'createdAt'> & Partial<Pick<Annotation, 'id' | 'createdAt'>>,
-  ): Annotation;
+  add(input: AnnotationInput): Annotation;
   /** Remove an annotation by id. */
   remove(id: string): void;
   /** Patch an annotation by id. Pass `undefined` on a field to leave it untouched. */
-  update(id: string, patch: Partial<Omit<Annotation, 'id'>>): void;
+  update(id: string, patch: AnnotationPatch): void;
   /** Remove all annotations. */
   clear(): void;
 }
@@ -208,7 +208,7 @@ export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsRe
   );
 
   const update = useCallback(
-    (id: string, patch: Partial<Omit<Annotation, 'id'>>) => {
+    (id: string, patch: AnnotationPatch) => {
       let changed = false;
       const next = annotationsRef.current.map((annotation) => {
         if (annotation.id !== id) return annotation;

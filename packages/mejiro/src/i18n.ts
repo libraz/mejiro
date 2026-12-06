@@ -196,6 +196,56 @@ export interface MejiroMessages {
   readonly progressPercent: string;
   /** Pages remaining in the current chapter. Template: `{count}` — the number of pages left. */
   readonly pagesLeft: string;
+  /** Label of the control that opens the bookmark list. */
+  readonly bookmarksButton: string;
+  /** Heading of the bookmark list. */
+  readonly bookmarksTitle: string;
+  /** Label of the control that places a bookmark at the current position. */
+  readonly bookmarkAdd: string;
+  /** Accessible name of the control that removes a bookmark. */
+  readonly bookmarkRemove: string;
+  /** Shown in the bookmark list when there are none. */
+  readonly bookmarksEmpty: string;
+  /** Label of the control that opens the in-book search panel. */
+  readonly searchButton: string;
+  /** Heading of the in-book search panel. */
+  readonly searchTitle: string;
+  /** Placeholder of the search input. */
+  readonly searchPlaceholder: string;
+  /** Shown when a search finds nothing. Template: `{query}` — the text searched for. */
+  readonly searchEmpty: string;
+  /** Number of search results. Template: `{count}` — the number of matches. */
+  readonly searchResultCount: string;
+  /** Label of the control that opens the list of highlights and notes. */
+  readonly notesButton: string;
+  /** Heading of the list of highlights and notes. */
+  readonly notesTitle: string;
+  /** Shown in the list of highlights and notes when there are none. */
+  readonly notesEmpty: string;
+  /** Accessible name of the control that deletes a highlight or note. */
+  readonly annotationRemove: string;
+  /** Selection menu item that highlights the selected text. */
+  readonly selectionHighlight: string;
+  /** Selection menu item that attaches a note to the selected text. */
+  readonly selectionNote: string;
+  /** Selection menu item that copies the selected text. */
+  readonly selectionCopy: string;
+  /** Selection menu item that searches the book for the selected text. */
+  readonly selectionFind: string;
+  /** Accessible name of the handle that moves the start of the selection. */
+  readonly selectionHandleStart: string;
+  /** Accessible name of the handle that moves the end of the selection. */
+  readonly selectionHandleEnd: string;
+  /** Placeholder of the note editor input. */
+  readonly noteEditorPlaceholder: string;
+  /** Label of the note editor button that saves the note. */
+  readonly noteEditorSave: string;
+  /** Label of the note editor button that discards the edit. */
+  readonly noteEditorCancel: string;
+  /** Label of the control that returns to the position before the last jump. */
+  readonly goBack: string;
+  /** Accessible name of the control that closes a side panel. */
+  readonly closePanel: string;
 }
 
 /** Built-in locale identifiers. */
@@ -288,6 +338,31 @@ export const enMessages: MejiroMessages = Object.freeze({
   pageSlider: 'Reading position',
   progressPercent: '{percent}%',
   pagesLeft: '{count} pages left',
+  bookmarksButton: 'Bookmarks',
+  bookmarksTitle: 'Bookmarks',
+  bookmarkAdd: 'Bookmark this page',
+  bookmarkRemove: 'Remove bookmark',
+  bookmarksEmpty: 'No bookmarks yet',
+  searchButton: 'Search',
+  searchTitle: 'Search in book',
+  searchPlaceholder: 'Enter a word to find',
+  searchEmpty: 'No results for "{query}"',
+  searchResultCount: '{count} results',
+  notesButton: 'Notes',
+  notesTitle: 'Highlights and notes',
+  notesEmpty: 'No highlights or notes yet',
+  annotationRemove: 'Delete',
+  selectionHighlight: 'Highlight',
+  selectionNote: 'Note',
+  selectionCopy: 'Copy',
+  selectionFind: 'Search text',
+  selectionHandleStart: 'Selection start',
+  selectionHandleEnd: 'Selection end',
+  noteEditorPlaceholder: 'Write a note',
+  noteEditorSave: 'Save',
+  noteEditorCancel: 'Cancel',
+  goBack: 'Go back',
+  closePanel: 'Close',
 });
 
 /** Built-in Japanese catalog. */
@@ -377,6 +452,31 @@ export const jaMessages: MejiroMessages = Object.freeze({
   pageSlider: '読書位置',
   progressPercent: '{percent}%',
   pagesLeft: '残り{count}ページ',
+  bookmarksButton: 'しおり',
+  bookmarksTitle: 'しおり一覧',
+  bookmarkAdd: 'このページにしおりをはさむ',
+  bookmarkRemove: 'しおりをはずす',
+  bookmarksEmpty: 'しおりはまだありません',
+  searchButton: '検索',
+  searchTitle: '本文を検索',
+  searchPlaceholder: '検索する語を入力',
+  searchEmpty: '「{query}」は見つかりませんでした',
+  searchResultCount: '{count}件見つかりました',
+  notesButton: 'メモ',
+  notesTitle: 'マーカーとメモ',
+  notesEmpty: 'マーカーやメモはまだありません',
+  annotationRemove: '削除',
+  selectionHighlight: 'マーカー',
+  selectionNote: 'メモ',
+  selectionCopy: 'コピー',
+  selectionFind: '本文検索',
+  selectionHandleStart: '選択の開始位置',
+  selectionHandleEnd: '選択の終了位置',
+  noteEditorPlaceholder: 'メモを入力',
+  noteEditorSave: '保存',
+  noteEditorCancel: 'キャンセル',
+  goBack: '元の位置に戻る',
+  closePanel: '閉じる',
 });
 
 /**

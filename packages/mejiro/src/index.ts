@@ -50,14 +50,26 @@ export type { ImageOverlayRect } from './overlay.js';
 export { moveImageOverlayRect, resizeImageOverlayRect } from './overlay.js';
 export type { PageSlice, ParagraphMeasure } from './paginate.js';
 export { getLineRanges, paginate } from './paginate.js';
-export type { Annotation, MejiroStorage } from './persistence.js';
+export type {
+  Annotation,
+  AnnotationInput,
+  AnnotationPatch,
+  Bookmark,
+  BookmarkInput,
+  BookmarkPatch,
+  MejiroStorage,
+} from './persistence.js';
 export {
   createAnnotationId,
+  createBookmarkId,
   parseAnnotations,
+  parseBookmarks,
   parseReadingPosition,
   serializeAnnotations,
+  serializeBookmarks,
   serializeReadingPosition,
   toSortedAnnotations,
+  toSortedBookmarks,
 } from './persistence.js';
 export type { RubyAnnotation, RubyPreprocessResult, RubyType } from './ruby.js';
 export { isKana, preprocessRuby } from './ruby.js';
@@ -105,11 +117,18 @@ export type {
   EditableSettings,
   FontChoice,
   MejiroReaderPreferences,
+  MenuAnchorRect,
   PageHeaderData,
   PagePadding,
   PageProgressionDirection,
   PageTurnEffect,
   PaperTexture,
+  ReaderSelection,
+  SelectionMenuItem,
 } from './ui-types.js';
-export { resolvePageProgressionDirection } from './ui-types.js';
+export {
+  DEFAULT_HIGHLIGHT_COLORS,
+  resolvePageProgressionDirection,
+  SELECTION_ACTION_IDS,
+} from './ui-types.js';
 export { sanitizeUrl } from './url.js';

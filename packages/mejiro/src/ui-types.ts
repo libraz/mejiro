@@ -1,4 +1,4 @@
-import type { KinsokuMode } from './types.js';
+import type { KinsokuMode, ReadingAnchor } from './types.js';
 
 /** A font choice shown in reader settings UIs. */
 export interface FontChoice {
@@ -60,6 +60,45 @@ export interface PagePadding {
   /** Bottom margin. */
   paddingBottom: number;
 }
+
+/** An action a host adds to the text selection menu. */
+export interface SelectionMenuItem {
+  /** Identifier passed back when the item is chosen. Must not be one of {@link SELECTION_ACTION_IDS}. */
+  id: string;
+  /** Text shown on the menu item. */
+  label: string;
+}
+
+/** Rectangle a floating menu is anchored to, in the local coordinates of the page element. */
+export interface MenuAnchorRect {
+  /** Distance from the left edge. */
+  left: number;
+  /** Distance from the top edge. */
+  top: number;
+  /** Width of the rectangle. */
+  width: number;
+  /** Height of the rectangle. */
+  height: number;
+}
+
+/** The text a reader has selected, with the range it covers. */
+export interface ReaderSelection {
+  /** The selected text. */
+  text: string;
+  /** Half-open range of the selection: `end` is the position just past the last selected character. */
+  range: { start: ReadingAnchor; end: ReadingAnchor };
+}
+
+/** Ids of the built-in selection menu actions; a host action may not reuse them. */
+export const SELECTION_ACTION_IDS = ['highlight', 'note', 'copy', 'find', 'remove'] as const;
+
+/** Highlight colors offered by default, as CSS color strings. */
+export const DEFAULT_HIGHLIGHT_COLORS: readonly string[] = Object.freeze([
+  'rgba(255, 213, 79, 0.45)',
+  'rgba(129, 199, 132, 0.45)',
+  'rgba(100, 181, 246, 0.45)',
+  'rgba(240, 98, 146, 0.4)',
+]);
 
 /**
  * Resolves an EPUB page progression direction to a concrete one.

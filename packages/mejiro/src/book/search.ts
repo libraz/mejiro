@@ -1,3 +1,5 @@
+import { normalizeText } from '../text.js';
+import type { ChapterSource } from '../types.js';
 import type { AnchorLocation } from './anchor.js';
 
 /**
@@ -34,4 +36,159 @@ export interface SearchMatch extends AnchorLocation {
   endIndex: number;
   /** The matched substring. */
   match: string;
+}
+
+/**
+ * Options for {@link searchBook}.
+ */
+export interface SearchBookOptions {
+  /**
+   * Distinguish upper and lower case. Width and kana folding is controlled
+   * separately by `foldWidthAndKana`.
+   * @defaultValue false
+   */
+  caseSensitive?: boolean;
+  /**
+   * Treat full-width Latin letters and digits as their ASCII forms and katakana
+   * as hiragana, so that `ａｂｃ` finds `abc` and `アイ` finds `あい`.
+   * @defaultValue true
+   */
+  foldWidthAndKana?: boolean;
+  /**
+   * Cap on the number of matches returned, rounded down and at least `1`;
+   * non-finite is the default.
+   * @defaultValue 200
+   */
+  maxResults?: number;
+  /**
+   * Code points of context kept on each side of a match, rounded down and at
+   * least `0`; non-finite is the default.
+   * @defaultValue 24
+   */
+  excerptLength?: number;
+}
+
+/**
+ * A single match returned by {@link searchBook}.
+ */
+export interface BookSearchMatch {
+  /** Zero-based index of the chapter in the searched list. */
+  chapterIndex: number;
+  /** Zero-based paragraph index containing the match. */
+  paragraphIndex: number;
+  /** Inclusive codepoint offset of the match start (anchor-compatible). */
+  startIndex: number;
+  /** Exclusive codepoint offset of the match end. */
+  endIndex: number;
+  /** The matched text as it appears in the book, before any folding. */
+  match: string;
+  /** Up to `excerptLength` code points before the match, within its paragraph. */
+  before: string;
+  /** Up to `excerptLength` code points after the match, within its paragraph. */
+  after: string;
+}
+
+const DEFAULT_MAX_RESULTS = 200;
+const DEFAULT_EXCERPT_LENGTH = 24;
+
+/** Rounds `value` down to an integer of at least `min`; non-finite becomes `fallback`. */
+function toBoundedInteger(value: number | undefined, min: number, fallback: number): number {
+  return value === undefined || !Number.isFinite(value)
+    ? fallback
+    : Math.max(min, Math.floor(value));
+}
+
+/** Maps one code point to one code point; never changes the length of the text. */
+function foldCodePoint(char: string, caseSensitive: boolean, foldWidthAndKana: boolean): string {
+  let folded = char;
+  if (foldWidthAndKana) {
+    const code = char.codePointAt(0) as number;
+    if (
+      (code >= 0xff10 && code <= 0xff19) ||
+      (code >= 0xff21 && code <= 0xff3a) ||
+      (code >= 0xff41 && code <= 0xff5a)
+    ) {
+      folded = String.fromCodePoint(code - 0xfee0);
+    } else if ((code >= 0x30a1 && code <= 0x30f6) || code === 0x30fd || code === 0x30fe) {
+      folded = String.fromCodePoint(code - 0x60);
+    }
+  }
+  if (!caseSensitive) {
+    const lower = folded.toLowerCase();
+    if (lower.length === folded.length) folded = lower;
+  }
+  return folded;
+}
+
+/**
+ * Searches the text of every chapter for a plain string.
+ *
+ * Only paragraph text is searched: ruby readings are not part of it, and a match
+ * never spans two paragraphs. Positions are NFC code point offsets, the unit anchors
+ * use, so a hit can be passed to the layout's `locateAnchor` once its chapter is laid
+ * out. Matches do not overlap and come in reading order.
+ *
+ * @param chapters - Chapters in reading order.
+ * @param query - Text to find; normalized to NFC. An empty query finds nothing.
+ * @param options - See {@link SearchBookOptions}.
+ * @returns At most `maxResults` matches.
+ */
+export function searchBook(
+  chapters: readonly ChapterSource[],
+  query: string,
+  options: SearchBookOptions = {},
+): BookSearchMatch[] {
+  const { caseSensitive = false, foldWidthAndKana = true } = options;
+  const limit = toBoundedInteger(options.maxResults, 1, DEFAULT_MAX_RESULTS);
+  const contextLength = toBoundedInteger(options.excerptLength, 0, DEFAULT_EXCERPT_LENGTH);
+  const fold = (chars: readonly string[]): string =>
+    chars.map((c) => foldCodePoint(c, caseSensitive, foldWidthAndKana)).join('');
+
+  const needleChars = [...normalizeText(query)];
+  if (needleChars.length === 0) return [];
+  const needle = fold(needleChars);
+
+  const results: BookSearchMatch[] = [];
+  for (let chapterIndex = 0; chapterIndex < chapters.length; chapterIndex++) {
+    const { paragraphs } = chapters[chapterIndex];
+    for (let paragraphIndex = 0; paragraphIndex < paragraphs.length; paragraphIndex++) {
+      const chars = [...normalizeText(paragraphs[paragraphIndex].text)];
+      if (chars.length < needleChars.length) continue;
+      const haystack = fold(chars);
+      // Surrogate pairs make UTF-16 offsets differ from code point offsets.
+      const offsets = haystack.length === chars.length ? null : codePointOffsets(chars);
+      let from = haystack.indexOf(needle);
+      while (from !== -1) {
+        const startIndex = offsets ? offsets.get(from) : from;
+        if (startIndex === undefined) {
+          from = haystack.indexOf(needle, from + 1);
+          continue;
+        }
+        const endIndex = startIndex + needleChars.length;
+        results.push({
+          chapterIndex,
+          paragraphIndex,
+          startIndex,
+          endIndex,
+          match: chars.slice(startIndex, endIndex).join(''),
+          before: chars.slice(Math.max(0, startIndex - contextLength), startIndex).join(''),
+          after: chars.slice(endIndex, endIndex + contextLength).join(''),
+        });
+        if (results.length >= limit) return results;
+        from = haystack.indexOf(needle, from + needle.length);
+      }
+    }
+  }
+  return results;
+}
+
+/** Maps the UTF-16 offset where each code point starts to its code point index. */
+function codePointOffsets(chars: readonly string[]): Map<number, number> {
+  const offsets = new Map<number, number>();
+  let position = 0;
+  for (let i = 0; i < chars.length; i++) {
+    offsets.set(position, i);
+    position += chars[i].length;
+  }
+  return offsets;
 }

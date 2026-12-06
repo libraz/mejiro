@@ -148,3 +148,55 @@ describe('reader chrome messages', () => {
     expect(formatMessage(jaMessages.pagesLeft, { count: 3 })).toBe('残り3ページ');
   });
 });
+
+describe('navigation and selection messages', () => {
+  const KEYS = [
+    'bookmarksButton',
+    'bookmarksTitle',
+    'bookmarkAdd',
+    'bookmarkRemove',
+    'bookmarksEmpty',
+    'searchButton',
+    'searchTitle',
+    'searchPlaceholder',
+    'searchEmpty',
+    'searchResultCount',
+    'notesButton',
+    'notesTitle',
+    'notesEmpty',
+    'annotationRemove',
+    'selectionHighlight',
+    'selectionNote',
+    'selectionCopy',
+    'selectionFind',
+    'selectionHandleStart',
+    'selectionHandleEnd',
+    'noteEditorPlaceholder',
+    'noteEditorSave',
+    'noteEditorCancel',
+    'goBack',
+    'closePanel',
+  ] as const satisfies readonly (keyof MejiroMessages)[];
+
+  it.each(KEYS)('%s is a non-empty string in both catalogs', (key) => {
+    expect(enMessages[key].length).toBeGreaterThan(0);
+    expect(jaMessages[key].length).toBeGreaterThan(0);
+  });
+
+  it('uses the pocket-book wording in the Japanese catalog', () => {
+    expect(jaMessages.bookmarkAdd).toBe('このページにしおりをはさむ');
+    expect(jaMessages.selectionHighlight).toBe('マーカー');
+    expect(jaMessages.selectionNote).toBe('メモ');
+    expect(jaMessages.selectionCopy).toBe('コピー');
+    expect(jaMessages.selectionFind).toBe('本文検索');
+  });
+
+  it('expands the query and result-count templates', () => {
+    expect(formatMessage(enMessages.searchEmpty, { query: 'cat' })).toBe('No results for "cat"');
+    expect(formatMessage(jaMessages.searchEmpty, { query: '猫' })).toBe(
+      '「猫」は見つかりませんでした',
+    );
+    expect(formatMessage(enMessages.searchResultCount, { count: 7 })).toBe('7 results');
+    expect(formatMessage(jaMessages.searchResultCount, { count: 7 })).toBe('7件見つかりました');
+  });
+});

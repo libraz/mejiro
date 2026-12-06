@@ -23,7 +23,13 @@ export type { ReadingProgress } from './progress.js';
 export { createReadingProgress } from './progress.js';
 export type { FormatReadingTimeOptions, ReadingTimeOptions } from './reading-time.js';
 export { estimateReadingTime, formatReadingTime } from './reading-time.js';
-export type { FindTextOptions, SearchMatch } from './search.js';
+export type {
+  BookSearchMatch,
+  FindTextOptions,
+  SearchBookOptions,
+  SearchMatch,
+} from './search.js';
+export { searchBook } from './search.js';
 export type {
   ChapterLayoutSnapshot,
   ChapterLayoutSnapshotConfig,
@@ -31,6 +37,7 @@ export type {
   ParagraphSnapshot,
   SpreadImagesSnapshot,
 } from './snapshot.js';
+export { excerptAt, textOfRange } from './text-range.js';
 export type {
   AnchorAtOptions,
   BookImage,
