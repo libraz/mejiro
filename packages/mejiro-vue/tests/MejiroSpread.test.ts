@@ -284,7 +284,7 @@ describe('MejiroSpread (Vue) — overlays and pointer sessions', () => {
     // The same gesture on the text does turn the page.
     pointer(content, 'pointerdown', { clientX: 300, clientY: 200 });
     pointer(spreadEl, 'pointerup', { clientX: 200, clientY: 200 });
-    expect(onSwipe).toHaveBeenCalledWith('next');
+    expect(onSwipe).toHaveBeenCalledWith('prev');
   });
 
   it('turns once for a drag-swipe that starts and ends on a nav zone', async () => {

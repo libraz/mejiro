@@ -1,4 +1,4 @@
-import type { PageHeaderData } from '@libraz/mejiro';
+import type { PageHeaderData, PageProgressionDirection } from '@libraz/mejiro';
 import type {
   AnchorRange,
   AnchorRect,
@@ -12,6 +12,14 @@ import {
   isPrimaryPointerPress,
   normalizeFontFamily,
 } from '@libraz/mejiro/browser';
+import {
+  type MejiroTapZones,
+  type PageFurnitureText,
+  type ResolvedPageFurniture,
+  resolveTapZones,
+  type TapZoneAction,
+  turnDirectionOfDrag,
+} from '@libraz/mejiro/render';
 import {
   computed,
   defineComponent,
@@ -54,6 +62,25 @@ export interface ReaderAnnotation {
 
 const OVERLAY_SELECTOR = '.mejiro-reader-image-overlay';
 const CONTENT_SELECTOR = '.mejiro-reader-page-content';
+
+const ZONE_LABEL_KEYS = {
+  next: 'nextSpread',
+  prev: 'prevSpread',
+  chrome: 'toggleChrome',
+} as const;
+
+/** Class naming where a zone sits, only for placements the stylesheet's `--prev` / `--next` do not already imply. */
+function zoneSideClass(side: 'left' | 'right', action: TapZoneAction): string {
+  if ((side === 'left' && action === 'next') || (side === 'right' && action === 'prev')) return '';
+  return ` mejiro-reader-nav-zone--${side}`;
+}
+
+function renderFurniture(kind: 'header' | 'footer', text: PageFurnitureText): VNode {
+  return h('div', { class: `mejiro-reader-page-furniture mejiro-reader-page-furniture--${kind}` }, [
+    h('span', { class: 'mejiro-reader-page-furniture-left' }, text.left),
+    h('span', { class: 'mejiro-reader-page-furniture-right' }, text.right),
+  ]);
+}
 
 /** The page content element under a client point, if any. */
 function contentAtPoint(root: HTMLElement, x: number, y: number): HTMLElement | null {
@@ -156,6 +183,29 @@ export const MejiroSpread = defineComponent({
      * @defaultValue null
      */
     singleSide: { type: String as PropType<'right' | 'left' | null>, default: null },
+    /**
+     * Direction in which pages advance; decides which swipe is `'next'` and the
+     * default tap zone actions. @defaultValue 'rtl'
+     */
+    pageProgressionDirection: {
+      type: String as PropType<PageProgressionDirection>,
+      default: 'rtl',
+    },
+    /** Width and actions of the left, right and centre tap zones. Defaults follow the progression direction. */
+    tapZones: { type: Object as PropType<MejiroTapZones>, default: undefined },
+    /**
+     * Header and footer text of the right page. A header replaces the default
+     * running head unless the `pageHeader` slot is given.
+     */
+    rightFurniture: { type: Object as PropType<ResolvedPageFurniture>, default: undefined },
+    /** Header and footer text of the left page; see `rightFurniture`. */
+    leftFurniture: { type: Object as PropType<ResolvedPageFurniture>, default: undefined },
+    /**
+     * Whether the spread takes input. `false` draws no navigation zones and
+     * attaches no gestures or selection, and hides the root from assistive
+     * technology and focus (for a decorative copy). @defaultValue true
+     */
+    interactive: { type: Boolean, default: true },
   },
   emits: {
     /** The previous-page zone was activated. */
@@ -172,7 +222,7 @@ export const MejiroSpread = defineComponent({
     'update:selection': (_range: AnchorRange | null) => true,
     /** A horizontal swipe over the spread. */
     swipe: (_direction: 'next' | 'prev') => true,
-    /** A tap on the surface that hit no control. */
+    /** A tap on the surface that hit no control, or a tap zone assigned `'chrome'` was activated. */
     'surface-tap': () => true,
   },
   setup(props, { emit, slots }) {
@@ -212,8 +262,16 @@ export const MejiroSpread = defineComponent({
      * page keeps native text selection.
      */
     function selectionEnabled(): boolean {
-      return props.anchorAtCoord != null && hasSelectionHandler();
+      return props.interactive && props.anchorAtCoord != null && hasSelectionHandler();
     }
+
+    // Same reading for the surface-tap listener: a `'chrome'` zone only gets a button when it has one.
+    function hasSurfaceTapHandler(): boolean {
+      const vnodeProps = instance?.vnode.props as Record<string, unknown> | null | undefined;
+      return vnodeProps?.onSurfaceTap != null || vnodeProps?.onSurfaceTapOnce != null;
+    }
+
+    const zones = computed(() => resolveTapZones(props.tapZones, props.pageProgressionDirection));
 
     function handlePointerDown(e: PointerEvent): void {
       if (!selectionEnabled() || selection) return;
@@ -268,13 +326,16 @@ export const MejiroSpread = defineComponent({
       const ay = Math.abs(dy);
       if (ax >= SWIPE_THRESHOLD && ax >= ay * 1.4) {
         swiped = true;
-        emit('swipe', dx < 0 ? 'next' : 'prev');
+        emit('swipe', turnDirectionOfDrag(dx, props.pageProgressionDirection));
         return;
       }
       if (ax < TAP_MOVE_THRESHOLD && ay < TAP_MOVE_THRESHOLD) {
         const target = e.target as HTMLElement | null;
         if (target?.closest(`button, a, ${OVERLAY_SELECTOR}`)) return;
-        emit('surface-tap');
+        const center = zones.value.center;
+        if (center === 'chrome') emit('surface-tap');
+        else if (center === 'next') emit('next');
+        else if (center === 'prev') emit('prev');
       }
     }
     function suppressSwipeClick(e: MouseEvent): void {
@@ -337,6 +398,8 @@ export const MejiroSpread = defineComponent({
         : props.images;
       const result = isRight ? props.spread.right : props.spread.left;
       const header = isRight ? props.rightHeader : props.leftHeader;
+      const furniture = isRight ? props.rightFurniture : props.leftFurniture;
+      const furnitureHeader = slots.pageHeader ? null : (furniture?.header ?? null);
       const pageKey = `${side}-${header.pageNumber ?? 'blank'}`;
       const hasImages = hosted.length > 0;
       const contentStyle: Record<string, string | number> = {
@@ -374,8 +437,12 @@ export const MejiroSpread = defineComponent({
           },
         },
         [
-          h('div', { class: 'mejiro-reader-page-rule' }),
-          slots.pageHeader ? slots.pageHeader({ side, header }) : renderHeader(header),
+          furnitureHeader == null ? h('div', { class: 'mejiro-reader-page-rule' }) : null,
+          slots.pageHeader
+            ? slots.pageHeader({ side, header })
+            : furnitureHeader
+              ? renderFurniture('header', furnitureHeader)
+              : renderHeader(header),
           h('div', { class: 'mejiro-reader-page-viewport' }, [
             h(
               'div',
@@ -396,46 +463,63 @@ export const MejiroSpread = defineComponent({
               ],
             ),
           ]),
+          furniture?.footer ? renderFurniture('footer', furniture.footer) : null,
           ...overlays,
         ],
       );
     }
 
+    function renderZone(side: 'left' | 'right'): VNode | null {
+      const { sideRatio, [side]: action } = zones.value;
+      if (!props.interactive || sideRatio <= 0 || action === 'none') return null;
+      if (action === 'chrome' && !hasSurfaceTapHandler()) return null;
+      return h('button', {
+        type: 'button',
+        class: `mejiro-reader-nav-zone mejiro-reader-nav-zone--${action}${zoneSideClass(side, action)}`,
+        style: props.tapZones
+          ? { '--mejiro-tap-zone-width': `${Math.round(sideRatio * 10000) / 100}%` }
+          : undefined,
+        'aria-label': messages.value[ZONE_LABEL_KEYS[action]],
+        onClick: () => emit(action === 'chrome' ? 'surface-tap' : action),
+      });
+    }
+
     return () =>
-      h('div', { class: 'mejiro-reader-book' }, [
-        h(
-          'div',
-          {
-            class: [
-              'mejiro-reader-spread',
-              { 'is-turning': props.turning, 'mejiro-reader-spread--single': single.value },
+      h(
+        'div',
+        {
+          class: 'mejiro-reader-book',
+          ...(props.interactive ? {} : { 'aria-hidden': 'true', inert: '' }),
+        },
+        [
+          h(
+            'div',
+            {
+              class: [
+                'mejiro-reader-spread',
+                { 'is-turning': props.turning, 'mejiro-reader-spread--single': single.value },
+              ],
+              ...(props.interactive
+                ? {
+                    onPointerdown: combinedPointerDown,
+                    onPointermove: handlePointerMove,
+                    onPointerup: combinedPointerUp,
+                    onPointercancel: combinedPointerCancel,
+                    onLostpointercapture: endSelection,
+                    onClickCapture: suppressSwipeClick,
+                  }
+                : {}),
+            },
+            [
+              renderPage(single.value ? shownSide.value : 'right'),
+              single.value ? null : renderPage('left'),
+              renderZone('right'),
+              renderZone('left'),
+              slots.indicator ? slots.indicator() : null,
             ],
-            onPointerdown: combinedPointerDown,
-            onPointermove: handlePointerMove,
-            onPointerup: combinedPointerUp,
-            onPointercancel: combinedPointerCancel,
-            onLostpointercapture: endSelection,
-            onClickCapture: suppressSwipeClick,
-          },
-          [
-            renderPage(single.value ? shownSide.value : 'right'),
-            single.value ? null : renderPage('left'),
-            h('button', {
-              type: 'button',
-              class: 'mejiro-reader-nav-zone mejiro-reader-nav-zone--prev',
-              'aria-label': messages.value.prevSpread,
-              onClick: () => emit('prev'),
-            }),
-            h('button', {
-              type: 'button',
-              class: 'mejiro-reader-nav-zone mejiro-reader-nav-zone--next',
-              'aria-label': messages.value.nextSpread,
-              onClick: () => emit('next'),
-            }),
-            slots.indicator ? slots.indicator() : null,
-          ],
-        ),
-      ]);
+          ),
+        ],
+      );
   },
 });
 

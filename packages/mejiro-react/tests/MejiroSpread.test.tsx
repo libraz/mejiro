@@ -321,7 +321,7 @@ describe('MejiroSpread (React) — overlays and pointer sessions', () => {
     // The same gesture on the text does turn the page.
     fireEvent.pointerDown(content, { clientX: 300, clientY: 200 });
     fireEvent.pointerUp(spreadEl, { clientX: 200, clientY: 200 });
-    expect(onSwipe).toHaveBeenCalledWith('next');
+    expect(onSwipe).toHaveBeenCalledWith('prev');
   });
 
   it('turns once for a drag-swipe that starts and ends on a nav zone', () => {

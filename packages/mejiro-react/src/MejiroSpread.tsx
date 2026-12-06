@@ -1,4 +1,4 @@
-import type { PageHeaderData } from '@libraz/mejiro';
+import type { PageHeaderData, PageProgressionDirection } from '@libraz/mejiro';
 import type {
   AnchorRange,
   AnchorRect,
@@ -12,6 +12,14 @@ import {
   isPrimaryPointerPress,
   normalizeFontFamily,
 } from '@libraz/mejiro/browser';
+import {
+  type MejiroTapZones,
+  type PageFurnitureText,
+  type ResolvedPageFurniture,
+  resolveTapZones,
+  type TapZoneAction,
+  turnDirectionOfDrag,
+} from '@libraz/mejiro/render';
 import {
   type ComponentPropsWithoutRef,
   type CSSProperties,
@@ -81,7 +89,27 @@ export interface MejiroSpreadProps extends ComponentPropsWithoutRef<'div'> {
    * with images, native `writing-mode: vertical-rl` otherwise.
    */
   slotMode?: boolean;
-  /** Custom renderer for per-page headers. */
+  /**
+   * Direction in which pages advance; decides which swipe is `'next'` and the
+   * default tap zone actions. @defaultValue 'rtl'
+   */
+  pageProgressionDirection?: PageProgressionDirection;
+  /** Width and actions of the left, right and centre tap zones. Defaults follow the progression direction. */
+  tapZones?: MejiroTapZones;
+  /**
+   * Header and footer text of the right page. A header replaces the default
+   * running head unless {@link MejiroSpreadProps.renderPageHeader} is given.
+   */
+  rightFurniture?: ResolvedPageFurniture;
+  /** Header and footer text of the left page; see {@link MejiroSpreadProps.rightFurniture}. */
+  leftFurniture?: ResolvedPageFurniture;
+  /**
+   * Whether the spread takes input. `false` draws no navigation zones and
+   * attaches no gestures or selection, and hides the root from assistive
+   * technology and focus (for a decorative copy). @defaultValue true
+   */
+  interactive?: boolean;
+  /** Custom renderer for per-page headers; takes precedence over furniture headers. */
   renderPageHeader?: (side: 'right' | 'left', header: PageHeaderData) => ReactNode;
   /** Custom indicator placed inside the spread (e.g. {@link MejiroPageIndicator}). */
   indicator?: ReactNode;
@@ -136,11 +164,14 @@ export interface MejiroSpreadProps extends ComponentPropsWithoutRef<'div'> {
   singleSide?: 'right' | 'left' | null;
   /**
    * Called when the user makes a quick swipe gesture on the spread.
-   * `direction === 'next'` means the user swiped from right to left (the
-   * natural direction in vertical-rl for advancing).
+   * The direction follows {@link MejiroSpreadProps.pageProgressionDirection}:
+   * with `'rtl'` a rightward swipe is `'next'`, with `'ltr'` a leftward one.
    */
   onSwipe?: (direction: 'next' | 'prev') => void;
-  /** Called when the user taps the center area without swiping. */
+  /**
+   * Called when the user taps the center area without swiping, and when a
+   * tap zone assigned `'chrome'` is activated.
+   */
   onSurfaceTap?: () => void;
 }
 
@@ -154,6 +185,27 @@ function contentAtPoint(root: HTMLElement, x: number, y: number): HTMLElement | 
     if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return content;
   }
   return null;
+}
+
+const ZONE_LABEL_KEYS = {
+  next: 'nextSpread',
+  prev: 'prevSpread',
+  chrome: 'toggleChrome',
+} as const;
+
+/** Class naming where a zone sits, only for placements the stylesheet's `--prev` / `--next` do not already imply. */
+function zoneSideClass(side: 'left' | 'right', action: TapZoneAction): string {
+  if ((side === 'left' && action === 'next') || (side === 'right' && action === 'prev')) return '';
+  return ` mejiro-reader-nav-zone--${side}`;
+}
+
+function furnitureLine(kind: 'header' | 'footer', text: PageFurnitureText): ReactNode {
+  return (
+    <div className={`mejiro-reader-page-furniture mejiro-reader-page-furniture--${kind}`}>
+      <span className="mejiro-reader-page-furniture-left">{text.left}</span>
+      <span className="mejiro-reader-page-furniture-right">{text.right}</span>
+    </div>
+  );
 }
 
 function defaultHeader(data: PageHeaderData): ReactNode {
@@ -187,6 +239,11 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
     leftHeader = {},
     images = [],
     slotMode,
+    pageProgressionDirection = 'rtl',
+    tapZones,
+    rightFurniture,
+    leftFurniture,
+    interactive = true,
     renderPageHeader,
     indicator,
     onPrev,
@@ -219,11 +276,13 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
   const singlePage = spreadMode === 'single';
   const singleSide = singleSideProp ?? 'right';
   const selectionRef = useRef<{ start: InChapterAnchor; pointerId: number } | null>(null);
-  const selectionEnabled = anchorAtCoord != null && onSelectionChange != null;
+  const zones = resolveTapZones(tapZones, pageProgressionDirection);
+  const selectionEnabled = interactive && anchorAtCoord != null && onSelectionChange != null;
   const gestureRef = useRef<{ x: number; y: number; t: number } | null>(null);
   // Set when a press ends as a swipe, so the click that press produces is not a second turn.
   const swipedRef = useRef(false);
-  const gestureEnabled = onSwipe != null || onSurfaceTap != null;
+  const centerTurns = zones.center === 'next' || zones.center === 'prev';
+  const gestureEnabled = interactive && (onSwipe != null || onSurfaceTap != null || centerTurns);
   const SWIPE_THRESHOLD = 40;
   const TAP_MOVE_THRESHOLD = 8;
 
@@ -246,9 +305,8 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
     const ax = Math.abs(dx);
     const ay = Math.abs(dy);
     if (ax >= SWIPE_THRESHOLD && ax >= ay * 1.4) {
-      // Vertical-RL convention: swiping right-to-left advances the reader.
       swipedRef.current = true;
-      onSwipe?.(dx < 0 ? 'next' : 'prev');
+      onSwipe?.(turnDirectionOfDrag(dx, pageProgressionDirection));
       return;
     }
     if (ax < TAP_MOVE_THRESHOLD && ay < TAP_MOVE_THRESHOLD) {
@@ -256,7 +314,9 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
       // (the spread or pages themselves, not the buttons / overlays).
       const target = e.target as HTMLElement | null;
       if (target?.closest(`button, a, ${OVERLAY_SELECTOR}`)) return;
-      onSurfaceTap?.();
+      if (zones.center === 'chrome') onSurfaceTap?.();
+      else if (zones.center === 'next') onNext?.();
+      else if (zones.center === 'prev') onPrev?.();
     }
   }
 
@@ -339,6 +399,8 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
     const hostsImages = side === imageSide;
     const result = isRight ? spread.right : spread.left;
     const header = isRight ? rightHeader : leftHeader;
+    const furniture = isRight ? rightFurniture : leftFurniture;
+    const furnitureHeader = renderPageHeader ? null : (furniture?.header ?? null);
     const pageKey = `${side}-${header.pageNumber ?? 'blank'}`;
     const pageStyle: CSSProperties = {
       width: pageWidth,
@@ -352,8 +414,12 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
         className={`mejiro-reader-page mejiro-reader-page--${side}`}
         style={pageStyle}
       >
-        <div className="mejiro-reader-page-rule" />
-        {renderPageHeader ? renderPageHeader(side, header) : defaultHeader(header)}
+        {furnitureHeader == null && <div className="mejiro-reader-page-rule" />}
+        {renderPageHeader
+          ? renderPageHeader(side, header)
+          : furnitureHeader
+            ? furnitureLine('header', furnitureHeader)
+            : defaultHeader(header)}
         <div className="mejiro-reader-page-viewport">
           <div className="mejiro-reader-page-clip" style={{ height: contentHeight }}>
             <MejiroPageView
@@ -370,6 +436,7 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
             )}
           </div>
         </div>
+        {furniture?.footer && furnitureLine('footer', furniture.footer)}
         {hostsImages &&
           hostedImages.map((item) => (
             <MejiroImagePlaceholder
@@ -400,9 +467,32 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
 
   const useCombined = selectionEnabled || gestureEnabled;
 
+  const renderZone = (side: 'left' | 'right'): ReactNode => {
+    const action = zones[side];
+    if (!interactive || zones.sideRatio <= 0 || action === 'none') return null;
+    if (action === 'chrome' && onSurfaceTap == null) return null;
+    const onClick = action === 'next' ? onNext : action === 'prev' ? onPrev : onSurfaceTap;
+    return (
+      <button
+        type="button"
+        aria-label={messages[ZONE_LABEL_KEYS[action]]}
+        className={`mejiro-reader-nav-zone mejiro-reader-nav-zone--${action}${zoneSideClass(side, action)}`}
+        style={
+          tapZones
+            ? ({
+                '--mejiro-tap-zone-width': `${Math.round(zones.sideRatio * 10000) / 100}%`,
+              } as CSSProperties)
+            : undefined
+        }
+        onClick={onClick}
+      />
+    );
+  };
+
   return (
     <div
       {...rest}
+      {...(interactive ? {} : { 'aria-hidden': true, inert: true })}
       ref={ref}
       className={className ? `mejiro-reader-book ${className}` : 'mejiro-reader-book'}
     >
@@ -417,18 +507,8 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
       >
         {renderPage(singlePage ? singleSide : 'right')}
         {!singlePage && renderPage('left')}
-        <button
-          type="button"
-          aria-label={messages.prevSpread}
-          className="mejiro-reader-nav-zone mejiro-reader-nav-zone--prev"
-          onClick={onPrev}
-        />
-        <button
-          type="button"
-          aria-label={messages.nextSpread}
-          className="mejiro-reader-nav-zone mejiro-reader-nav-zone--next"
-          onClick={onNext}
-        />
+        {renderZone('right')}
+        {renderZone('left')}
         {indicator}
       </div>
     </div>
