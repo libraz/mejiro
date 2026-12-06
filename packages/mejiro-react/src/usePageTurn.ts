@@ -273,6 +273,8 @@ function createTurnController(host: TurnHost): TurnController {
 
   return {
     start(direction) {
+      // The turn in flight lands first: its onTurn may move the host to a boundary.
+      finishInFlight();
       const o = host.options();
       if (!o.canTurn(direction)) {
         o.onBoundary?.(direction);
@@ -284,7 +286,6 @@ function createTurnController(host: TurnHost): TurnController {
         o.onTurnEnd?.(direction, true);
         return;
       }
-      finishInFlight();
       settle(begin(direction, 'settling'), 1, 0);
     },
 
@@ -329,11 +330,11 @@ function createTurnController(host: TurnHost): TurnController {
           return;
         }
         const direction = turnDirectionOfDrag(dx, progressionOf(o));
+        finishInFlight();
         if (!o.canTurn(direction)) {
           press = { kind: 'boundary', pointerId: p.pointerId, x: p.x, direction };
           return;
         }
-        finishInFlight();
         const target = e.currentTarget as Element;
         target.setPointerCapture(e.pointerId);
         press = { kind: 'dragging', pointerId: p.pointerId, originX: e.clientX, target };

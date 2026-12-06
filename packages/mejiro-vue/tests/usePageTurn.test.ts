@@ -63,6 +63,8 @@ interface MountConfig {
   effect: PageTurnEffect;
   spreadMode: 'single' | 'double';
   atBoundary?: boolean;
+  /** Host position; `onTurn` moves `index` at once and `canTurn` reads it. */
+  position?: { index: number; count: number };
   canStartDrag?: () => boolean;
   pageProgressionDirection?: PageProgressionDirection;
 }
@@ -71,6 +73,7 @@ async function mountTurn(config: MountConfig) {
   const log: string[] = [];
   const onTurn = vi.fn((d: TurnDirection) => {
     log.push(`turn:${d}`);
+    if (config.position) config.position.index += d === 'next' ? 1 : -1;
   });
   const onBoundary = vi.fn((d: TurnDirection) => {
     log.push(`boundary:${d}`);
@@ -82,6 +85,11 @@ async function mountTurn(config: MountConfig) {
     log.push(`end:${d}:${committed}`);
   });
   const onLiveClick = vi.fn();
+  const canTurn = (d: TurnDirection): boolean => {
+    const position = config.position;
+    if (!position) return !config.atBoundary;
+    return d === 'next' ? position.index < position.count - 1 : position.index > 0;
+  };
   const effect = ref<PageTurnEffect>(config.effect);
   const span = ref(SPAN);
   const latest = { current: undefined as unknown as UsePageTurnReturn };
@@ -93,7 +101,7 @@ async function mountTurn(config: MountConfig) {
         effect,
         span,
         pageProgressionDirection: progression,
-        canTurn: () => !config.atBoundary,
+        canTurn,
         onTurn,
         onBoundary,
         onTurnStart,
@@ -363,6 +371,49 @@ describe('usePageTurn (Vue)', () => {
     expect(m.layer.querySelector('.mejiro-turn-destination')).toBeNull();
     expect(current.style.transform).toBe('');
     expect(clock.pending()).toBe(0);
+  });
+
+  it('lands a committed turn before judging a second start at the last page', async () => {
+    const position = { index: 4, count: 6 };
+    const m = await mountTurn({ effect: 'slide', spreadMode: 'single', position });
+    m.latest.current.start('next');
+    await nextTick();
+    await clock.frame();
+
+    m.latest.current.start('next');
+    await nextTick();
+
+    const expected = ['start:next', 'turn:next', 'end:next:true', 'boundary:next'];
+    expect(m.log).toEqual(expected);
+    expect(position.index).toBe(5);
+    expect(m.latest.current.turn.value).toBeNull();
+    expect(m.layer.querySelector('.mejiro-turn-destination')).toBeNull();
+    await clock.flush();
+    expect(m.log).toEqual(expected);
+  });
+
+  it('lands a committed turn before a drag decides it is a boundary press', async () => {
+    const position = { index: 4, count: 6 };
+    const m = await mountTurn({ effect: 'slide', spreadMode: 'single', position });
+    m.latest.current.start('next');
+    await nextTick();
+    await clock.frame();
+
+    m.pointer('pointerdown', 400);
+    clock.advance(20);
+    m.pointer('pointermove', 424);
+
+    expect(m.log).toEqual(['start:next', 'turn:next', 'end:next:true']);
+    expect(m.latest.current.turn.value).toBeNull();
+    expect(m.layer.setPointerCapture).not.toHaveBeenCalled();
+    for (let x = 448; x <= 640; x += 24) {
+      clock.advance(40);
+      m.pointer('pointermove', x);
+    }
+    m.pointer('pointerup', 640);
+    await clock.flush();
+    expect(m.log).toEqual(['start:next', 'turn:next', 'end:next:true', 'boundary:next']);
+    expect(position.index).toBe(5);
   });
 
   it('lands a settling turn before a second start begins', async () => {
