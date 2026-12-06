@@ -480,7 +480,11 @@ export const MejiroSpread = defineComponent({
           ? { '--mejiro-tap-zone-width': `${Math.round(sideRatio * 10000) / 100}%` }
           : undefined,
         'aria-label': messages.value[ZONE_LABEL_KEYS[action]],
-        onClick: () => emit(action === 'chrome' ? 'surface-tap' : action),
+        onClick: () => {
+          if (action === 'chrome') emit('surface-tap');
+          else if (action === 'next') emit('next');
+          else emit('prev');
+        },
       });
     }
 
