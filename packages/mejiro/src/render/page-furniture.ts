@@ -53,9 +53,9 @@ export interface PageFurnitureContext {
   bookTitle: string;
   /** Title of the current chapter. */
   chapterTitle: string;
-  /** Page number within the current chapter, one-based. */
+  /** Page number within the current chapter, one-based. A non-finite value skips the item; others are floored and raised to at least 1. */
   pageNumber: number;
-  /** Pages remaining in the current chapter. */
+  /** Pages remaining in the current chapter. A non-finite value skips the item; others are floored and raised to at least 0. */
   remainingPageCount: number;
   /** Progress through the whole book; clamped to 0..100. `null` or a non-finite value means it cannot be computed. */
   percent: number | null;
@@ -74,11 +74,15 @@ function itemText(item: unknown, context: PageFurnitureContext): string {
     case 'chapterTitle':
       return context.chapterTitle;
     case 'pageNumber':
-      return String(context.pageNumber);
+      return Number.isFinite(context.pageNumber)
+        ? String(Math.max(1, Math.floor(context.pageNumber)))
+        : '';
     case 'remainingPageCount':
-      return formatMessage(context.messages.remainingPageCount, {
-        count: context.remainingPageCount,
-      });
+      return Number.isFinite(context.remainingPageCount)
+        ? formatMessage(context.messages.remainingPages, {
+            count: Math.max(0, Math.floor(context.remainingPageCount)),
+          })
+        : '';
     case 'percent':
       return context.percent === null || !Number.isFinite(context.percent)
         ? ''

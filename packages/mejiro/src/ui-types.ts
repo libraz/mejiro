@@ -20,7 +20,11 @@ export interface EditableSettings {
   kinsoku?: KinsokuMode;
   /** Whether hanging punctuation is enabled. */
   enableHanging?: boolean;
-  /** Extra space between characters in em, from 0 to 0.5. @defaultValue 0 */
+  /**
+   * Extra space between characters in em, from 0 to {@link LETTER_SPACING_MAX_EM}; the `MejiroBook`
+   * constructor throws `RangeError` / `TypeError` for an invalid value, and `updateOptions` rejects with them.
+   * @defaultValue 0
+   */
   letterSpacing?: number;
   /** Whether ruby is shown. @defaultValue true */
   showRuby?: boolean;
@@ -50,6 +54,13 @@ export type SelectionTrigger = 'press' | 'long-press';
 export const AUTO_TURN_MIN_SECONDS = 3;
 /** Longest interval of automatic page turning, in seconds; a longer finite one counts as this. */
 export const AUTO_TURN_MAX_SECONDS = 120;
+
+/** Slowest speech rate of read-aloud; a lower one counts as this. */
+export const READ_ALOUD_RATE_MIN = 0.5;
+/** Fastest speech rate of read-aloud; a higher one counts as this. */
+export const READ_ALOUD_RATE_MAX = 2;
+/** Widest side tap zone, as a fraction of the page surface; a larger ratio counts as this. */
+export const TAP_ZONE_SIDE_RATIO_MAX = 0.5;
 
 /** Paper surface texture drawn behind the text. */
 export type PaperTexture = 'grain' | 'laid' | 'none';

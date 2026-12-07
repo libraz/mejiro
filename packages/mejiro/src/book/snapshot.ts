@@ -103,7 +103,7 @@ export interface ChapterLayoutSnapshotConfig {
    */
   analyzer?: AnalyzerIdentity;
   /**
-   * Letter spacing in em the advances include, in [0, 0.5]. Omitted at the
+   * Letter spacing in em the advances include, in [0, {@link LETTER_SPACING_MAX_EM}]. Omitted at the
    * default `0`. On restore a finite number is clamped to the range; any
    * other value rejects the snapshot.
    */

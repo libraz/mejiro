@@ -243,7 +243,7 @@ export class MejiroBook {
    * @throws TypeError when `fontFamily` is absent or empty, `fontSize` is absent,
    *   or `letterSpacing` is given but not a number.
    * @throws RangeError when `fontSize` is not a positive finite number,
-   *   `letterSpacing` is not finite or lies outside [0, 0.5], or
+   *   `letterSpacing` is not finite or lies outside [0, {@link LETTER_SPACING_MAX_EM}], or
    *   `pageSize` fails the checks of {@link MejiroBook.setPageSize}.
    */
   constructor(options: BookOptions) {
@@ -356,7 +356,7 @@ export class MejiroBook {
    *
    * @throws TypeError when `letterSpacing` is not a number; `null` leaves it
    *   unchanged. Like every failure of this method, it rejects the promise.
-   * @throws RangeError when `letterSpacing` is not finite or lies outside [0, 0.5].
+   * @throws RangeError when `letterSpacing` is not finite or lies outside [0, {@link LETTER_SPACING_MAX_EM}].
    * @throws MejiroError `font-unavailable` if `strictFontCheck` is enabled and
    *   the font of a staged change measures as a fallback, or `font-load-failed`
    *   if it fails to load. The rejection leaves the previously applied options

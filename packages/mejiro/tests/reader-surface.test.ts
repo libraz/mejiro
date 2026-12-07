@@ -21,8 +21,11 @@ import {
   LETTER_SPACING_MAX_EM,
   type MejiroMessages,
   parseBookmarks,
+  READ_ALOUD_RATE_MAX,
+  READ_ALOUD_RATE_MIN,
   SELECTION_ACTION_IDS,
   serializeBookmarks,
+  TAP_ZONE_SIDE_RATIO_MAX,
 } from '../src/index.js';
 import {
   applyTurnFrame,
@@ -30,6 +33,7 @@ import {
   isSpringSettled,
   LONG_PRESS_MS,
   placeMenu,
+  resolveTapZones,
   resolveTurnEffect,
   shouldCommitTurn,
   springOffset,
@@ -297,6 +301,17 @@ describe('orderAnchorRange', () => {
 describe('auto turn bounds', () => {
   it('runs from 3 to 120 seconds', () => {
     expect([AUTO_TURN_MIN_SECONDS, AUTO_TURN_MAX_SECONDS]).toEqual([3, 120]);
+  });
+});
+
+describe('read-aloud rate and tap zone bounds', () => {
+  it('exports the bounds', () => {
+    expect([READ_ALOUD_RATE_MIN, READ_ALOUD_RATE_MAX]).toEqual([0.5, 2]);
+    expect(TAP_ZONE_SIDE_RATIO_MAX).toBe(0.5);
+  });
+
+  it('clamps the tap zone width to the exported maximum', () => {
+    expect(resolveTapZones({ sideRatio: 9 }, 'rtl').sideRatio).toBe(TAP_ZONE_SIDE_RATIO_MAX);
   });
 });
 

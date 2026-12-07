@@ -1,4 +1,4 @@
-import { MejiroError } from '@libraz/mejiro';
+import { MejiroError, READ_ALOUD_RATE_MAX, READ_ALOUD_RATE_MIN } from '@libraz/mejiro';
 import type { SpeechSegment } from '@libraz/mejiro/book';
 import {
   getCurrentInstance,
@@ -17,7 +17,7 @@ import { nonFatalReporter } from './errors.js';
 export interface UseReadAloudOptions {
   /** BCP 47 language of the voice; a voice whose language starts with it is preferred. @defaultValue 'ja-JP' */
   lang?: MaybeRefOrGetter<string | undefined>;
-  /** Speech rate, clamped to [0.5, 2]; a non-finite value counts as 1. @defaultValue 1 */
+  /** Speech rate, clamped to [{@link READ_ALOUD_RATE_MIN}, {@link READ_ALOUD_RATE_MAX}]; a non-finite value counts as 1. @defaultValue 1 */
   rate?: MaybeRefOrGetter<number | undefined>;
   /** Called when a segment starts being spoken, with its index in the list given to `speak`. */
   onSegmentStart?: (segment: SpeechSegment, index: number) => void;
@@ -53,8 +53,6 @@ export interface UseReadAloudReturn {
 }
 
 const DEFAULT_LANG = 'ja-JP';
-const MIN_RATE = 0.5;
-const MAX_RATE = 2;
 /** Longest wait for an utterance's end event before moving on. */
 const UTTERANCE_TIMEOUT_MS = 30_000;
 
@@ -93,7 +91,7 @@ interface ReadAloudController {
 
 function clampRate(rate: number | undefined): number {
   if (rate === undefined || !Number.isFinite(rate)) return 1;
-  return Math.min(MAX_RATE, Math.max(MIN_RATE, rate));
+  return Math.min(READ_ALOUD_RATE_MAX, Math.max(READ_ALOUD_RATE_MIN, rate));
 }
 
 function normalizeLang(lang: string): string {

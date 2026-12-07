@@ -134,7 +134,10 @@ export {
   AUTO_TURN_MAX_SECONDS,
   AUTO_TURN_MIN_SECONDS,
   DEFAULT_HIGHLIGHT_COLORS,
+  READ_ALOUD_RATE_MAX,
+  READ_ALOUD_RATE_MIN,
   resolvePageProgressionDirection,
   SELECTION_ACTION_IDS,
+  TAP_ZONE_SIDE_RATIO_MAX,
 } from './ui-types.js';
 export { sanitizeUrl } from './url.js';

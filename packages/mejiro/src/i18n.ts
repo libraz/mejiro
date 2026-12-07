@@ -195,7 +195,7 @@ export interface MejiroMessages {
   /** Reading progress through the whole book. Template: `{percent}` — whole percent, 0 to 100. */
   readonly progressPercent: string;
   /** Pages remaining in the current chapter. Template: `{count}` — the number of pages left. */
-  readonly remainingPageCount: string;
+  readonly remainingPages: string;
   /** Label of the control that opens the bookmark list. */
   readonly bookmarksButton: string;
   /** Heading of the bookmark list. */
@@ -210,7 +210,10 @@ export interface MejiroMessages {
   readonly searchButton: string;
   /** Heading of the in-book search panel. */
   readonly searchTitle: string;
-  /** Placeholder of the search input. */
+  /**
+   * Placeholder of the whole-book search panel's input; the table-of-contents filter uses
+   * `tocSearchPlaceholder`.
+   */
   readonly searchPlaceholder: string;
   /** Shown when a search finds nothing. Template: `{query}` — the text searched for. */
   readonly searchEmpty: string;
@@ -357,7 +360,7 @@ export const enMessages: MejiroMessages = Object.freeze({
   paperTextureNone: 'None',
   pageSlider: 'Reading position',
   progressPercent: '{percent}%',
-  remainingPageCount: '{count} pages left',
+  remainingPages: '{count} pages left',
   bookmarksButton: 'Bookmarks',
   bookmarksTitle: 'Bookmarks',
   bookmarkAdd: 'Bookmark this page',
@@ -481,7 +484,7 @@ export const jaMessages: MejiroMessages = Object.freeze({
   paperTextureNone: 'なし',
   pageSlider: '読書位置',
   progressPercent: '{percent}%',
-  remainingPageCount: '残り{count}ページ',
+  remainingPages: '残り{count}ページ',
   bookmarksButton: 'しおり',
   bookmarksTitle: 'しおり一覧',
   bookmarkAdd: 'このページにしおりをはさむ',

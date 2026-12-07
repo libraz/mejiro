@@ -49,6 +49,36 @@ describe('resolvePageFurniture', () => {
     expect(resolved.footer).toEqual({ left: '残り3ページ', right: '42%' });
   });
 
+  it('skips pageNumber and remainingPageCount that are not finite', () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const resolved = resolvePageFurniture(
+        { footer: { left: ['pageNumber'], right: ['remainingPageCount'] } },
+        context({ pageNumber: bad, remainingPageCount: bad }),
+      );
+      expect(resolved.footer).toEqual({ left: '', right: '' });
+    }
+  });
+
+  it('floors pageNumber and remainingPageCount and clamps them to their minimum', () => {
+    const footer = (patch: Partial<PageFurnitureContext>) =>
+      resolvePageFurniture(
+        { footer: { left: ['pageNumber'], right: ['remainingPageCount'] } },
+        context(patch),
+      ).footer;
+    expect(footer({ pageNumber: 2.7, remainingPageCount: 2.5 })).toEqual({
+      left: '2',
+      right: '2 pages left',
+    });
+    expect(footer({ pageNumber: -3, remainingPageCount: -1 })).toEqual({
+      left: '1',
+      right: '0 pages left',
+    });
+    expect(footer({ pageNumber: 0.4, remainingPageCount: 0 })).toEqual({
+      left: '1',
+      right: '0 pages left',
+    });
+  });
+
   it('joins items on a side with one ideographic space, in order', () => {
     const resolved = resolvePageFurniture(
       { header: { left: ['pageNumber', 'bookTitle'], right: ['clock', 'chapterTitle'] } },

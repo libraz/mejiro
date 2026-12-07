@@ -133,7 +133,7 @@ describe('reader chrome messages', () => {
     'paperTextureNone',
     'pageSlider',
     'progressPercent',
-    'remainingPageCount',
+    'remainingPages',
   ] as const satisfies readonly (keyof MejiroMessages)[];
 
   it.each(KEYS)('%s is a non-empty string in both catalogs', (key) => {
@@ -144,8 +144,8 @@ describe('reader chrome messages', () => {
   it('expands the percent and page-count templates', () => {
     expect(formatMessage(enMessages.progressPercent, { percent: 42 })).toBe('42%');
     expect(formatMessage(jaMessages.progressPercent, { percent: 42 })).toBe('42%');
-    expect(formatMessage(enMessages.remainingPageCount, { count: 3 })).toBe('3 pages left');
-    expect(formatMessage(jaMessages.remainingPageCount, { count: 3 })).toBe('残り3ページ');
+    expect(formatMessage(enMessages.remainingPages, { count: 3 })).toBe('3 pages left');
+    expect(formatMessage(jaMessages.remainingPages, { count: 3 })).toBe('残り3ページ');
   });
 });
 
