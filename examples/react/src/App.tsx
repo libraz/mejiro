@@ -9,10 +9,10 @@ export default function App() {
   //   <MejiroReader epub={parsedBook} />                  // pre-parsed EPUB
   //   <MejiroReader epubUrl="/book.epub" />               // no title: no header (bare spread)
   //   <MejiroReader logo={<img src="/logo.svg" />} />     // swap the logo
-  //   <MejiroReader enableDropZone />                     // let users drop their own EPUB
+  //   <MejiroReader features={{ dropZone: true }} />      // let users drop their own EPUB
   //
   // SaaS-style defaults: drop zone + image overlay are off; the host decides
-  // which EPUB to deliver. Flip `enableDropZone` / `showImageOverlayButton` when
+  // which EPUB to deliver. Flip `features.dropZone` / `features.imageOverlayButton` when
   // you want a free-form viewer.
   //
   // v0.5 additions worth trying:

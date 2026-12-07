@@ -374,7 +374,7 @@ async function mountReaderWithoutSettle(props: Record<string, unknown>) {
 
 describe('MejiroReader (Vue) — page slider', () => {
   it('draws a footer bar after the body with the position and its label', async () => {
-    const { container } = await mountReader({ epub: book(), showPageSlider: true });
+    const { container } = await mountReader({ epub: book(), features: { pageSlider: true } });
     const body = container.querySelector('.mejiro-reader-body');
     const footer = body?.nextElementSibling;
     expect(footer?.tagName).toBe('FOOTER');
@@ -388,7 +388,10 @@ describe('MejiroReader (Vue) — page slider', () => {
   });
 
   it('moves to the committed position, across chapters', async () => {
-    const { container, handle } = await mountReader({ epub: book(), showPageSlider: true });
+    const { container, handle } = await mountReader({
+      epub: book(),
+      features: { pageSlider: true },
+    });
     await commit(container.querySelector('.mejiro-reader-page-slider-input'), '500');
     expect(handle().getSpreadPosition()).toMatchObject({ chapterIndex: 1, spreadIndex: 0 });
     expect(container.querySelector('.mejiro-reader-page-slider-label')?.textContent).toBe(
@@ -418,7 +421,7 @@ describe('MejiroReader (Vue) — tap zones and progression', () => {
   it('follows a left-to-right book for zones, keys and the slider', async () => {
     const { container, handle, root } = await mountReader({
       epub: book({ pageProgressionDirection: 'ltr' }),
-      showPageSlider: true,
+      features: { pageSlider: true },
     });
     const left = container.querySelector<HTMLElement>('.mejiro-reader-nav-zone--left');
     expect(left?.classList.contains('mejiro-reader-nav-zone--prev')).toBe(true);
@@ -434,7 +437,7 @@ describe('MejiroReader (Vue) — tap zones and progression', () => {
 });
 
 describe('MejiroReader (Vue) — chapter advance', () => {
-  it('stays at the chapter end without enableChapterAdvance', async () => {
+  it('stays at the chapter end without features.chapterAdvance', async () => {
     const { handle } = await mountReader({ epub: book(), spreadIndex: LAST_SPREAD });
     handle().next();
     await settle();
@@ -448,7 +451,7 @@ describe('MejiroReader (Vue) — chapter advance', () => {
     const { handle } = await mountReader({
       epub: book(),
       spreadIndex: LAST_SPREAD,
-      enableChapterAdvance: true,
+      features: { chapterAdvance: true },
     });
     handle().next();
     await settle();
@@ -463,7 +466,7 @@ describe('MejiroReader (Vue) — chapter advance', () => {
   });
 
   it('stops at either end of the book', async () => {
-    const { handle } = await mountReader({ epub: book(), enableChapterAdvance: true });
+    const { handle } = await mountReader({ epub: book(), features: { chapterAdvance: true } });
     handle().prev();
     await settle();
     expect(handle().getSpreadPosition()).toMatchObject({ chapterIndex: 0, spreadIndex: 0 });

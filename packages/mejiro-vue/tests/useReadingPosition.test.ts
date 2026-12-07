@@ -341,3 +341,20 @@ describe('useReadingPosition (Vue)', () => {
     revisit.unmount();
   });
 });
+
+describe('useReadingPosition (Vue) — readerProps', () => {
+  it('binds the anchor and saves what the reader reports', () => {
+    const { result, unmount } = withSetup(() =>
+      useReadingPosition({ key: 'k', storage: memoryStorage() }),
+    );
+    expect(result.readerProps.value.anchor).toBeNull();
+    result.readerProps.value['onUpdate:anchor']({
+      chapterIndex: 1,
+      paragraphIndex: 2,
+      charIndex: 3,
+    });
+    expect(result.position.value).toEqual({ chapterIndex: 1, paragraphIndex: 2, charIndex: 3 });
+    expect(result.readerProps.value.anchor).toEqual(result.position.value);
+    unmount();
+  });
+});

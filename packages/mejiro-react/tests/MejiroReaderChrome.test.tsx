@@ -378,7 +378,7 @@ describe('MejiroReader (React) — page furniture', () => {
 
 describe('MejiroReader (React) — page slider', () => {
   it('draws the bar after the body with the progress label', async () => {
-    const { container } = render(<MejiroReader epub={book()} showPageSlider />);
+    const { container } = render(<MejiroReader epub={book()} features={{ pageSlider: true }} />);
     await ready(container);
 
     const footer = container.querySelector('.mejiro-reader-body + footer.mejiro-reader-footer');
@@ -391,7 +391,9 @@ describe('MejiroReader (React) — page slider', () => {
 
   it('opens the position a released slider names', async () => {
     const ref = createRef<MejiroReaderHandle>();
-    const { container } = render(<MejiroReader ref={ref} epub={book()} showPageSlider />);
+    const { container } = render(
+      <MejiroReader ref={ref} epub={book()} features={{ pageSlider: true }} />,
+    );
     await ready(container);
     const input = container.querySelector('.mejiro-reader-page-slider-input') as HTMLInputElement;
 

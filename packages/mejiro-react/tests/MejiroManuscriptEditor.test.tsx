@@ -322,7 +322,7 @@ describe('MejiroManuscriptEditor (React)', () => {
       <MejiroManuscriptEditor
         previewProps={{
           options: { fontFamily: 'serif', fontSize: 22 },
-          showStats: true,
+          features: { stats: true },
           theme: 'dark',
           renderSettings: () => <div className="custom-preview-settings">Custom</div>,
         }}

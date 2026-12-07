@@ -805,18 +805,20 @@ describe('MejiroReader (Vue) — default chrome and keyboard', () => {
     expect(container.querySelector('.mejiro-reader-chapter-panel')).toBeNull();
   });
 
-  it('takes show* chrome props and drops the enable* and bare ones', () => {
+  it('takes the chrome switches in `features` and drops the old flat props and bare ones', () => {
     expectTypeErrors(
       `import type { MejiroReaderProps } from '@libraz/mejiro-vue';
 const ok: MejiroReaderProps = {
-  showSettings: false,
-  showStats: true,
-  showPageIndicator: false,
-  showImageOverlayButton: true,
+  features: {
+    settings: false,
+    stats: true,
+    pageIndicator: false,
+    imageOverlayButton: true,
+    keyboard: false,
+    dropZone: true,
+    surfaceTap: false,
+  },
   chapterNavMode: 'none',
-  enableKeyboard: false,
-  enableDropZone: true,
-  enableSurfaceTap: false,
 };
 void ok;
 const p1: MejiroReaderProps = { bare: true };
@@ -825,9 +827,21 @@ const p3: MejiroReaderProps = { enableStats: false };
 const p4: MejiroReaderProps = { enableSettings: false };
 const p5: MejiroReaderProps = { enablePageIndicator: false };
 const p6: MejiroReaderProps = { enableImageOverlay: true };
-const p7: MejiroReaderProps = { enableChapterNav: false };`,
+const p7: MejiroReaderProps = { enableChapterNav: false };
+const p8: MejiroReaderProps = { showSettings: false };
+const p9: MejiroReaderProps = { features: { showStats: true } };`,
       {
-        fails: ['const p1', 'const p2', 'const p3', 'const p4', 'const p5', 'const p6', 'const p7'],
+        fails: [
+          'const p1',
+          'const p2',
+          'const p3',
+          'const p4',
+          'const p5',
+          'const p6',
+          'const p7',
+          'const p8',
+          'const p9',
+        ],
       },
     );
   });
@@ -849,7 +863,7 @@ declare const epub: EpubBook;
 declare const chapters: readonly ManuscriptChapter[];
 const parsed: MejiroReaderParsedProps = { epub };
 const url: MejiroReaderUrlProps = { epubUrl: '/book.epub' };
-const picker: MejiroReaderPickerProps = { enableDropZone: true };
+const picker: MejiroReaderPickerProps = { features: { dropZone: true } };
 const manuscript: MejiroReaderManuscriptProps = { manuscript: chapters, dialect: 'narou' };
 const common: MejiroReaderCommonProps = { chapterIndex: 1, spreadIndex: 2, anchor: null };
 void [parsed, url, picker, manuscript, common];

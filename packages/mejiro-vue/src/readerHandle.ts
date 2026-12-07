@@ -113,6 +113,9 @@ export interface MejiroReaderHandle {
    * promise resolves once that application has settled. A failed application
    * (such as a font that measures as a fallback under `strictFontCheck`) is
    * emitted as `error` rather than rejecting the promise.
+   *
+   * When an `update:options` listener makes `options` controlled, the merged
+   * value is only reported through it and the promise resolves at once.
    */
   updateOptions(patch: BookOptionsPatch): Promise<void>;
   /**

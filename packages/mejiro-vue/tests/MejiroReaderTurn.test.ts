@@ -118,7 +118,7 @@ async function mountReader(config: MountConfig) {
         spreadIndex: config.startSpread,
         spreadMode: config.spreadMode,
         preferences: { turnEffect: config.effect },
-        enableChapterAdvance: true,
+        features: { chapterAdvance: true },
         // The announcement carries the bare position, which the tests read back.
         messages: { spreadAnnouncement: '{spread}' },
         ...config.props,
@@ -472,7 +472,7 @@ describe('MejiroReader (Vue) — overlay turns', () => {
             epub: threeChapterBook(),
             spreadIndex: Math.ceil(PAGES / 2) - 1,
             preferences: { turnEffect: 'slide' },
-            enableChapterAdvance: true,
+            features: { chapterAdvance: true },
           }),
       }),
     );

@@ -626,3 +626,24 @@ describe('useAnnotations (Vue) — stored shape', () => {
     unmount();
   });
 });
+
+describe('useAnnotations (Vue) — readerProps', () => {
+  it('binds the list and routes the reader events to add, update and remove', () => {
+    const { result, unmount } = withSetup(() =>
+      useAnnotations({ key: 'k', storage: memoryStorage() }),
+    );
+    expect(result.readerProps.value.annotations).toEqual([]);
+    result.readerProps.value.onAnnotationAdd({
+      chapterIndex: 0,
+      start: { paragraphIndex: 0, charIndex: 0 },
+      end: { paragraphIndex: 0, charIndex: 3 },
+    });
+    const [added] = result.annotations.value;
+    expect(result.readerProps.value.annotations).toEqual(result.annotations.value);
+    result.readerProps.value.onAnnotationUpdate(added.id, { note: 'n' });
+    expect(result.annotations.value[0].note).toBe('n');
+    result.readerProps.value.onAnnotationRemove(added.id);
+    expect(result.annotations.value).toEqual([]);
+    unmount();
+  });
+});

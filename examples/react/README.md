@@ -24,8 +24,8 @@ yarn dev
 ```
 
 The example loads `/neko.epub` on mount. ArrowLeft / ArrowRight to navigate,
-and click **Settings** for font / size / kinsoku. Set `enableDropZone` or
-`showImageOverlayButton` when you want users to drop their own EPUB or place
+and click **Settings** for font / size / kinsoku. Set `features.dropZone` or
+`features.imageOverlayButton` when you want users to drop their own EPUB or place
 draggable image placeholders.
 
 ## Sample EPUB

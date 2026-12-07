@@ -296,3 +296,23 @@ describe('useReadingPosition (React)', () => {
     });
   });
 });
+
+describe('useReadingPosition (React) — readerProps', () => {
+  it('wires the position and its saver for MejiroReader', () => {
+    const storage = memoryStorage();
+    const { result, rerender } = renderHook(() => useReadingPosition({ key: 'k', storage }));
+    const first = result.current.readerProps;
+    expect(first.anchor).toBeNull();
+    act(() => {
+      first.onAnchorChange({ chapterIndex: 1, paragraphIndex: 2, charIndex: 3 });
+    });
+    expect(result.current.readerProps.anchor).toEqual({
+      chapterIndex: 1,
+      paragraphIndex: 2,
+      charIndex: 3,
+    });
+    expect(result.current.readerProps.anchor).toBe(result.current.position);
+    rerender();
+    expect(result.current.readerProps.onAnchorChange).toBe(first.onAnchorChange);
+  });
+});

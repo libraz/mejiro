@@ -7,6 +7,7 @@ import {
   type BookmarkInput,
   DEFAULT_HIGHLIGHT_COLORS,
   MejiroError,
+  type MejiroReaderFeatures,
   type MejiroReaderPreferences,
   type MenuAnchorRect,
   type PagePadding,
@@ -94,12 +95,12 @@ import { MejiroPageTurn } from './MejiroPageTurn.js';
 import { MejiroScrollView } from './MejiroScrollView.js';
 import { MejiroSearchPanel } from './MejiroSearchPanel.js';
 import { MejiroSelectionMenu } from './MejiroSelectionMenu.js';
-import type { FontChoice } from './MejiroSettingsPanel.js';
+import type { EditableSettings, FontChoice } from './MejiroSettingsPanel.js';
 import { editableSettingsOf, MejiroSettingsPanel, pagePaddingOf } from './MejiroSettingsPanel.js';
 import { MejiroSpread, type ReaderAnnotation, type SelectionRect } from './MejiroSpread.js';
 import { MejiroStats } from './MejiroStats.js';
 import { blankFurniture, furnitureShowsClock } from './pageFurniture.js';
-import { mergeDefined } from './persistence.js';
+import { mergeDefined, sameSettingValue } from './persistence.js';
 import { createEventRegistry } from './readerEvents.js';
 import type { MejiroReaderEventMap, MejiroReaderHandle, SpreadPosition } from './readerHandle.js';
 import { createLifecycleTracker } from './readerLifecycle.js';
@@ -303,7 +304,10 @@ function chosenTurnEffect(preferences: MejiroReaderPreferences): PageTurnEffect 
 export const MejiroReader = defineComponent({
   name: 'MejiroReader',
   props: {
-    /** Book options; omitted fields fall back to `DEFAULT_BOOK_OPTIONS`. */
+    /**
+     * Book options; omitted fields fall back to `DEFAULT_BOOK_OPTIONS`. With an
+     * `update:options` listener it is controlled.
+     */
     options: {
       type: Object as PropType<Partial<BookOptions>>,
       default: () => ({}),
@@ -371,14 +375,18 @@ export const MejiroReader = defineComponent({
       type: String as PropType<MejiroReaderFit>,
       default: 'fill',
     },
-    /** Toggle the chrome by tapping the spread center. @defaultValue true */
-    enableSurfaceTap: { type: Boolean, default: true },
+    /**
+     * Which controls and input behaviours are on; see {@link MejiroReaderFeatures}
+     * for each key and its default. A key left out keeps its default, e.g.
+     * `:features="{ bookmarks: true, search: true }"`.
+     */
+    features: { type: Object as PropType<MejiroReaderFeatures>, default: undefined },
     /**
      * Give a phone-sized viewport wholly to the page: the header and settings
      * panel float over the page instead of taking room above it, and start
      * hidden; a tap on the center of the spread shows them. Larger viewports
      * are unaffected. Ignored without
-     * {@link MejiroReaderProps.enableSurfaceTap}, since nothing could then bring
+     * `features.surfaceTap`, since nothing could then bring
      * the chrome back. @defaultValue false
      */
     immersive: { type: Boolean, default: false },
@@ -399,23 +407,11 @@ export const MejiroReader = defineComponent({
     title: { type: String, default: undefined },
     /** Header subtitle. @defaultValue `messages.logoSubtitle` */
     subtitle: { type: String, default: undefined },
-    /** Offer the open-file button and drop zone while no book is shown. @defaultValue false */
-    enableDropZone: { type: Boolean, default: false },
     /** Where the chapter navigation goes; `'none'` removes it. @defaultValue 'select' */
     chapterNavMode: {
       type: String as PropType<MejiroChapterNavMode>,
       default: 'select',
     },
-    /** Show the settings panel and its header toggle. @defaultValue true */
-    showSettings: { type: Boolean, default: true },
-    /** Show the header button that adds an image overlay. @defaultValue false */
-    showImageOverlayButton: { type: Boolean, default: false },
-    /** Show the layout statistics in the header. @defaultValue false */
-    showStats: { type: Boolean, default: false },
-    /** Turn pages with ArrowLeft / ArrowRight while the reader has focus. @defaultValue true */
-    enableKeyboard: { type: Boolean, default: true },
-    /** Show the "n / count" indicator below the book. @defaultValue true */
-    showPageIndicator: { type: Boolean, default: true },
     /** Which page of a spread prints its page number. @defaultValue 'both' */
     pageNumbers: { type: String as PropType<PageNumberDisplay>, default: 'both' },
     /**
@@ -454,50 +450,8 @@ export const MejiroReader = defineComponent({
      * head is drawn.
      */
     pageFurniture: { type: Object as PropType<MejiroPageFurniture>, default: undefined },
-    /**
-     * Show a reading-position slider over the whole book in a bar under the
-     * pages. Releasing it opens the chosen position. @defaultValue false
-     */
-    showPageSlider: { type: Boolean, default: false },
-    /**
-     * Let page turns cross chapters: a next turn on the last page opens the next
-     * chapter at its start, a previous turn on the first page opens the previous
-     * chapter at its end. Without it a turn stops at the chapter edge.
-     * @defaultValue false
-     */
-    enableChapterAdvance: { type: Boolean, default: false },
-    /**
-     * Show a header button that opens the bookmarks panel: the listed
-     * `bookmarks`, and a button that bookmarks the current page when
-     * `bookmark-add` has a listener. Draws the header even without a `title` or
-     * `logo`. @defaultValue false
-     */
-    showBookmarks: { type: Boolean, default: false },
     /** Bookmarks listed in the bookmarks panel. Pair with `useBookmarks`. @defaultValue `[]` */
     bookmarks: { type: Array as PropType<readonly Bookmark[]>, default: () => [] },
-    /**
-     * Show a header button opening the whole-book search panel, which searches
-     * every chapter of the book and opens the hit the user picks, marking it with
-     * `--mejiro-search-bg` until the next move. Draws the header even without a
-     * `title` or `logo`. @defaultValue false
-     */
-    showSearch: { type: Boolean, default: false },
-    /**
-     * Show the highlights-and-notes button and panel; only annotations with an
-     * `id` are listed. Draws the header even without a `title` or `logo`.
-     * Named `…List` because `annotations` already names the highlights being
-     * drawn. @defaultValue false
-     */
-    showAnnotationList: { type: Boolean, default: false },
-    /**
-     * Let the reader select text in `paginated` mode: a touch or pen held still
-     * on the page, or a mouse press, starts a selection whose menu offers
-     * highlight, note, copy, search (with `showSearch`) and `selectionActions`.
-     * A press that moves first still turns the page. Tapping a highlight that has an `id`
-     * opens its menu when an `annotation-update` or `annotation-remove`
-     * listener is given. @defaultValue false
-     */
-    enableSelection: { type: Boolean, default: false },
     /**
      * Host-defined items appended to the selection menu, reported through
      * `selection-action`. Items reusing a built-in id or an earlier id are dropped.
@@ -513,14 +467,6 @@ export const MejiroReader = defineComponent({
      * @defaultValue `DEFAULT_HIGHLIGHT_COLORS`
      */
     highlightColors: { type: Array as PropType<readonly string[]>, default: undefined },
-    /**
-     * Show read-aloud buttons (start, pause, stop) in a bar under the pages.
-     * Reading starts at the top of the page on screen, marks the sentence being
-     * spoken with `--mejiro-speech-bg`, follows it across pages and continues
-     * into the next chapter. Where the browser cannot speak, the start button is
-     * disabled. @defaultValue false
-     */
-    showReadAloud: { type: Boolean, default: false },
   },
   emits: {
     /** A book was shown: loaded, supplied through `epub`, or synthesized from `manuscript`. */
@@ -544,6 +490,14 @@ export const MejiroReader = defineComponent({
     'page-read': (_anchor: ReadingAnchor, _dwellMs: number) => true,
     /** The reader reached the last position of a chapter. */
     'chapter-finished': (_chapterIndex: number) => true,
+    /**
+     * Emitted with the whole next options value — `options` with the change laid
+     * over it — when the reader changes the type settings: from the settings
+     * panel, the settings slot's `update`, or the handle's `updateOptions`.
+     * Listening to it makes `options` controlled: the change is only reported,
+     * and the reader lays out what `options` holds.
+     */
+    'update:options': (_options: Partial<BookOptions>) => true,
     /** The preferences changed, or would have under a controlled `preferences`. */
     'update:preferences': (_preferences: MejiroReaderPreferences) => true,
     /** The settings panel edited a margin; carries the page geometry with the edit applied. */
@@ -577,6 +531,22 @@ export const MejiroReader = defineComponent({
   }>,
   setup(props, { emit, slots, expose }) {
     const instance = getCurrentInstance();
+    // Feature switches, each with its default; the body reads these.
+    const showSettings = computed(() => props.features?.settings ?? true);
+    const showStats = computed(() => props.features?.stats ?? false);
+    const enableKeyboard = computed(() => props.features?.keyboard ?? true);
+    const showPageIndicator = computed(() => props.features?.pageIndicator ?? true);
+    const showImageOverlayButton = computed(() => props.features?.imageOverlayButton ?? false);
+    const enableDropZone = computed(() => props.features?.dropZone ?? false);
+    const enableSurfaceTap = computed(() => props.features?.surfaceTap ?? true);
+    const showPageSlider = computed(() => props.features?.pageSlider ?? false);
+    const enableChapterAdvance = computed(() => props.features?.chapterAdvance ?? false);
+    const showBookmarks = computed(() => props.features?.bookmarks ?? false);
+    const showSearch = computed(() => props.features?.search ?? false);
+    const enableSelection = computed(() => props.features?.selection ?? false);
+    const showAnnotationList = computed(() => props.features?.annotationList ?? false);
+    const showReadAloud = computed(() => props.features?.readAloud ?? false);
+
     const rootEl = ref<HTMLElement | null>(null);
     const surfaceEl = ref<HTMLElement | null>(null);
     const settingsOpen = ref(false);
@@ -602,6 +572,7 @@ export const MejiroReader = defineComponent({
     const positionControlled = (): boolean =>
       anchorControlled() || chapterControlled() || spreadControlled();
     const preferencesControlled = (): boolean => listens('preferences');
+    const optionsControlled = (): boolean => listens('options');
     const geometryControlled = (): boolean => listens('pageGeometry');
 
     /** Whether the parent listens to the kebab-case `event`; read off the vnode for the same reason. */
@@ -657,7 +628,7 @@ export const MejiroReader = defineComponent({
       fit: () => props.fit,
     });
 
-    const floatingChrome = computed(() => props.immersive && props.enableSurfaceTap);
+    const floatingChrome = computed(() => props.immersive && enableSurfaceTap.value);
     onMounted(() => {
       if (floatingChrome.value && compactViewport()) {
         chromeHidden.value = true;
@@ -747,6 +718,9 @@ export const MejiroReader = defineComponent({
     // Settles with the latest application (never rejects: failures are emitted).
     let lastApply: Promise<void> = Promise.resolve();
     function updateOptions(patch: BookOptionsPatch): Promise<void> {
+      emit('update:options', { ...props.options, ...patch });
+      // A controlled `options` is laid out from the prop once the host hands the value back.
+      if (optionsControlled()) return Promise.resolve();
       lastApply = applyBookOptions(patch);
       return lastApply;
     }
@@ -819,7 +793,7 @@ export const MejiroReader = defineComponent({
     });
     // A controlled source owns the book, so the reader offers no file of its own.
     const filePicker = computed(
-      () => props.enableDropZone && props.epub === undefined && props.manuscript === undefined,
+      () => enableDropZone.value && props.epub === undefined && props.manuscript === undefined,
     );
 
     // Bridge between the layout and spread composables: a reflow re-layout
@@ -1292,7 +1266,7 @@ export const MejiroReader = defineComponent({
     /** A turn past either end of the chapter: into the neighbouring chapter when enabled. */
     function turnPastChapter(direction: TurnDirection): void {
       const book = epub.epub.value;
-      if (!(props.enableChapterAdvance && book && chapterLayout.value)) return;
+      if (!(enableChapterAdvance.value && book && chapterLayout.value)) return;
       const target = activeChapter.value + step(direction);
       if (target < 0 || target >= book.chapters.length) return;
       if (direction === 'next') setChapter(target);
@@ -1397,9 +1371,9 @@ export const MejiroReader = defineComponent({
     // ── Sheet: bookmarks, search, highlights ──
     const sheet = ref<ReaderSheet | null>(null);
     function sheetEnabled(kind: ReaderSheet): boolean {
-      if (kind === 'bookmarks') return props.showBookmarks;
-      if (kind === 'search') return props.showSearch;
-      return props.showAnnotationList;
+      if (kind === 'bookmarks') return showBookmarks.value;
+      if (kind === 'search') return showSearch.value;
+      return showAnnotationList.value;
     }
     const openSheet = computed(() =>
       sheet.value && sheetEnabled(sheet.value) && epub.epub.value ? sheet.value : null,
@@ -1424,7 +1398,7 @@ export const MejiroReader = defineComponent({
       query: searchQuery,
       matches: searchMatches,
       setQuery: setSearchQuery,
-    } = useBookSearch({ enabled: () => props.showSearch, book: () => epub.epub.value });
+    } = useBookSearch({ enabled: () => showSearch.value, book: () => epub.epub.value });
 
     // The hit opened last stays marked until the reader leaves the position, or the book, it landed on.
     const searchHit = shallowRef<{
@@ -1493,7 +1467,7 @@ export const MejiroReader = defineComponent({
     );
 
     // ── Selection ──
-    const selectionOn = computed(() => props.enableSelection && props.mode === 'paginated');
+    const selectionOn = computed(() => enableSelection.value && props.mode === 'paginated');
     const selection = shallowRef<AnchorRange | null>(null);
     const menu = shallowRef<ReaderMenu | null>(null);
     const noteDraft = shallowRef<NoteDraft | null>(null);
@@ -1683,7 +1657,7 @@ export const MejiroReader = defineComponent({
               ]
             : []),
           { id: 'copy', label: m.selectionCopy },
-          ...(props.showSearch ? [{ id: 'search', label: m.selectionSearch }] : []),
+          ...(showSearch.value ? [{ id: 'search', label: m.selectionSearch }] : []),
           ...hostActions(props.selectionActions),
         ];
         return h(MejiroSelectionMenu, {
@@ -1914,6 +1888,19 @@ export const MejiroReader = defineComponent({
     } satisfies MejiroReaderHandle);
 
     function applySettings(next: BookOptionsPatch): void {
+      if (optionsControlled()) {
+        // The panel reports every setting; a controlled host is told only the ones it changed.
+        const applied = editable.value;
+        const patch: BookOptionsPatch = {};
+        for (const key of Object.keys(next) as (keyof EditableSettings)[]) {
+          if (!sameSettingValue(next[key], applied[key])) {
+            (patch as Record<string, unknown>)[key] = next[key];
+          }
+        }
+        if (Object.keys(patch).length === 0) return;
+        void updateOptions(patch);
+        return;
+      }
       // Fire-and-forget: the application is coalesced and a failure is emitted
       // as `error` by `useMejiroBook`, so this promise never rejects.
       void updateOptions(next);
@@ -1942,7 +1929,9 @@ export const MejiroReader = defineComponent({
               { class: 'mejiro-reader-settings-content' },
               slots.settings({
                 settings: editable.value,
-                update: applySettings,
+                update: (patch: BookOptionsPatch) => {
+                  void updateOptions(patch);
+                },
                 open: settingsOpen.value,
                 toggle: toggleSettings,
                 preferences: preferences.value,
@@ -2015,7 +2004,7 @@ export const MejiroReader = defineComponent({
 
     function renderHeader(): VNode | VNode[] | null {
       if (slots.header) return slots.header() as VNode | VNode[];
-      const panels = props.showBookmarks || props.showSearch || props.showAnnotationList;
+      const panels = showBookmarks.value || showSearch.value || showAnnotationList.value;
       if (props.title === undefined && !slots.logo && !panels) return null;
 
       const subtitleText = props.subtitle ?? resolvedMessages.value.logoSubtitle;
@@ -2041,7 +2030,7 @@ export const MejiroReader = defineComponent({
         sheetButton('bookmarks', resolvedMessages.value.bookmarksButton),
         sheetButton('search', resolvedMessages.value.searchButton),
         sheetButton('notes', resolvedMessages.value.annotationsButton),
-        props.showStats
+        showStats.value
           ? h(MejiroStats, {
               chapter: epub.epub.value?.chapters[activeChapter.value] ?? null,
               pageCount: spreadCtx.pageCount.value,
@@ -2060,7 +2049,7 @@ export const MejiroReader = defineComponent({
               resolvedMessages.value.openButton,
             )
           : null,
-        props.showImageOverlayButton && epub.epub.value
+        showImageOverlayButton.value && epub.epub.value
           ? h(
               'button',
               {
@@ -2077,7 +2066,7 @@ export const MejiroReader = defineComponent({
               resolvedMessages.value.imageButton,
             )
           : null,
-        props.showSettings
+        showSettings.value
           ? h(
               'button',
               {
@@ -2168,7 +2157,7 @@ export const MejiroReader = defineComponent({
             ...imageHandlers,
           }),
         );
-        if (props.showPageIndicator) children.push(pageIndicator());
+        if (showPageIndicator.value) children.push(pageIndicator());
       } else if (layoutReady && spreadCtx.spread.value) {
         // `curl` and `slide` turn by dragging the layer, so a swipe turns only without them.
         const dragTurns = turnLayer.value && resolvedEffect.value !== 'none';
@@ -2187,7 +2176,7 @@ export const MejiroReader = defineComponent({
             onPrev: () => turn('prev'),
             onNext: () => turn('next'),
             onSwipe: dragTurns ? undefined : (dir: TurnDirection) => turn(dir),
-            onSurfaceTap: props.enableSurfaceTap
+            onSurfaceTap: enableSurfaceTap.value
               ? () => {
                   chromeHidden.value = !chromeHidden.value;
                 }
@@ -2195,7 +2184,7 @@ export const MejiroReader = defineComponent({
             ...imageHandlers,
           },
           {
-            indicator: () => (props.showPageIndicator ? pageIndicator() : null),
+            indicator: () => (showPageIndicator.value ? pageIndicator() : null),
           },
         );
         children.push(turnLayer.value ? renderTurnLayer(live) : live);
@@ -2381,7 +2370,7 @@ export const MejiroReader = defineComponent({
         sheet.value = null;
         return;
       }
-      if (!(props.enableKeyboard && layoutCtx.layout.value) || ignoreNavigationKey(e)) return;
+      if (!(enableKeyboard.value && layoutCtx.layout.value) || ignoreNavigationKey(e)) return;
       // The arrow pointing where the next page lies turns forward.
       const forward = progression.value === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
       const back = progression.value === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
@@ -2455,7 +2444,7 @@ export const MejiroReader = defineComponent({
     function renderFooter(): VNode | null {
       const canGoBack = backStack.canGoBack();
       const autoTurnShown = autoTurnOn.value;
-      if (!(props.showPageSlider || canGoBack || autoTurnShown || props.showReadAloud)) return null;
+      if (!(showPageSlider.value || canGoBack || autoTurnShown || showReadAloud.value)) return null;
       const children: VNode[] = [];
       if (canGoBack) {
         children.push(
@@ -2476,8 +2465,8 @@ export const MejiroReader = defineComponent({
           aidButton('autoturn-stop', resolvedMessages.value.autoTurnStop, stopAutoTurn),
         );
       }
-      if (props.showReadAloud) children.push(...readAloudButtons());
-      if (props.showPageSlider) children.push(renderSlider());
+      if (showReadAloud.value) children.push(...readAloudButtons());
+      if (showPageSlider.value) children.push(renderSlider());
       return h('footer', { class: 'mejiro-reader-footer' }, children);
     }
 
@@ -2524,12 +2513,12 @@ export const MejiroReader = defineComponent({
                 'data-mejiro-paper-texture': paperTexture.value,
                 'data-mejiro-custom-paper': customPaper.value ? '' : undefined,
                 style: themeStyle.value,
-                tabindex: props.enableKeyboard ? 0 : undefined,
+                tabindex: enableKeyboard.value ? 0 : undefined,
                 onKeydown,
               },
               [
                 renderHeader(),
-                props.showSettings ? renderSettings() : null,
+                showSettings.value ? renderSettings() : null,
                 h(
                   'div',
                   {

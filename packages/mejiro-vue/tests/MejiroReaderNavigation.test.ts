@@ -126,9 +126,7 @@ describe('MejiroReader (Vue) — header and sheet', () => {
 
   it('draws the header with one button per enabled panel, without a title', async () => {
     const m = await mountReader({
-      showBookmarks: true,
-      showSearch: true,
-      showAnnotationList: true,
+      features: { bookmarks: true, search: true, annotationList: true },
     });
     expect(m.container.querySelector('.mejiro-reader-header')).not.toBeNull();
     expect(m.container.querySelector('.mejiro-reader-logo')).toBeNull();
@@ -142,7 +140,7 @@ describe('MejiroReader (Vue) — header and sheet', () => {
   });
 
   it('shows one panel at a time, switched by the header buttons', async () => {
-    const m = await mountReader({ showBookmarks: true, showSearch: true });
+    const m = await mountReader({ features: { bookmarks: true, search: true } });
     await press(m.headerButton(enMessages.bookmarksButton));
     expect(m.container.querySelectorAll('aside.mejiro-reader-sheet')).toHaveLength(1);
     expect(m.sheet()?.querySelector('.mejiro-reader-list')).not.toBeNull();
@@ -154,7 +152,7 @@ describe('MejiroReader (Vue) — header and sheet', () => {
   });
 
   it('closes the panel with its close button, its header button, and Escape', async () => {
-    const m = await mountReader({ showBookmarks: true });
+    const m = await mountReader({ features: { bookmarks: true } });
     await press(m.headerButton(enMessages.bookmarksButton));
     await press(m.sheet()?.querySelector(`button[aria-label="${enMessages.closePanel}"]`) ?? null);
     expect(m.sheet()).toBeNull();
@@ -176,7 +174,7 @@ describe('MejiroReader (Vue) — header and sheet', () => {
 describe('MejiroReader (Vue) — bookmarks', () => {
   it('adds a bookmark at the position on screen with its excerpt', async () => {
     const onBookmarkAdd = vi.fn();
-    const m = await mountReader({ showBookmarks: true, spreadIndex: 1, onBookmarkAdd });
+    const m = await mountReader({ features: { bookmarks: true }, spreadIndex: 1, onBookmarkAdd });
     await press(m.headerButton(enMessages.bookmarksButton));
     const add = [...(m.sheet()?.querySelectorAll('button') ?? [])].find(
       (b) => b.textContent === enMessages.bookmarkAdd,
@@ -198,7 +196,7 @@ describe('MejiroReader (Vue) — bookmarks', () => {
   });
 
   it('jumps to a picked bookmark and goes back to where it was', async () => {
-    const m = await mountReader({ showBookmarks: true, bookmarks: BOOKMARKS });
+    const m = await mountReader({ features: { bookmarks: true }, bookmarks: BOOKMARKS });
     expect(m.handle().canGoBack()).toBe(false);
     await press(m.headerButton(enMessages.bookmarksButton));
     await pickRow(m, 1);
@@ -215,12 +213,16 @@ describe('MejiroReader (Vue) — bookmarks', () => {
   });
 
   it('offers removal only to a host that listens for it', async () => {
-    const plain = await mountReader({ showBookmarks: true, bookmarks: BOOKMARKS });
+    const plain = await mountReader({ features: { bookmarks: true }, bookmarks: BOOKMARKS });
     await press(plain.headerButton(enMessages.bookmarksButton));
     expect(plain.sheet()?.querySelector('.mejiro-reader-list-remove')).toBeNull();
 
     const onBookmarkRemove = vi.fn();
-    const m = await mountReader({ showBookmarks: true, bookmarks: BOOKMARKS, onBookmarkRemove });
+    const m = await mountReader({
+      features: { bookmarks: true },
+      bookmarks: BOOKMARKS,
+      onBookmarkRemove,
+    });
     await press(m.headerButton(enMessages.bookmarksButton));
     await press(m.sheet()?.querySelectorAll('.mejiro-reader-list-remove')[1] ?? null);
     expect(onBookmarkRemove.mock.calls).toEqual([['c']]);
@@ -229,7 +231,7 @@ describe('MejiroReader (Vue) — bookmarks', () => {
 
 describe('MejiroReader (Vue) — back stack', () => {
   it('keeps the latest 20 positions, dropping the oldest', async () => {
-    const m = await mountReader({ showBookmarks: true, bookmarks: BOOKMARKS });
+    const m = await mountReader({ features: { bookmarks: true }, bookmarks: BOOKMARKS });
     await press(m.headerButton(enMessages.bookmarksButton));
     // 21 jumps alternating b (chapter 0, spread 2) and c (chapter 1, spread 1).
     for (let i = 0; i < 21; i++) await pickRow(m, i % 2);
@@ -245,7 +247,7 @@ describe('MejiroReader (Vue) — back stack', () => {
   });
 
   it('goes back in last-in first-out order', async () => {
-    const m = await mountReader({ showBookmarks: true, bookmarks: BOOKMARKS });
+    const m = await mountReader({ features: { bookmarks: true }, bookmarks: BOOKMARKS });
     await press(m.headerButton(enMessages.bookmarksButton));
     await pickRow(m, 0);
     await pickRow(m, 1);
@@ -265,7 +267,7 @@ describe('MejiroReader (Vue) — back stack', () => {
   });
 
   it('does not stack page turns or chapter advance', async () => {
-    const m = await mountReader({ enableChapterAdvance: true });
+    const m = await mountReader({ features: { chapterAdvance: true } });
     for (let i = 0; i < 4; i++) {
       m.handle().next();
       await settle();
@@ -289,7 +291,7 @@ describe('MejiroReader (Vue) — back stack', () => {
   });
 
   it('stacks a slider jump', async () => {
-    const m = await mountReader({ showPageSlider: true });
+    const m = await mountReader({ features: { pageSlider: true } });
     const slider = m.container.querySelector<HTMLInputElement>(
       '.mejiro-reader-footer input[type="range"]',
     );
@@ -305,7 +307,7 @@ describe('MejiroReader (Vue) — back stack', () => {
   });
 
   it('empties the stack when the book changes', async () => {
-    const m = await mountReader({ showBookmarks: true, bookmarks: BOOKMARKS });
+    const m = await mountReader({ features: { bookmarks: true }, bookmarks: BOOKMARKS });
     await press(m.headerButton(enMessages.bookmarksButton));
     await pickRow(m, 0);
     expect(m.handle().canGoBack()).toBe(true);
@@ -318,7 +320,7 @@ describe('MejiroReader (Vue) — back stack', () => {
 
 describe('MejiroReader (Vue) — search', () => {
   it('searches the whole book 200 ms after the query changes', async () => {
-    const m = await mountReader({ showSearch: true });
+    const m = await mountReader({ features: { search: true } });
     await press(m.headerButton(enMessages.searchButton));
     await typeQuery(m, '段落3');
     vi.advanceTimersByTime(199);
@@ -332,7 +334,7 @@ describe('MejiroReader (Vue) — search', () => {
   });
 
   it('jumps to a picked match, highlights it until the next move, and stacks the jump', async () => {
-    const m = await mountReader({ showSearch: true });
+    const m = await mountReader({ features: { search: true } });
     await press(m.headerButton(enMessages.searchButton));
     await typeQuery(m, '段落3');
     await settle();
@@ -370,7 +372,7 @@ describe('MejiroReader (Vue) — annotation list', () => {
   ];
 
   it('lists only annotations with an id, jumps to one, and stacks the jump', async () => {
-    const m = await mountReader({ showAnnotationList: true, annotations: ANNOTATIONS });
+    const m = await mountReader({ features: { annotationList: true }, annotations: ANNOTATIONS });
     await press(m.headerButton(enMessages.annotationsButton));
     expect(m.sheet()?.querySelectorAll('.mejiro-reader-list-item')).toHaveLength(1);
     expect(m.sheet()?.querySelector('.mejiro-reader-list-note')?.textContent).toBe('memo');
@@ -382,7 +384,7 @@ describe('MejiroReader (Vue) — annotation list', () => {
   it('reports a removal by id to a host that listens for it', async () => {
     const onAnnotationRemove = vi.fn();
     const m = await mountReader({
-      showAnnotationList: true,
+      features: { annotationList: true },
       annotations: ANNOTATIONS,
       onAnnotationRemove,
     });
@@ -407,7 +409,7 @@ function stubCompactViewport(compact: boolean): void {
 
 describe('MejiroReader (Vue) — sheet markup and placement', () => {
   it('places the sheet in the body right after the surface', async () => {
-    const m = await mountReader({ showBookmarks: true });
+    const m = await mountReader({ features: { bookmarks: true } });
     await press(m.headerButton(enMessages.bookmarksButton));
     const surface = m.container.querySelector('.mejiro-reader-surface');
     expect(surface?.nextElementSibling).toBe(m.sheet());
@@ -418,7 +420,7 @@ describe('MejiroReader (Vue) — sheet markup and placement', () => {
   });
 
   it('marks the open panel on its header button with aria-expanded', async () => {
-    const m = await mountReader({ showBookmarks: true, showSearch: true });
+    const m = await mountReader({ features: { bookmarks: true, search: true } });
     await press(m.headerButton(enMessages.bookmarksButton));
     expect(m.headerButton(enMessages.bookmarksButton)?.getAttribute('aria-expanded')).toBe('true');
     expect(m.headerButton(enMessages.searchButton)?.getAttribute('aria-expanded')).toBe('false');
@@ -427,7 +429,7 @@ describe('MejiroReader (Vue) — sheet markup and placement', () => {
   });
 
   it('draws the add button with the plain button class, and none without a listener', async () => {
-    const m = await mountReader({ showBookmarks: true, onBookmarkAdd: vi.fn() });
+    const m = await mountReader({ features: { bookmarks: true }, onBookmarkAdd: vi.fn() });
     await press(m.headerButton(enMessages.bookmarksButton));
     const add = [...(m.sheet()?.querySelectorAll('button') ?? [])].find(
       (b) => b.textContent === enMessages.bookmarkAdd,
@@ -435,7 +437,7 @@ describe('MejiroReader (Vue) — sheet markup and placement', () => {
     expect(add?.className).toBe('mejiro-reader-btn');
     expect(add?.disabled).toBe(false);
 
-    const bare = await mountReader({ showBookmarks: true });
+    const bare = await mountReader({ features: { bookmarks: true } });
     await press(bare.headerButton(enMessages.bookmarksButton));
     const none = [...(bare.sheet()?.querySelectorAll('button') ?? [])].find(
       (b) => b.textContent === enMessages.bookmarkAdd,
@@ -449,9 +451,7 @@ describe('MejiroReader (Vue) — sheet markup and placement', () => {
   ])('after a jump from a row, compact=%s leaves the sheet open=%s', async (compact, open) => {
     stubCompactViewport(compact);
     const m = await mountReader({
-      showBookmarks: true,
-      showSearch: true,
-      showAnnotationList: true,
+      features: { bookmarks: true, search: true, annotationList: true },
       bookmarks: BOOKMARKS,
       annotations: [
         {
@@ -482,7 +482,7 @@ describe('MejiroReader (Vue) — sheet markup and placement', () => {
 
 describe('MejiroReader (Vue) — search hit lifetime', () => {
   it('drops the hit mark when the book changes, even on the same position', async () => {
-    const m = await mountReader({ showSearch: true });
+    const m = await mountReader({ features: { search: true } });
     await press(m.headerButton(enMessages.searchButton));
     await typeQuery(m, '段落0');
     await settle();

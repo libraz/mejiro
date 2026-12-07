@@ -298,4 +298,22 @@ describe('useBookmarks (React)', () => {
       }
     });
   });
+
+  it('readerProps wires the list and its mutations for MejiroReader', () => {
+    const storage = memoryStorage();
+    const { result, rerender } = renderHook(() => useBookmarks({ key: 'k', storage }));
+    const first = result.current.readerProps;
+    act(() => {
+      first.onBookmarkAdd(at(2));
+    });
+    expect(result.current.readerProps.bookmarks).toBe(result.current.bookmarks);
+    expect(result.current.readerProps.bookmarks).toHaveLength(1);
+    act(() => {
+      result.current.readerProps.onBookmarkRemove(result.current.bookmarks[0].id);
+    });
+    expect(result.current.readerProps.bookmarks).toEqual([]);
+    rerender();
+    expect(result.current.readerProps.onBookmarkAdd).toBe(first.onBookmarkAdd);
+    expect(result.current.readerProps.onBookmarkRemove).toBe(first.onBookmarkRemove);
+  });
 });

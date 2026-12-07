@@ -76,7 +76,7 @@ describe('MejiroReader (Vue) — scroll mode chrome', () => {
   it('renders the n / total indicator when enabled and omits it when disabled', async () => {
     vi.useFakeTimers();
     const on = render(MejiroReader, {
-      props: { epub: longEpub(), mode: 'scroll', showPageIndicator: true },
+      props: { epub: longEpub(), mode: 'scroll', features: { pageIndicator: true } },
     });
     await settle();
     expect(on.container.querySelector('.mejiro-reader-page-indicator')?.textContent).toMatch(
@@ -85,7 +85,7 @@ describe('MejiroReader (Vue) — scroll mode chrome', () => {
     on.unmount();
 
     const off = render(MejiroReader, {
-      props: { epub: longEpub(), mode: 'scroll', showPageIndicator: false },
+      props: { epub: longEpub(), mode: 'scroll', features: { pageIndicator: false } },
     });
     await settle();
     expect(off.container.querySelector('.mejiro-reader-page-indicator')).toBeNull();

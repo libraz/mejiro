@@ -22,10 +22,9 @@ export default function App() {
       <div className="reader-frame">
         <MejiroReader
           epubUrl="/neko.epub"
-          enableDropZone={false}
-          showSettings={false}
           title="mejiro"
           subtitle=""
+          features={{ dropZone: false, settings: false }}
         />
       </div>
 

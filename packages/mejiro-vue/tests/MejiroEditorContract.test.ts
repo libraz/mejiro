@@ -120,10 +120,14 @@ async function renderLoaded(props: Record<string, unknown> = {}) {
 describe('MejiroEditor (Vue) — preview props', () => {
   it('forwards previewProps to the preview reader, keeping the book and chapter its own', async () => {
     await renderLoaded({
-      previewProps: { theme: 'dark', showStats: true, chapterNavMode: 'none' },
+      previewProps: { theme: 'dark', features: { stats: true }, chapterNavMode: 'none' },
     });
     const last = readerState.props.at(-1);
-    expect(last).toMatchObject({ theme: 'dark', showStats: true, chapterNavMode: 'none' });
+    expect(last).toMatchObject({
+      theme: 'dark',
+      features: { stats: true },
+      chapterNavMode: 'none',
+    });
     expect(last?.chapterIndex).toBe(0);
     expect(last?.epub).toMatchObject({ title: 'Book' });
     expect(typeof last?.['onUpdate:chapterIndex']).toBe('function');

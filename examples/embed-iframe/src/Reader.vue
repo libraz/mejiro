@@ -11,8 +11,7 @@ const epubUrl = new URLSearchParams(window.location.search).get('epub') ?? undef
 <template>
   <MejiroReader
     :epub-url="epubUrl"
-    :enable-drop-zone="false"
-    :show-settings="false"
+    :features="{ dropZone: false, settings: false }"
     title="mejiro"
   />
 </template>

@@ -10,7 +10,7 @@ import {
   toSortedAnnotations,
 } from '@libraz/mejiro';
 import { orderAnchorRange } from '@libraz/mejiro/book';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { mergeDefined, snapAnnotation, withoutBadCreatedAt } from './persistence.js';
 import { usePersistedList } from './usePersistedList.js';
 
@@ -56,6 +56,18 @@ export interface UseAnnotationsOptions {
   onError?: (error: MejiroError) => void;
 }
 
+/** Props {@link useAnnotations} hands to `MejiroReader`. */
+export interface AnnotationsReaderProps {
+  /** The saved annotations. */
+  annotations: readonly Annotation[];
+  /** Adds the annotation the reader's selection menu creates. */
+  onAnnotationAdd: (input: AnnotationInput) => void;
+  /** Patches the annotation the reader's highlight list edits. */
+  onAnnotationUpdate: (id: string, patch: AnnotationPatch) => void;
+  /** Removes the annotation the reader's highlight list deletes. */
+  onAnnotationRemove: (id: string) => void;
+}
+
 /** Return value of {@link useAnnotations}. */
 export interface UseAnnotationsReturn {
   /** Currently saved annotations, sorted by chapter / paragraph / charIndex. */
@@ -81,6 +93,8 @@ export interface UseAnnotationsReturn {
   update(id: string, patch: AnnotationPatch): void;
   /** Remove all annotations. */
   clear(): void;
+  /** Props to spread on `MejiroReader`: `<MejiroReader {...annotations.readerProps} />`. */
+  readerProps: AnnotationsReaderProps;
 }
 
 /** Parses and sorts a stored annotation list; `null` when it cannot be read. */
@@ -159,5 +173,15 @@ export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsRe
     [commit, applyNext, getItems],
   );
 
-  return { annotations, add, remove, update, clear };
+  const readerProps = useMemo<AnnotationsReaderProps>(
+    () => ({
+      annotations,
+      onAnnotationAdd: add,
+      onAnnotationUpdate: update,
+      onAnnotationRemove: remove,
+    }),
+    [annotations, add, update, remove],
+  );
+
+  return { annotations, add, remove, update, clear, readerProps };
 }

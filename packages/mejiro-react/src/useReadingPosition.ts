@@ -5,7 +5,7 @@ import {
   type ReadingAnchor,
   serializeReadingPosition,
 } from '@libraz/mejiro';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createPendingWrite,
   DEFAULT_PERSIST_DEBOUNCE_MS,
@@ -52,6 +52,14 @@ export interface UseReadingPositionOptions {
   onError?: (error: MejiroError) => void;
 }
 
+/** Props {@link useReadingPosition} hands to `MejiroReader`. */
+export interface ReadingPositionReaderProps {
+  /** The saved position, or `null` to open at the start. */
+  anchor: ReadingAnchor | null;
+  /** Saves the position the reader reports on each navigation. */
+  onAnchorChange: (anchor: ReadingAnchor) => void;
+}
+
 /** Return value of {@link useReadingPosition}. */
 export interface UseReadingPositionReturn {
   /** Most recently persisted position, or `null` if none. */
@@ -64,6 +72,8 @@ export interface UseReadingPositionReturn {
   save(next: ReadingAnchor): void;
   /** Remove the persisted position. */
   clear(): void;
+  /** Props to spread on `MejiroReader`: `<MejiroReader {...reading.readerProps} />`. */
+  readerProps: ReadingPositionReaderProps;
 }
 
 /**
@@ -172,5 +182,10 @@ export function useReadingPosition(options: UseReadingPositionOptions): UseReadi
     onChangeRef.current?.(null);
   }, [key, pending, report]);
 
-  return { position, save, clear };
+  const readerProps = useMemo<ReadingPositionReaderProps>(
+    () => ({ anchor: position, onAnchorChange: save }),
+    [position, save],
+  );
+
+  return { position, save, clear, readerProps };
 }

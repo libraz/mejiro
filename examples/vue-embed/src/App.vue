@@ -22,8 +22,7 @@ import { MejiroReader } from '@libraz/mejiro-vue';
     <div class="reader-frame">
       <MejiroReader
         epub-url="/neko.epub"
-        :enable-drop-zone="false"
-        :show-settings="false"
+        :features="{ dropZone: false, settings: false }"
         title="mejiro"
         subtitle=""
       />

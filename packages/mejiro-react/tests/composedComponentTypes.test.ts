@@ -25,7 +25,7 @@ import type {
 } from '@libraz/mejiro-react';
 const parsed: MejiroReaderParsedProps = { epub };
 const url: MejiroReaderUrlProps = { epubUrl: '/b.epub' };
-const picker: MejiroReaderPickerProps = { enableDropZone: true };
+const picker: MejiroReaderPickerProps = { features: { dropZone: true } };
 const manuscript: MejiroReaderManuscriptProps = { manuscript: [{ title: 'a', body: 'b' }] };
 const both: MejiroReaderProps = { epub, epubUrl: '/b.epub' };
 import type { MejiroReaderControlledProps } from '@libraz/mejiro-react';
@@ -80,12 +80,8 @@ const none: MejiroChapterNavMode = 'none';
 createElement(MejiroReader, {
   epub,
   title: 'Book',
-  showStats: true,
-  showSettings: false,
-  showPageIndicator: false,
-  showImageOverlayButton: true,
+  features: { stats: true, settings: false, pageIndicator: false, imageOverlayButton: true, keyboard: false },
   chapterNavMode: none,
-  enableKeyboard: false,
 });
 createElement(MejiroReader, { epub, bare: true });
 createElement(MejiroReader, { epub, enableHeader: false });
@@ -200,7 +196,7 @@ const policy: ExportPolicy = {
   transform: async (bytes: Uint8Array<ArrayBuffer>) => bytes,
   watermark: 'reader@example.com',
 };
-const preview: ManuscriptPreviewProps = { theme: 'dark', options: { fontSize: 18 }, showStats: true };
+const preview: ManuscriptPreviewProps = { theme: 'dark', options: { fontSize: 18 }, features: { stats: true } };
 createElement(MejiroEditor, {
   epubUrl: '/b.epub',
   fetchOptions: { credentials: 'include' },

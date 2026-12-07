@@ -6,6 +6,7 @@ import {
   serializeReadingPosition,
 } from '@libraz/mejiro';
 import {
+  computed,
   type MaybeRefOrGetter,
   onScopeDispose,
   type Ref,
@@ -77,6 +78,16 @@ export interface UseReadingPositionReturn {
   save(next: ReadingAnchor): void;
   /** Remove the persisted position. */
   clear(): void;
+  /** Props to bind on `MejiroReader`: `<MejiroReader v-bind="reading.readerProps.value" />`. */
+  readerProps: Readonly<Ref<ReadingPositionReaderProps>>;
+}
+
+/** Props to bind on `MejiroReader`: `<MejiroReader v-bind="reading.readerProps.value" />`. */
+export interface ReadingPositionReaderProps {
+  /** The saved position the reader opens at. */
+  anchor: ReadingAnchor | null;
+  /** Saves the first page on screen as it changes. */
+  'onUpdate:anchor': (anchor: ReadingAnchor) => void;
 }
 
 /**
@@ -138,5 +149,10 @@ export function useReadingPosition(options: UseReadingPositionOptions): UseReadi
     pending.flush();
   });
 
-  return { position: shallowReadonly(position), save, clear };
+  const readerProps = computed<ReadingPositionReaderProps>(() => ({
+    anchor: position.value,
+    'onUpdate:anchor': save,
+  }));
+
+  return { position: shallowReadonly(position), save, clear, readerProps };
 }

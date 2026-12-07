@@ -146,7 +146,7 @@ describe('MejiroReader (React) — bottom bar', () => {
   });
 
   it('draws the bar for the page slider alone', async () => {
-    const { container } = render(<MejiroReader epub={book()} showPageSlider />);
+    const { container } = render(<MejiroReader epub={book()} features={{ pageSlider: true }} />);
     await ready(container);
     expect(footer(container)).not.toBeNull();
     expect(container.querySelector('.mejiro-reader-aid')).toBeNull();
@@ -184,9 +184,9 @@ describe('MejiroReader (React) — bottom bar', () => {
     expect(footer(container)).toBeNull();
   });
 
-  it('draws the bar with the read-aloud start button for showReadAloud alone', async () => {
+  it('draws the bar with the read-aloud start button for features.readAloud alone', async () => {
     installSpeech();
-    const { container } = render(<MejiroReader epub={book()} showReadAloud />);
+    const { container } = render(<MejiroReader epub={book()} features={{ readAloud: true }} />);
     await ready(container);
     const start = aid(container, 'read-aloud-start');
     expect(start?.closest('footer.mejiro-reader-footer')).toBe(footer(container));
@@ -223,7 +223,7 @@ describe('MejiroReader (React) — auto turn', () => {
     expect(ref.current?.canGoBack()).toBe(false);
   });
 
-  it('crosses a chapter end without enableChapterAdvance', async () => {
+  it('crosses a chapter end without features.chapterAdvance', async () => {
     const ref = createRef<MejiroReaderHandle>();
     const { container } = render(
       <MejiroReader ref={ref} epub={book()} preferences={{ autoTurnSeconds: 5 }} />,
@@ -366,7 +366,12 @@ describe('MejiroReader (React) — auto turn', () => {
   it('pauses while a sheet is open', async () => {
     const ref = createRef<MejiroReaderHandle>();
     const { container } = render(
-      <MejiroReader ref={ref} epub={book()} showSearch preferences={{ autoTurnSeconds: 5 }} />,
+      <MejiroReader
+        ref={ref}
+        epub={book()}
+        preferences={{ autoTurnSeconds: 5 }}
+        features={{ search: true }}
+      />,
     );
     await ready(container);
     const search = Array.from(container.querySelectorAll('button')).find(
@@ -400,7 +405,12 @@ describe('MejiroReader (React) — auto turn', () => {
     installSpeech();
     const ref = createRef<MejiroReaderHandle>();
     const { container } = render(
-      <MejiroReader ref={ref} epub={book()} showReadAloud preferences={{ autoTurnSeconds: 5 }} />,
+      <MejiroReader
+        ref={ref}
+        epub={book()}
+        preferences={{ autoTurnSeconds: 5 }}
+        features={{ readAloud: true }}
+      />,
     );
     await ready(container);
 
@@ -416,7 +426,7 @@ describe('MejiroReader (React) — auto turn', () => {
 describe('MejiroReader (React) — read aloud', () => {
   it('offers only a disabled start button where speech is unsupported', async () => {
     vi.stubGlobal('speechSynthesis', undefined);
-    const { container } = render(<MejiroReader epub={book()} showReadAloud />);
+    const { container } = render(<MejiroReader epub={book()} features={{ readAloud: true }} />);
     await ready(container);
     const start = aid(container, 'read-aloud-start');
 
@@ -427,7 +437,7 @@ describe('MejiroReader (React) — read aloud', () => {
 
   it('starts from the visible position, pauses, resumes the sentence and stops', async () => {
     const speech = installSpeech();
-    const { container } = render(<MejiroReader epub={book()} showReadAloud />);
+    const { container } = render(<MejiroReader epub={book()} features={{ readAloud: true }} />);
     await ready(container);
 
     fireEvent.click(aid(container, 'read-aloud-start') as HTMLButtonElement);
@@ -455,7 +465,7 @@ describe('MejiroReader (React) — read aloud', () => {
 
   it('highlights the sentence being spoken and moves the highlight with each segment', async () => {
     const speech = installSpeech();
-    const { container } = render(<MejiroReader epub={book()} showReadAloud />);
+    const { container } = render(<MejiroReader epub={book()} features={{ readAloud: true }} />);
     await ready(container);
 
     fireEvent.click(aid(container, 'read-aloud-start') as HTMLButtonElement);
@@ -471,7 +481,9 @@ describe('MejiroReader (React) — read aloud', () => {
   it('keeps speaking across a manual turn and returns to the sentence when the next one starts', async () => {
     const speech = installSpeech();
     const ref = createRef<MejiroReaderHandle>();
-    const { container } = render(<MejiroReader ref={ref} epub={book()} showReadAloud />);
+    const { container } = render(
+      <MejiroReader ref={ref} epub={book()} features={{ readAloud: true }} />,
+    );
     await ready(container);
 
     fireEvent.click(aid(container, 'read-aloud-start') as HTMLButtonElement);
@@ -487,7 +499,9 @@ describe('MejiroReader (React) — read aloud', () => {
   it('continues into the next chapter and stops after the last one', async () => {
     const speech = installSpeech();
     const ref = createRef<MejiroReaderHandle>();
-    const { container } = render(<MejiroReader ref={ref} epub={book()} showReadAloud />);
+    const { container } = render(
+      <MejiroReader ref={ref} epub={book()} features={{ readAloud: true }} />,
+    );
     await ready(container);
     act(() => ref.current?.goToChapter(1));
     await chapterIs(ref, 1);
@@ -519,7 +533,7 @@ describe('MejiroReader (React) — read aloud', () => {
         epub={book()}
         chapterIndex={1}
         onChapterIndexChange={onChapterIndexChange}
-        showReadAloud
+        features={{ readAloud: true }}
       />,
     );
     await ready(container);
@@ -536,7 +550,9 @@ describe('MejiroReader (React) — read aloud', () => {
   it('stops when the user changes the chapter', async () => {
     const speech = installSpeech();
     const ref = createRef<MejiroReaderHandle>();
-    const { container } = render(<MejiroReader ref={ref} epub={book()} title="T" showReadAloud />);
+    const { container } = render(
+      <MejiroReader ref={ref} epub={book()} title="T" features={{ readAloud: true }} />,
+    );
     await ready(container);
 
     fireEvent.click(aid(container, 'read-aloud-start') as HTMLButtonElement);
@@ -554,7 +570,9 @@ describe('MejiroReader (React) — read aloud', () => {
   it('reports a speech error through onError and stops', async () => {
     const speech = installSpeech();
     const onError = vi.fn();
-    const { container } = render(<MejiroReader epub={book()} showReadAloud onError={onError} />);
+    const { container } = render(
+      <MejiroReader epub={book()} onError={onError} features={{ readAloud: true }} />,
+    );
     await ready(container);
     fireEvent.click(aid(container, 'read-aloud-start') as HTMLButtonElement);
     await waitFor(() => expect(speechRects(container).length).toBeGreaterThan(0));
@@ -572,7 +590,9 @@ describe('MejiroReader (React) — read aloud', () => {
 
   it('cancels speech when the reader unmounts', async () => {
     const speech = installSpeech();
-    const { container, unmount } = render(<MejiroReader epub={book()} showReadAloud />);
+    const { container, unmount } = render(
+      <MejiroReader epub={book()} features={{ readAloud: true }} />,
+    );
     await ready(container);
     fireEvent.click(aid(container, 'read-aloud-start') as HTMLButtonElement);
     speech.synth.cancel.mockClear();

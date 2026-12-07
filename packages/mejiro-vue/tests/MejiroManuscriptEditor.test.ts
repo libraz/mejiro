@@ -380,7 +380,7 @@ describe('MejiroManuscriptEditor (Vue)', () => {
         previewProps: {
           options: { fontFamily: 'serif', fontSize: 22 },
           theme: 'dark',
-          showStats: true,
+          features: { stats: true },
         },
       },
       slots: {

@@ -18,6 +18,7 @@ import {
   type MejiroLocale,
   MejiroNotationHighlighter,
   MejiroReader,
+  type MejiroReaderFeatures,
   type MejiroReaderMode,
   type MejiroSpreadMode,
   type MejiroThemeName,
@@ -55,38 +56,38 @@ const COMPACT_AT_LOAD = window.matchMedia('(max-width: 599px)').matches;
 
 type ReaderChromeOptions = {
   title: boolean;
-  showSettings: boolean;
-  showImageOverlayButton: boolean;
-  showStats: boolean;
-  enableKeyboard: boolean;
-  showPageIndicator: boolean;
+  settings: boolean;
+  imageOverlayButton: boolean;
+  stats: boolean;
+  keyboard: boolean;
+  pageIndicator: boolean;
   immersive: boolean;
-  showPageSlider: boolean;
+  pageSlider: boolean;
   pageFurniture: boolean;
-  enableChapterAdvance: boolean;
-  showBookmarks: boolean;
-  showSearch: boolean;
-  showAnnotationList: boolean;
-  enableSelection: boolean;
-  showReadAloud: boolean;
+  chapterAdvance: boolean;
+  bookmarks: boolean;
+  search: boolean;
+  annotationList: boolean;
+  selection: boolean;
+  readAloud: boolean;
 };
 
 const DEFAULT_CHROME_OPTIONS: ReaderChromeOptions = {
   title: true,
-  showSettings: true,
-  showImageOverlayButton: true,
-  showStats: true,
-  enableKeyboard: true,
-  showPageIndicator: true,
+  settings: true,
+  imageOverlayButton: true,
+  stats: true,
+  keyboard: true,
+  pageIndicator: true,
   immersive: COMPACT_AT_LOAD,
-  showPageSlider: COMPACT_AT_LOAD,
+  pageSlider: COMPACT_AT_LOAD,
   pageFurniture: COMPACT_AT_LOAD,
-  enableChapterAdvance: true,
-  showBookmarks: true,
-  showSearch: true,
-  showAnnotationList: true,
-  enableSelection: true,
-  showReadAloud: true,
+  chapterAdvance: true,
+  bookmarks: true,
+  search: true,
+  annotationList: true,
+  selection: true,
+  readAloud: true,
 };
 
 /** Storage keys of the sample book's bookmarks and highlights. */
@@ -100,9 +101,9 @@ const PAGE_FURNITURE: MejiroPageFurniture = {
 };
 
 const HEADER_DEPENDENT_OPTIONS: (keyof ReaderChromeOptions)[] = [
-  'showSettings',
-  'showImageOverlayButton',
-  'showStats',
+  'settings',
+  'imageOverlayButton',
+  'stats',
 ];
 
 const CHAPTER_NAV_MODES: MejiroChapterNavMode[] = ['select', 'panel', 'both', 'none'];
@@ -209,6 +210,20 @@ export default function App() {
     HEADER_DEPENDENT_OPTIONS.includes(key) && !chrome.title;
   const effectiveOption = (key: keyof ReaderChromeOptions) =>
     optionDisabled(key) ? false : chrome[key];
+  const readerFeatures: MejiroReaderFeatures = {
+    settings: effectiveOption('settings'),
+    imageOverlayButton: effectiveOption('imageOverlayButton'),
+    stats: effectiveOption('stats'),
+    keyboard: chrome.keyboard,
+    pageIndicator: chrome.pageIndicator,
+    pageSlider: chrome.pageSlider,
+    chapterAdvance: chrome.chapterAdvance,
+    bookmarks: chrome.bookmarks,
+    search: chrome.search,
+    annotationList: chrome.annotationList,
+    selection: chrome.selection,
+    readAloud: chrome.readAloud,
+  };
   const modeDisabled = (modeValue: MejiroChapterNavMode) =>
     !chrome.title && (modeValue === 'select' || modeValue === 'both');
   const effectiveChapterNavMode: MejiroChapterNavMode =
@@ -329,7 +344,7 @@ export default function App() {
             }))}
             chapterIndex={customDraft.selectedChapterIndex}
             onChapterIndexChange={customDraft.setSelectedChapterIndex}
-            enableSurfaceTap={false}
+            features={{ surfaceTap: false }}
           />
         ) : mode === 'viewer' ? (
           <MejiroReader
@@ -345,30 +360,19 @@ export default function App() {
             locale={locale}
             fallback={<div className="demo-empty">Preparing vertical layout...</div>}
             chapterNavMode={effectiveChapterNavMode}
-            showSettings={effectiveOption('showSettings')}
-            showImageOverlayButton={effectiveOption('showImageOverlayButton')}
-            showStats={effectiveOption('showStats')}
-            enableKeyboard={chrome.enableKeyboard}
-            showPageIndicator={chrome.showPageIndicator}
             pageNumbers={pageNumbers}
             immersive={chrome.immersive}
             preferences={preferences}
             onPreferencesChange={setPreferences}
             pageFurniture={chrome.pageFurniture ? PAGE_FURNITURE : undefined}
-            showPageSlider={chrome.showPageSlider}
-            enableChapterAdvance={chrome.enableChapterAdvance}
-            showBookmarks={chrome.showBookmarks}
             bookmarks={bookmarks.bookmarks}
             onBookmarkAdd={bookmarks.add}
             onBookmarkRemove={bookmarks.remove}
-            showSearch={chrome.showSearch}
-            showAnnotationList={chrome.showAnnotationList}
-            enableSelection={chrome.enableSelection}
-            showReadAloud={chrome.showReadAloud}
             annotations={highlights.annotations}
             onAnnotationAdd={highlights.add}
             onAnnotationUpdate={highlights.update}
             onAnnotationRemove={highlights.remove}
+            features={readerFeatures}
           />
         ) : previewBook ? (
           <MejiroReader
@@ -380,8 +384,8 @@ export default function App() {
             title={READER_TITLE}
             subtitle={mode === 'create' ? 'Create Preview' : 'Edit Preview'}
             chapterNavMode="panel"
-            enableSurfaceTap={false}
             onChapterIndexChange={setPreviewChapter}
+            features={{ surfaceTap: false }}
           />
         ) : (
           <div className="demo-empty">Loading preview...</div>
@@ -549,28 +553,17 @@ export default function App() {
   locale="${locale}"
   title={${chrome.title ? `"${READER_TITLE}"` : 'undefined'}}
   chapterNavMode="${effectiveChapterNavMode}"
-  showSettings={${effectiveOption('showSettings')}}
-  showImageOverlayButton={${effectiveOption('showImageOverlayButton')}}
-  showStats={${effectiveOption('showStats')}}
-  enableKeyboard={${chrome.enableKeyboard}}
-  showPageIndicator={${chrome.showPageIndicator}}
   immersive={${chrome.immersive}}
   preferences={${JSON.stringify(preferences)}}
   pageFurniture={${chrome.pageFurniture ? JSON.stringify(PAGE_FURNITURE) : 'undefined'}}
-  showPageSlider={${chrome.showPageSlider}}
-  enableChapterAdvance={${chrome.enableChapterAdvance}}
-  showBookmarks={${chrome.showBookmarks}}
   bookmarks={bookmarks.bookmarks}
   onBookmarkAdd={bookmarks.add}
   onBookmarkRemove={bookmarks.remove}
-  showSearch={${chrome.showSearch}}
-  showAnnotationList={${chrome.showAnnotationList}}
-  enableSelection={${chrome.enableSelection}}
-  showReadAloud={${chrome.showReadAloud}}
   annotations={highlights.annotations}
   onAnnotationAdd={highlights.add}
   onAnnotationUpdate={highlights.update}
   onAnnotationRemove={highlights.remove}
+  features={${JSON.stringify(readerFeatures)}}
 />`}</pre>
           </>
         )}

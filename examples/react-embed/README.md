@@ -8,7 +8,7 @@ where the reader is one widget among others.
 
 - Reader fills its container — give the wrapper a `height` (and width) and
   the layout adapts.
-- `enableDropZone` and `showSettings` are switched off and the stats line is
+- `features.dropZone` and `features.settings` are switched off and the stats line is
   hidden (its default) so the embed shows just the spread chrome.
 - Same `MejiroReader` API; no special "embed" mode needed.
 

@@ -9,7 +9,7 @@ import {
   serializeBookmarks,
   toSortedBookmarks,
 } from '@libraz/mejiro';
-import type { MaybeRefOrGetter, Ref } from 'vue';
+import { computed, type MaybeRefOrGetter, type Ref } from 'vue';
 import { mergeDefined, snapBookmark, withoutBadCreatedAt } from './persistence.js';
 import { usePersistedList } from './usePersistedList.js';
 
@@ -78,6 +78,18 @@ export interface UseBookmarksReturn {
   update(id: string, patch: BookmarkPatch): void;
   /** Remove all bookmarks. */
   clear(): void;
+  /** Props to bind on `MejiroReader`: `<MejiroReader v-bind="bookmarks.readerProps.value" />`. */
+  readerProps: Readonly<Ref<BookmarksReaderProps>>;
+}
+
+/** Props to bind on `MejiroReader`: `<MejiroReader v-bind="bookmarks.readerProps.value" />`. */
+export interface BookmarksReaderProps {
+  /** The saved bookmarks, listed in the reader's bookmarks panel. */
+  bookmarks: readonly Bookmark[];
+  /** Saves the bookmark the panel's add button made. */
+  onBookmarkAdd: (input: BookmarkInput) => void;
+  /** Removes the bookmark the panel's remove button chose. */
+  onBookmarkRemove: (id: string) => void;
 }
 
 /** Parses and sorts a stored bookmark list; `null` when it is unreadable. */
@@ -123,11 +135,20 @@ export function useBookmarks(options: UseBookmarksOptions): UseBookmarksReturn {
     );
   }
 
+  const readerProps = computed<BookmarksReaderProps>(() => ({
+    bookmarks: list.items.value,
+    onBookmarkAdd: (input) => {
+      add(input);
+    },
+    onBookmarkRemove: list.remove,
+  }));
+
   return {
     bookmarks: list.items,
     add,
     remove: list.remove,
     update,
     clear: list.clear,
+    readerProps,
   };
 }

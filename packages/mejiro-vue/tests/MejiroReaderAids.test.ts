@@ -188,7 +188,7 @@ describe('MejiroReader (Vue) — bottom bar', () => {
   });
 
   it('is drawn for the page slider alone', async () => {
-    const m = await mountReader({ showPageSlider: true });
+    const m = await mountReader({ features: { pageSlider: true } });
     expect(m.footer()).not.toBeNull();
     expect(m.footer()?.querySelector('.mejiro-reader-aid')).toBeNull();
   });
@@ -215,7 +215,7 @@ describe('MejiroReader (Vue) — bottom bar', () => {
 
   it('is drawn for read aloud alone, with the start button', async () => {
     installSpeech();
-    const m = await mountReader({ showReadAloud: true });
+    const m = await mountReader({ features: { readAloud: true } });
     expect(m.footer()).not.toBeNull();
     expect(readAloudButtons(m)).toEqual(['read-aloud-start']);
     expect(m.aid('read-aloud-start')?.textContent).toBe(enMessages.readAloudStart);
@@ -241,7 +241,7 @@ describe('MejiroReader (Vue) — auto turn', () => {
     const m = await mountReader({
       preferences: { autoTurnSeconds: INTERVAL },
       spreadIndex: LAST_SPREAD,
-      enableChapterAdvance: false,
+      features: { chapterAdvance: false },
     });
     await interval();
     await settle();
@@ -316,7 +316,7 @@ describe('MejiroReader (Vue) — auto turn', () => {
 
   it('pauses while a sheet is open', async () => {
     const m = await mountReader({
-      showBookmarks: true,
+      features: { bookmarks: true },
       preferences: { autoTurnSeconds: INTERVAL },
     });
     const button = [
@@ -389,7 +389,7 @@ describe('MejiroReader (Vue) — auto turn', () => {
   it('pauses while reading aloud, also while the reading is paused', async () => {
     installSpeech();
     const m = await mountReader({
-      showReadAloud: true,
+      features: { readAloud: true },
       preferences: { autoTurnSeconds: INTERVAL },
     });
     await press(m.aid('read-aloud-start'));
@@ -408,7 +408,7 @@ describe('MejiroReader (Vue) — auto turn', () => {
 describe('MejiroReader (Vue) — read aloud', () => {
   it('starts from the position on screen and offers pause, resume and stop', async () => {
     const speech = installSpeech();
-    const m = await mountReader({ showReadAloud: true, spreadIndex: 1 });
+    const m = await mountReader({ features: { readAloud: true }, spreadIndex: 1 });
     const from = m.handle().getAnchor();
     expect(from).not.toBeNull();
     const { paragraphIndex, charIndex } = from as NonNullable<typeof from>;
@@ -437,7 +437,7 @@ describe('MejiroReader (Vue) — read aloud', () => {
 
   it('draws only a disabled start button with a reason when speech is unsupported', async () => {
     vi.stubGlobal('speechSynthesis', undefined);
-    const m = await mountReader({ showReadAloud: true });
+    const m = await mountReader({ features: { readAloud: true } });
     expect(readAloudButtons(m)).toEqual(['read-aloud-start']);
     const start = m.aid('read-aloud-start');
     expect(start?.disabled).toBe(true);
@@ -446,7 +446,7 @@ describe('MejiroReader (Vue) — read aloud', () => {
 
   it('marks the sentence spoken, replacing the mark on each segment', async () => {
     const speech = installSpeech();
-    const m = await mountReader({ showReadAloud: true });
+    const m = await mountReader({ features: { readAloud: true } });
     expect(m.speechRects()).toHaveLength(0);
     await press(m.aid('read-aloud-start'));
     const first = m.speechRects().map((el) => el.getAttribute('style'));
@@ -461,7 +461,7 @@ describe('MejiroReader (Vue) — read aloud', () => {
 
   it('turns to a sentence that starts off screen, without stacking the jump', async () => {
     const speech = installSpeech();
-    const m = await mountReader({ showReadAloud: true });
+    const m = await mountReader({ features: { readAloud: true } });
     await press(m.aid('read-aloud-start'));
     speech.last().onend?.();
     await settle();
@@ -475,7 +475,7 @@ describe('MejiroReader (Vue) — read aloud', () => {
 
   it('keeps speaking when the reader turns the page by hand', async () => {
     const speech = installSpeech();
-    const m = await mountReader({ showReadAloud: true });
+    const m = await mountReader({ features: { readAloud: true } });
     await press(m.aid('read-aloud-start'));
     m.handle().next();
     await settle();
@@ -487,9 +487,8 @@ describe('MejiroReader (Vue) — read aloud', () => {
   it('goes on into the next chapter from its start when a chapter ends', async () => {
     const speech = installSpeech();
     const m = await mountReader({
-      showReadAloud: true,
+      features: { readAloud: true, chapterAdvance: false },
       spreadIndex: LAST_SPREAD,
-      enableChapterAdvance: false,
     });
     await press(m.aid('read-aloud-start'));
     expect(speech.spoken).toHaveLength(1);
@@ -515,7 +514,11 @@ describe('MejiroReader (Vue) — read aloud', () => {
 
   it('stops after the last chapter of the book', async () => {
     const speech = installSpeech();
-    const m = await mountReader({ showReadAloud: true, chapterIndex: 1, spreadIndex: LAST_SPREAD });
+    const m = await mountReader({
+      features: { readAloud: true },
+      chapterIndex: 1,
+      spreadIndex: LAST_SPREAD,
+    });
     await press(m.aid('read-aloud-start'));
     speech.last().onend?.();
     await settle();
@@ -529,7 +532,7 @@ describe('MejiroReader (Vue) — read aloud', () => {
     const speech = installSpeech();
     const onChapter = vi.fn();
     const m = await mountReader({
-      showReadAloud: true,
+      features: { readAloud: true },
       chapterIndex: 0,
       'onUpdate:chapterIndex': onChapter,
       spreadIndex: LAST_SPREAD,
@@ -544,7 +547,7 @@ describe('MejiroReader (Vue) — read aloud', () => {
 
   it('stops when the reader changes the chapter', async () => {
     const speech = installSpeech();
-    const m = await mountReader({ showReadAloud: true });
+    const m = await mountReader({ features: { readAloud: true } });
     await press(m.aid('read-aloud-start'));
     m.handle().goToChapter(1);
     await settle();
@@ -555,7 +558,7 @@ describe('MejiroReader (Vue) — read aloud', () => {
 
   it('stops speaking when the reader unmounts', async () => {
     const speech = installSpeech();
-    const m = await mountReader({ showReadAloud: true });
+    const m = await mountReader({ features: { readAloud: true } });
     await press(m.aid('read-aloud-start'));
     m.unmount();
     expect(speech.synth.cancel).toHaveBeenCalled();

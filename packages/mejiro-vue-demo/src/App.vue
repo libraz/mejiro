@@ -2,6 +2,7 @@
 import {
   formatDialogueLineBreaks,
   type ManuscriptChapter,
+  type MejiroReaderFeatures,
   type MejiroReaderPreferences,
   normalizeText,
   type PageTurnEffect,
@@ -105,23 +106,37 @@ const chapterNavModes: MejiroChapterNavMode[] = ['select', 'panel', 'both', 'non
 
 const chromeOptions = [
   { key: 'title', model: showTitle },
-  { key: 'showSettings', model: showSettings },
-  { key: 'showImageOverlayButton', model: showImageOverlayButton },
-  { key: 'showStats', model: showStats },
-  { key: 'enableKeyboard', model: enableKeyboard },
-  { key: 'showPageIndicator', model: showPageIndicator },
+  { key: 'settings', model: showSettings },
+  { key: 'imageOverlayButton', model: showImageOverlayButton },
+  { key: 'stats', model: showStats },
+  { key: 'keyboard', model: enableKeyboard },
+  { key: 'pageIndicator', model: showPageIndicator },
   { key: 'immersive', model: immersive },
-  { key: 'showPageSlider', model: showPageSlider },
+  { key: 'pageSlider', model: showPageSlider },
   { key: 'pageFurniture', model: showPageFurniture },
-  { key: 'enableChapterAdvance', model: enableChapterAdvance },
-  { key: 'showBookmarks', model: showBookmarks },
-  { key: 'showSearch', model: showSearch },
-  { key: 'showAnnotationList', model: showAnnotationList },
-  { key: 'enableSelection', model: enableSelection },
-  { key: 'showReadAloud', model: showReadAloud },
+  { key: 'chapterAdvance', model: enableChapterAdvance },
+  { key: 'bookmarks', model: showBookmarks },
+  { key: 'search', model: showSearch },
+  { key: 'annotationList', model: showAnnotationList },
+  { key: 'selection', model: enableSelection },
+  { key: 'readAloud', model: showReadAloud },
 ];
 
-const headerDependentOptions = ['showSettings', 'showImageOverlayButton', 'showStats'];
+const headerDependentOptions = ['settings', 'imageOverlayButton', 'stats'];
+const features = computed<MejiroReaderFeatures>(() => ({
+  settings: showTitle.value && showSettings.value,
+  imageOverlayButton: showTitle.value && showImageOverlayButton.value,
+  stats: showTitle.value && showStats.value,
+  keyboard: enableKeyboard.value,
+  pageIndicator: showPageIndicator.value,
+  pageSlider: showPageSlider.value,
+  chapterAdvance: enableChapterAdvance.value,
+  bookmarks: showBookmarks.value,
+  search: showSearch.value,
+  annotationList: showAnnotationList.value,
+  selection: enableSelection.value,
+  readAloud: showReadAloud.value,
+}));
 const effectiveChapterNavMode = computed<MejiroChapterNavMode>(() => {
   if (!showTitle.value && chapterNavMode.value === 'select') return 'none';
   if (!showTitle.value && chapterNavMode.value === 'both') return 'panel';
@@ -349,24 +364,13 @@ function setPreviewChapter(nextChapter: number): void {
         :title="showTitle ? READER_TITLE : undefined"
         subtitle="Vue Viewer"
         :chapter-nav-mode="effectiveChapterNavMode"
-        :show-settings="showTitle && showSettings"
-        :show-image-overlay-button="showTitle && showImageOverlayButton"
-        :show-stats="showTitle && showStats"
-        :enable-keyboard="enableKeyboard"
-        :show-page-indicator="showPageIndicator"
+        :features="features"
         :page-numbers="pageNumbers"
         :spread-mode="spreadMode"
         :immersive="immersive"
         v-model:preferences="preferences"
         :page-furniture="showPageFurniture ? PAGE_FURNITURE : undefined"
-        :show-page-slider="showPageSlider"
-        :enable-chapter-advance="enableChapterAdvance"
-        :show-bookmarks="showBookmarks"
         :bookmarks="savedBookmarks"
-        :show-search="showSearch"
-        :show-annotation-list="showAnnotationList"
-        :enable-selection="enableSelection"
-        :show-read-aloud="showReadAloud"
         :annotations="savedHighlights"
         @bookmark-add="bookmarks.add"
         @bookmark-remove="bookmarks.remove"
@@ -384,7 +388,7 @@ function setPreviewChapter(nextChapter: number): void {
         chapter-nav-mode="panel"
         :manuscript="customManuscript"
         :chapter-index="customSelected"
-        :enable-surface-tap="false"
+        :features="{ surfaceTap: false }"
         @update:chapter-index="customDraft.setSelectedChapterIndex"
       />
       <MejiroReader
@@ -397,7 +401,7 @@ function setPreviewChapter(nextChapter: number): void {
         :title="READER_TITLE"
         :subtitle="mode === 'create' ? 'Create Preview' : 'Edit Preview'"
         chapter-nav-mode="panel"
-        :enable-surface-tap="false"
+        :features="{ surfaceTap: false }"
         @update:chapter-index="setPreviewChapter"
       />
       <div v-else class="demo-empty">Loading preview...</div>
@@ -504,24 +508,13 @@ function setPreviewChapter(nextChapter: number): void {
 &lt;MejiroReader
   :title="{{ showTitle ? `'${READER_TITLE}'` : 'undefined' }}"
   chapter-nav-mode="{{ effectiveChapterNavMode }}"
-  :show-settings="{{ showTitle && showSettings }}"
-  :show-image-overlay-button="{{ showTitle && showImageOverlayButton }}"
-  :show-stats="{{ showTitle && showStats }}"
-  :enable-keyboard="{{ enableKeyboard }}"
-  :show-page-indicator="{{ showPageIndicator }}"
+  :features='{{ JSON.stringify(features) }}'
   page-numbers="{{ pageNumbers }}"
   spread-mode="{{ spreadMode }}"
   :immersive="{{ immersive }}"
   v-model:preferences="preferences"
   :page-furniture='{{ showPageFurniture ? JSON.stringify(PAGE_FURNITURE) : 'undefined' }}'
-  :show-page-slider="{{ showPageSlider }}"
-  :enable-chapter-advance="{{ enableChapterAdvance }}"
-  :show-bookmarks="{{ showBookmarks }}"
   :bookmarks="bookmarks.bookmarks"
-  :show-search="{{ showSearch }}"
-  :show-annotation-list="{{ showAnnotationList }}"
-  :enable-selection="{{ enableSelection }}"
-  :show-read-aloud="{{ showReadAloud }}"
   :annotations="highlights.annotations"
   @bookmark-add="bookmarks.add"
   @bookmark-remove="bookmarks.remove"

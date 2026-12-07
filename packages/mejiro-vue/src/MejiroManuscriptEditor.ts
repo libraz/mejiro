@@ -57,11 +57,7 @@ export type ManuscriptPreviewProps = Pick<
   | 'fit'
   | 'chapterNavMode'
   | 'pageNumbers'
-  | 'showSettings'
-  | 'showStats'
-  | 'showPageIndicator'
-  | 'enableKeyboard'
-  | 'enableSurfaceTap'
+  | 'features'
 >;
 
 /** Chapter content compared by value: ids, titles and bodies in order. */
@@ -387,10 +383,13 @@ export const MejiroManuscriptEditor = defineComponent({
                   title: title.value,
                   subtitle: messages.value.manuscriptPreviewSubtitle,
                   chapterNavMode: 'panel',
-                  enableSurfaceTap: false,
                 },
                 props.previewProps ?? {},
               ),
+              features: {
+                surfaceTap: false,
+                ...props.previewProps?.features,
+              },
               // Editor-driven, always overrides any previewProps.
               manuscript: manuscript.value,
               dialect: props.dialect,
@@ -398,7 +397,6 @@ export const MejiroManuscriptEditor = defineComponent({
               chapterIndex: selected.value,
               'onUpdate:chapterIndex': draft.setSelectedChapterIndex,
               onError: reportError,
-              showImageOverlayButton: false,
             },
             // Custom preview settings controls, the Vue counterpart of the
             // React preview's `renderSettings`.

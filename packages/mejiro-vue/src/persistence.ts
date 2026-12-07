@@ -171,6 +171,14 @@ export function mergeDefined<T extends object>(base: T, patch: Partial<T>): T {
   return next;
 }
 
+/** Whether two setting values are equal; `fontFamily` lists compare by content. */
+export function sameSettingValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, i) => Object.is(item, b[i]));
+  }
+  return Object.is(a, b);
+}
+
 /** Single-slot debounced write queue; a newer write replaces the pending one. */
 export interface PendingWrite {
   /** Replaces the pending write and runs it after `delayMs`. */

@@ -89,12 +89,12 @@ export default function App() {
       <MejiroReader
         epub={activeBook}
         subtitle={active.author}
-        enableDropZone={false}
         logo={
           <button type="button" className="back-btn" onClick={() => setActiveId(null)}>
             ← 本棚に戻る
           </button>
         }
+        features={{ dropZone: false }}
       />
     );
   }

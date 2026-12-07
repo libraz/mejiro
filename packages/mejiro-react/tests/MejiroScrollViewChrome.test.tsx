@@ -87,7 +87,9 @@ describe('MejiroReader (React) — scroll mode chrome', () => {
     );
     on.unmount();
 
-    const off = render(<MejiroReader epub={longEpub()} mode="scroll" showPageIndicator={false} />);
+    const off = render(
+      <MejiroReader epub={longEpub()} mode="scroll" features={{ pageIndicator: false }} />,
+    );
     await settle();
     expect(off.container.querySelector('.mejiro-reader-page-indicator')).toBeNull();
   });

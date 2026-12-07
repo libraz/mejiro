@@ -306,7 +306,7 @@ describe('MejiroReader (Vue) — scroll mode page wiring', () => {
       props: {
         epub: longEpub(),
         mode: 'scroll',
-        showImageOverlayButton: true,
+        features: { imageOverlayButton: true },
         title: 'T',
         annotations: [
           {

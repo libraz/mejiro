@@ -92,7 +92,10 @@ describe('MejiroReader (React) — header and sheets', () => {
 
   it('draws the header with the sheet buttons when neither title nor logo is given', async () => {
     const { container } = render(
-      <MejiroReader epub={book()} showBookmarks showSearch showAnnotationList />,
+      <MejiroReader
+        epub={book()}
+        features={{ bookmarks: true, search: true, annotationList: true }}
+      />,
     );
     await ready(container);
     const header = container.querySelector('.mejiro-reader-header') as HTMLElement;
@@ -109,7 +112,7 @@ describe('MejiroReader (React) — header and sheets', () => {
   });
 
   it('draws only the buttons whose sheet is shown', async () => {
-    const { container } = render(<MejiroReader epub={book()} showSearch />);
+    const { container } = render(<MejiroReader epub={book()} features={{ search: true }} />);
     await ready(container);
     const header = container.querySelector('.mejiro-reader-header') as HTMLElement;
 
@@ -120,7 +123,10 @@ describe('MejiroReader (React) — header and sheets', () => {
 
   it('shows one sheet at a time and closes it from its button, the close button and Escape', async () => {
     const { container } = render(
-      <MejiroReader epub={book()} showBookmarks showSearch showAnnotationList />,
+      <MejiroReader
+        epub={book()}
+        features={{ bookmarks: true, search: true, annotationList: true }}
+      />,
     );
     await ready(container);
     const header = container.querySelector('.mejiro-reader-header') as HTMLElement;
@@ -158,7 +164,12 @@ describe('MejiroReader (React) — bookmarks', () => {
     const onBookmarkAdd = vi.fn();
     const epub = book();
     const { container } = render(
-      <MejiroReader ref={ref} epub={epub} showBookmarks onBookmarkAdd={onBookmarkAdd} />,
+      <MejiroReader
+        ref={ref}
+        epub={epub}
+        onBookmarkAdd={onBookmarkAdd}
+        features={{ bookmarks: true }}
+      />,
     );
     await ready(container);
     act(() => ref.current?.goToSpread(1));
@@ -188,9 +199,9 @@ describe('MejiroReader (React) — bookmarks', () => {
       <MejiroReader
         ref={ref}
         epub={book()}
-        showBookmarks
         bookmarks={bookmarks}
         onBookmarkRemove={onBookmarkRemove}
+        features={{ bookmarks: true }}
       />,
     );
     await ready(container);
@@ -210,7 +221,7 @@ describe('MejiroReader (React) — bookmarks', () => {
   it('offers no remove control without onBookmarkRemove and no add button without onBookmarkAdd', async () => {
     const bookmarks: Bookmark[] = [{ id: 'b1', chapterIndex: 1, paragraphIndex: 0, charIndex: 0 }];
     const { container } = render(
-      <MejiroReader epub={book()} showBookmarks bookmarks={bookmarks} />,
+      <MejiroReader epub={book()} bookmarks={bookmarks} features={{ bookmarks: true }} />,
     );
     await ready(container);
     fireEvent.click(button(container, enMessages.bookmarksButton));
@@ -223,7 +234,7 @@ describe('MejiroReader (React) — bookmarks', () => {
 
 describe('MejiroReader (React) — search', () => {
   it('searches every chapter after the input settles and lists the hits', async () => {
-    const { container } = render(<MejiroReader epub={book()} showSearch />);
+    const { container } = render(<MejiroReader epub={book()} features={{ search: true }} />);
     await ready(container);
     fireEvent.click(button(container, enMessages.searchButton));
     const input = container.querySelector('.mejiro-reader-search-input') as HTMLInputElement;
@@ -249,7 +260,9 @@ describe('MejiroReader (React) — search', () => {
 
   it('opens a hit, marks it with the search background, and drops the mark on the next move', async () => {
     const ref = createRef<MejiroReaderHandle>();
-    const { container } = render(<MejiroReader ref={ref} epub={book()} showSearch />);
+    const { container } = render(
+      <MejiroReader ref={ref} epub={book()} features={{ search: true }} />,
+    );
     await ready(container);
     fireEvent.click(button(container, enMessages.searchButton));
     fireEvent.change(container.querySelector('.mejiro-reader-search-input') as HTMLElement, {
@@ -280,7 +293,9 @@ describe('MejiroReader (React) — search', () => {
 
   it('opens the hit in another chapter', async () => {
     const ref = createRef<MejiroReaderHandle>();
-    const { container } = render(<MejiroReader ref={ref} epub={book()} showSearch />);
+    const { container } = render(
+      <MejiroReader ref={ref} epub={book()} features={{ search: true }} />,
+    );
     await ready(container);
     fireEvent.click(button(container, enMessages.searchButton));
     fireEvent.change(container.querySelector('.mejiro-reader-search-input') as HTMLElement, {
@@ -317,7 +332,6 @@ describe('MejiroReader (React) — highlight and note list', () => {
       <MejiroReader
         ref={ref}
         epub={book()}
-        showAnnotationList
         annotations={[
           withId,
           {
@@ -327,6 +341,7 @@ describe('MejiroReader (React) — highlight and note list', () => {
           },
         ]}
         onAnnotationRemove={onAnnotationRemove}
+        features={{ annotationList: true }}
       />,
     );
     await ready(container);
@@ -353,7 +368,13 @@ describe('MejiroReader (React) — going back', () => {
     const ref = createRef<MejiroReaderHandle>();
     const bookmarks: Bookmark[] = [{ id: 'b1', chapterIndex: 2, paragraphIndex: 0, charIndex: 0 }];
     const { container } = render(
-      <MejiroReader ref={ref} epub={book()} title="T" showBookmarks bookmarks={bookmarks} />,
+      <MejiroReader
+        ref={ref}
+        epub={book()}
+        title="T"
+        bookmarks={bookmarks}
+        features={{ bookmarks: true }}
+      />,
     );
     await ready(container);
     act(() => ref.current?.goToSpread(1));
@@ -386,7 +407,9 @@ describe('MejiroReader (React) — going back', () => {
   it('remembers a slider jump and draws the back button in the bar without the slider', async () => {
     const ref = createRef<MejiroReaderHandle>();
     const epub = book();
-    const { container, rerender } = render(<MejiroReader ref={ref} epub={epub} showPageSlider />);
+    const { container, rerender } = render(
+      <MejiroReader ref={ref} epub={epub} features={{ pageSlider: true }} />,
+    );
     await ready(container);
 
     fireEvent.change(container.querySelector('.mejiro-reader-page-slider-input') as HTMLElement, {

@@ -137,6 +137,10 @@ export interface MejiroReaderHandle {
    * (such as a font that measures as a fallback under `strictFontCheck`) is
    * reported through {@link MejiroReaderCommonProps.onError} rather than
    * rejecting the promise.
+   *
+   * When {@link MejiroReaderCommonProps.onOptionsChange} makes `options`
+   * controlled, the merged value is only reported through it and the promise
+   * resolves at once.
    */
   updateOptions(patch: BookOptionsPatch): Promise<void>;
   /**

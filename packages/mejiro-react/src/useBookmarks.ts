@@ -9,7 +9,7 @@ import {
   serializeBookmarks,
   toSortedBookmarks,
 } from '@libraz/mejiro';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { mergeDefined, snapBookmark, withoutBadCreatedAt } from './persistence.js';
 import { usePersistedList } from './usePersistedList.js';
 
@@ -53,6 +53,16 @@ export interface UseBookmarksOptions {
   onError?: (error: MejiroError) => void;
 }
 
+/** Props {@link useBookmarks} hands to `MejiroReader`. */
+export interface BookmarksReaderProps {
+  /** The saved bookmarks. */
+  bookmarks: readonly Bookmark[];
+  /** Adds the bookmark the reader's bookmark button creates. */
+  onBookmarkAdd: (input: BookmarkInput) => void;
+  /** Removes the bookmark the reader's bookmark sheet deletes. */
+  onBookmarkRemove: (id: string) => void;
+}
+
 /** Return value of {@link useBookmarks}. */
 export interface UseBookmarksReturn {
   /** Currently saved bookmarks, sorted by chapter / paragraph / charIndex. */
@@ -76,6 +86,8 @@ export interface UseBookmarksReturn {
   update(id: string, patch: BookmarkPatch): void;
   /** Remove all bookmarks. */
   clear(): void;
+  /** Props to spread on `MejiroReader`: `<MejiroReader {...bookmarks.readerProps} />`. */
+  readerProps: BookmarksReaderProps;
 }
 
 /** Parses and sorts a stored bookmark list; `null` when it cannot be read. */
@@ -146,5 +158,10 @@ export function useBookmarks(options: UseBookmarksOptions): UseBookmarksReturn {
     [commit, applyNext, getItems],
   );
 
-  return { bookmarks, add, remove, update, clear };
+  const readerProps = useMemo<BookmarksReaderProps>(
+    () => ({ bookmarks, onBookmarkAdd: add, onBookmarkRemove: remove }),
+    [bookmarks, add, remove],
+  );
+
+  return { bookmarks, add, remove, update, clear, readerProps };
 }

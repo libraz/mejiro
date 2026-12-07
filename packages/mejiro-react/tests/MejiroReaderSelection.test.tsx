@@ -201,7 +201,14 @@ type ReaderProps = Partial<Omit<MejiroReaderProps, 'epub' | 'epubUrl' | 'manuscr
 async function mount(props: ReaderProps = {}) {
   const ref = createRef<MejiroReaderHandle>();
   const epub = book();
-  const view = render(<MejiroReader ref={ref} epub={epub} enableSelection {...props} />);
+  const view = render(
+    <MejiroReader
+      ref={ref}
+      epub={epub}
+      {...props}
+      features={{ selection: true, ...props.features }}
+    />,
+  );
   await settle();
   const live = () =>
     (view.container.querySelector('.mejiro-turn-current .mejiro-reader-spread') ??
@@ -288,8 +295,8 @@ function selectedText(reader: Reader): string {
 }
 
 describe('MejiroReader (React) — selection off', () => {
-  it('keeps the spread as it was without enableSelection', async () => {
-    const reader = await mount({ enableSelection: false, onAnnotationAdd: vi.fn() });
+  it('keeps the spread as it was without features.selection', async () => {
+    const reader = await mount({ features: { selection: false }, onAnnotationAdd: vi.fn() });
 
     expect(reader.live().classList.contains('mejiro-reader-spread--selectable')).toBe(false);
     await select(reader);
@@ -297,7 +304,7 @@ describe('MejiroReader (React) — selection off', () => {
     expect(menu(reader)).toBeNull();
   });
 
-  it('marks the spread selectable with enableSelection', async () => {
+  it('marks the spread selectable with features.selection', async () => {
     const reader = await mount();
 
     expect(reader.live().classList.contains('mejiro-reader-spread--selectable')).toBe(true);
@@ -314,7 +321,7 @@ describe('MejiroReader (React) — selection menu', () => {
     ];
     const reader = await mount({
       onAnnotationAdd: vi.fn(),
-      showSearch: true,
+      features: { selection: true, search: true },
       selectionActions: actions,
     });
 
@@ -336,7 +343,7 @@ describe('MejiroReader (React) — selection menu', () => {
     );
   });
 
-  it('leaves out highlight and note without onAnnotationAdd, and search without showSearch', async () => {
+  it('leaves out highlight and note without onAnnotationAdd, and search without features.search', async () => {
     const reader = await mount();
 
     await select(reader);
@@ -463,7 +470,7 @@ describe('MejiroReader (React) — selection menu', () => {
   });
 
   it('opens the search sheet on the selected text', async () => {
-    const reader = await mount({ showSearch: true });
+    const reader = await mount({ features: { selection: true, search: true } });
 
     await select(reader);
     fireEvent.click(item(reader, enMessages.selectionSearch));

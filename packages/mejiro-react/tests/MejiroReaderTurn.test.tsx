@@ -197,7 +197,7 @@ async function mountReader(setup: ReaderSetup) {
       onChapterIndexChange={onChapterIndexChange}
       spreadMode={setup.spreadMode}
       preferences={setup.preferences}
-      enableChapterAdvance
+      features={{ chapterAdvance: true }}
     />,
   );
   await settle();
@@ -654,7 +654,7 @@ describe('MejiroReader (React) — chapter edges', () => {
         ref={ref}
         epub={book}
         preferences={preferences}
-        enableChapterAdvance={enableChapterAdvance}
+        features={{ chapterAdvance: enableChapterAdvance }}
       />,
     );
     await settle();
@@ -700,7 +700,7 @@ describe('MejiroReader (React) — chapter edges', () => {
     },
   );
 
-  it('stays in the chapter without enableChapterAdvance', async () => {
+  it('stays in the chapter without features.chapterAdvance', async () => {
     const { book, handle, root } = await mountUncontrolled(false, { turnEffect: 'curl' });
     await settle(() => void handle().goToAnchor(chapterEnd(book, 0)));
     const at = handle().getSpreadPosition();

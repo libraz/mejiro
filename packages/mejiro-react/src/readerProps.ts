@@ -6,6 +6,7 @@ import type {
   BinaryInput,
   Bookmark,
   BookmarkInput,
+  MejiroReaderFeatures,
   MejiroReaderPreferences,
   PagePadding,
   ReaderSelection,
@@ -92,7 +93,11 @@ export interface MejiroReaderSettingsSlot {
    * in `preferences`, margins in `pagePadding`.
    */
   settings: EditableSettings;
-  /** Merges a settings change into the book options and re-flows the chapter. */
+  /**
+   * Merges a settings change into the book options and re-flows the chapter.
+   * When the host controls `options`, the merged value is only reported through
+   * the change callback.
+   */
   update: (patch: BookOptionsPatch) => void;
   /** Whether the settings panel is currently open. */
   open: boolean;
@@ -140,9 +145,24 @@ export interface MejiroReaderCommonProps {
    * The keys `MejiroBook.updateOptions` accepts follow this prop by content;
    * the construction-only keys (`strictFontCheck`, `analyzer`, …) are read
    * once, when the reader mounts. Page turn, auto turn and paper are
-   * `preferences`; page padding is `pageGeometry`.
+   * `preferences`; page padding is `pageGeometry`. With
+   * {@link MejiroReaderCommonProps.onOptionsChange} it is controlled.
    */
   options?: Partial<BookOptions>;
+  /**
+   * Called with the whole next options value — `options` with the change laid
+   * over it — when the reader changes the type settings: from the settings panel,
+   * the settings slot's `update`, or the handle's `updateOptions`. Passing it
+   * makes {@link MejiroReaderCommonProps.options} controlled: the change is only
+   * reported, and the reader lays out what `options` holds.
+   */
+  onOptionsChange?: (options: Partial<BookOptions>) => void;
+  /**
+   * Which controls and input behaviours are on; see {@link MejiroReaderFeatures}
+   * for each key and its default. A key left out keeps its default, e.g.
+   * `features={{ bookmarks: true, search: true }}`.
+   */
+  features?: MejiroReaderFeatures;
   /**
    * Page-geometry overrides forwarded to `MejiroBook.fitPageSize`. Use to
    * tune how the spread is sized inside the surface — most usefully to shrink
@@ -229,17 +249,11 @@ export interface MejiroReaderCommonProps {
    */
   fit?: MejiroReaderFit;
   /**
-   * Enable surface-tap chrome toggling. Tapping the center of the spread
-   * (away from buttons) hides the header and chapter panel; tapping again
-   * shows them. @defaultValue true
-   */
-  enableSurfaceTap?: boolean;
-  /**
    * Give a phone-sized viewport wholly to the page: the header and settings
    * panel float over the page instead of taking room above it, and start
    * hidden; a tap on the center of the spread shows them. Larger viewports
    * are unaffected. Ignored without
-   * {@link MejiroReaderCommonProps.enableSurfaceTap}, since nothing could then bring
+   * `features.surfaceTap`, since nothing could then bring
    * the chrome back. @defaultValue false
    */
   immersive?: boolean;
@@ -295,47 +309,25 @@ export interface MejiroReaderCommonProps {
    */
   logo?: ReactNode;
   /**
-   * Show the drop zone affordance. SaaS-style readers should keep this off
-   * (the host controls which EPUB is delivered); set true to accept
-   * user-supplied books.
-   * @defaultValue false
-   */
-  enableDropZone?: boolean;
-  /**
    * Where to render the built-in chapter navigation; `'none'` renders
    * neither. The `'select'` dropdown sits in the header.
    * @defaultValue 'select'
    */
   chapterNavMode?: MejiroChapterNavMode;
   /**
-   * Show the settings panel and its header toggle. @defaultValue true
-   */
-  showSettings?: boolean;
-  /**
    * Replaces the built-in settings controls with custom UI while keeping the
    * panel chrome and its open/close accordion. Receives a
    * {@link MejiroReaderSettingsSlot} wired to the live reader, so a host can
    * build its own settings form without a parallel `options` shadow. The header
-   * "Settings" button still toggles the panel. `showSettings` remains the
+   * "Settings" button still toggles the panel. `features.settings` remains the
    * on/off switch.
    */
   renderSettings?: (slot: MejiroReaderSettingsSlot) => ReactNode;
-  /** Show the header button that places a sample image overlay. @defaultValue false */
-  showImageOverlayButton?: boolean;
-  /** Show the layout statistics in the header. @defaultValue false */
-  showStats?: boolean;
-  /**
-   * Bind ArrowLeft / ArrowRight to navigation while focus is inside the
-   * reader. The reader root takes focus for this. @defaultValue true
-   */
-  enableKeyboard?: boolean;
-  /** Show the "n / total" indicator. @defaultValue true */
-  showPageIndicator?: boolean;
   /**
    * Which page of a spread shows its page number in the running head.
    * `'both'` numbers each page (right = odd, left = even), `'right'` /
    * `'left'` number only that side, `'none'` hides them (the
-   * {@link MejiroReaderCommonProps.showPageIndicator} "n / total" badge is
+   * `features.pageIndicator` "n / total" badge is
    * independent). A declared {@link MejiroReaderCommonProps.pageFurniture}
    * header replaces the default running head, these numbers with it.
    * @defaultValue 'both'
@@ -381,18 +373,6 @@ export interface MejiroReaderCommonProps {
    */
   pageFurniture?: MejiroPageFurniture;
   /**
-   * Show a reading-position slider over the whole book in a bar under the
-   * pages. Releasing it opens the chosen position. @defaultValue false
-   */
-  showPageSlider?: boolean;
-  /**
-   * Let page turns cross chapters: a next turn on the last page opens the next
-   * chapter at its start, a previous turn on the first page opens the previous
-   * chapter at its end. Without it a turn stops at the chapter edge.
-   * @defaultValue false
-   */
-  enableChapterAdvance?: boolean;
-  /**
    * Called with the next page geometry when the settings panel edits a margin:
    * {@link MejiroReaderCommonProps.pageGeometry} with the edited padding
    * merged in. Passing it leaves the margins to the host, which applies an
@@ -400,36 +380,12 @@ export interface MejiroReaderCommonProps {
    * itself, on top of `pageGeometry`.
    */
   onPageGeometryChange?: (pageGeometry: FitPageSizeOptions) => void;
-  /**
-   * Show a header button that opens the bookmark sheet: the listed
-   * {@link MejiroReaderCommonProps.bookmarks}, and a button that bookmarks the
-   * current page when {@link MejiroReaderCommonProps.onBookmarkAdd} is given.
-   * Draws the header even without a `title` or `logo`. @defaultValue false
-   */
-  showBookmarks?: boolean;
   /** Bookmarks listed in the bookmark sheet. Pair with `useBookmarks`. @defaultValue `[]` */
   bookmarks?: readonly Bookmark[];
   /** Called with the current position and the text there when the user bookmarks the page. */
   onBookmarkAdd?: (input: BookmarkInput) => void;
   /** Called with the id of the bookmark the user removes; without it the list has no remove control. */
   onBookmarkRemove?: (id: string) => void;
-  /**
-   * Show a header button that opens the search sheet, which searches every
-   * chapter of the book and opens the hit the user picks, marking it with
-   * `--mejiro-search-bg` until the next move. Draws the header even without a
-   * `title` or `logo`. @defaultValue false
-   */
-  showSearch?: boolean;
-  /**
-   * Let the reader select text in `paginated` mode: a touch or pen held still
-   * on the page, or a mouse press, starts a selection whose menu offers
-   * highlight, note, copy, search (with `showSearch`) and
-   * {@link MejiroReaderCommonProps.selectionActions}. A press that moves first
-   * still turns the page. Tapping a highlight that has an `id` opens its menu
-   * when `onAnnotationUpdate` or `onAnnotationRemove` is given.
-   * @defaultValue false
-   */
-  enableSelection?: boolean;
   /**
    * Host-defined items appended to the selection menu (a dictionary, a web
    * search, …). Items reusing a built-in id or an earlier id are dropped.
@@ -461,22 +417,6 @@ export interface MejiroReaderCommonProps {
    * note editor's delete button are drawn only when this is given.
    */
   onAnnotationRemove?: (id: string) => void;
-  /**
-   * Show a header button that opens the list of highlights and notes in
-   * {@link MejiroReaderCommonProps.annotations}; only annotations with an `id`
-   * are listed. Draws the header even without a `title` or `logo`. Named
-   * `…List` because `annotations` already names the highlights being drawn.
-   * @defaultValue false
-   */
-  showAnnotationList?: boolean;
-  /**
-   * Show read-aloud buttons (start, pause, stop) in a bar under the pages.
-   * Reading starts at the top of the page on screen, marks the sentence being
-   * spoken with `--mejiro-speech-bg`, follows it across pages and continues
-   * into the next chapter. Where the browser cannot speak, the start button is
-   * disabled. @defaultValue false
-   */
-  showReadAloud?: boolean;
 
   /** Called after a successful EPUB load. */
   onLoad?: (epub: EpubBook) => void;

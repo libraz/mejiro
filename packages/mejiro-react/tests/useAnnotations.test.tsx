@@ -756,3 +756,33 @@ describe('useAnnotations (React) — stored shape', () => {
     }
   });
 });
+
+describe('useAnnotations (React) — readerProps', () => {
+  it('wires the list and its mutations for MejiroReader', () => {
+    const storage = memoryStorage();
+    const { result, rerender } = renderHook(() => useAnnotations({ key: 'k', storage }));
+    const first = result.current.readerProps;
+    act(() => {
+      first.onAnnotationAdd({
+        id: 'a',
+        chapterIndex: 0,
+        start: { paragraphIndex: 0, charIndex: 0 },
+        end: { paragraphIndex: 0, charIndex: 3 },
+      });
+    });
+    expect(result.current.readerProps.annotations).toBe(result.current.annotations);
+    expect(result.current.readerProps.annotations.map((a) => a.id)).toEqual(['a']);
+    act(() => {
+      result.current.readerProps.onAnnotationUpdate('a', { color: 'yellow' });
+    });
+    expect(result.current.readerProps.annotations[0].color).toBe('yellow');
+    act(() => {
+      result.current.readerProps.onAnnotationRemove('a');
+    });
+    expect(result.current.readerProps.annotations).toEqual([]);
+    rerender();
+    expect(result.current.readerProps.onAnnotationAdd).toBe(first.onAnnotationAdd);
+    expect(result.current.readerProps.onAnnotationUpdate).toBe(first.onAnnotationUpdate);
+    expect(result.current.readerProps.onAnnotationRemove).toBe(first.onAnnotationRemove);
+  });
+});

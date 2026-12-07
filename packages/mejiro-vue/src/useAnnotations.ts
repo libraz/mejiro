@@ -10,7 +10,7 @@ import {
   toSortedAnnotations,
 } from '@libraz/mejiro';
 import { orderAnchorRange } from '@libraz/mejiro/book';
-import type { MaybeRefOrGetter, Ref } from 'vue';
+import { computed, type MaybeRefOrGetter, type Ref } from 'vue';
 import { mergeDefined, snapAnnotation, withoutBadCreatedAt } from './persistence.js';
 import { usePersistedList } from './usePersistedList.js';
 
@@ -83,6 +83,20 @@ export interface UseAnnotationsReturn {
   update(id: string, patch: AnnotationPatch): void;
   /** Remove all annotations. */
   clear(): void;
+  /** Props to bind on `MejiroReader`: `<MejiroReader v-bind="annotations.readerProps.value" />`. */
+  readerProps: Readonly<Ref<AnnotationsReaderProps>>;
+}
+
+/** Props to bind on `MejiroReader`: `<MejiroReader v-bind="annotations.readerProps.value" />`. */
+export interface AnnotationsReaderProps {
+  /** The saved annotations, drawn as highlights. */
+  annotations: readonly Annotation[];
+  /** Saves the highlight the reader made from the selection. */
+  onAnnotationAdd: (input: AnnotationInput) => void;
+  /** Applies the color or note change of a tapped highlight. */
+  onAnnotationUpdate: (id: string, patch: AnnotationPatch) => void;
+  /** Removes the highlight the reader's menu removed. */
+  onAnnotationRemove: (id: string) => void;
 }
 
 /** Parses and sorts a stored annotation list; `null` when it is unreadable. */
@@ -139,11 +153,21 @@ export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsRe
     });
   }
 
+  const readerProps = computed<AnnotationsReaderProps>(() => ({
+    annotations: list.items.value,
+    onAnnotationAdd: (input) => {
+      add(input);
+    },
+    onAnnotationUpdate: update,
+    onAnnotationRemove: list.remove,
+  }));
+
   return {
     annotations: list.items,
     add,
     remove: list.remove,
     update,
     clear: list.clear,
+    readerProps,
   };
 }

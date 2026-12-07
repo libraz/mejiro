@@ -536,10 +536,10 @@ export function MejiroEditor({
                 title: previewEpub.title,
                 subtitle: messages.editorPreviewSubtitle,
                 chapterNavMode: 'panel',
-                enableSurfaceTap: false,
               },
               previewProps ?? {},
             )}
+            features={{ surfaceTap: false, ...previewProps?.features }}
             ref={readerRef}
             epub={previewEpub}
             chapterIndex={selection.chapterIndex}

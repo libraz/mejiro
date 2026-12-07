@@ -98,7 +98,7 @@ describe('MejiroReader (React) — default props', () => {
   it('uses the i18n provider catalog when locale props are omitted', () => {
     const { container } = render(
       <MejiroI18nProvider locale="ja">
-        <MejiroReader title="T" enableDropZone />
+        <MejiroReader title="T" features={{ dropZone: true }} />
       </MejiroI18nProvider>,
     );
 
@@ -116,8 +116,8 @@ describe('MejiroReader (React) — chrome toggles', () => {
     expect(container.querySelector('.mejiro-reader-header')).toBeNull();
   });
 
-  it('enableDropZone=true exposes the drop zone when no EPUB is loaded', () => {
-    const { container } = render(<MejiroReader title="T" enableDropZone />);
+  it('features.dropZone exposes the drop zone when no EPUB is loaded', () => {
+    const { container } = render(<MejiroReader title="T" features={{ dropZone: true }} />);
     expect(container.querySelector('.mejiro-reader-drop-zone')).not.toBeNull();
     expect(
       Array.from(container.querySelectorAll('.mejiro-reader-btn')).some(
@@ -126,8 +126,8 @@ describe('MejiroReader (React) — chrome toggles', () => {
     ).toBe(true);
   });
 
-  it('enableDropZone=true hides the drop zone once an EPUB is supplied', () => {
-    const { container } = render(<MejiroReader enableDropZone epub={fakeEpub()} />);
+  it('features.dropZone hides the drop zone once an EPUB is supplied', () => {
+    const { container } = render(<MejiroReader epub={fakeEpub()} features={{ dropZone: true }} />);
     expect(container.querySelector('.mejiro-reader-drop-zone')).toBeNull();
   });
 
@@ -136,8 +136,8 @@ describe('MejiroReader (React) — chrome toggles', () => {
     expect(container.querySelector('.mejiro-reader-chapter-nav')).not.toBeNull();
   });
 
-  it('showSettings=false hides the settings panel and toggle', () => {
-    const { container } = render(<MejiroReader title="T" showSettings={false} />);
+  it('features.settings=false hides the settings panel and toggle', () => {
+    const { container } = render(<MejiroReader title="T" features={{ settings: false }} />);
     expect(container.querySelector('.mejiro-reader-settings-panel')).toBeNull();
     expect(
       Array.from(container.querySelectorAll('.mejiro-reader-btn')).some((b) =>
@@ -146,7 +146,7 @@ describe('MejiroReader (React) — chrome toggles', () => {
     ).toBe(false);
   });
 
-  it('showSettings=true (default) renders the settings panel', () => {
+  it('features.settings=true (default) renders the settings panel', () => {
     const { container } = render(<MejiroReader title="T" />);
     expect(container.querySelector('.mejiro-reader-settings-panel')).not.toBeNull();
     expect(
@@ -156,9 +156,9 @@ describe('MejiroReader (React) — chrome toggles', () => {
     ).toBe(true);
   });
 
-  it('showImageOverlayButton=true with an EPUB exposes the Image button', () => {
+  it('features.imageOverlayButton with an EPUB exposes the Image button', () => {
     const { container } = render(
-      <MejiroReader title="T" showImageOverlayButton epub={fakeEpub()} />,
+      <MejiroReader title="T" epub={fakeEpub()} features={{ imageOverlayButton: true }} />,
     );
     expect(
       Array.from(container.querySelectorAll('.mejiro-reader-btn')).some((b) =>
@@ -172,8 +172,8 @@ describe('MejiroReader (React) — chrome toggles', () => {
     expect(container.querySelector('.mejiro-reader-stats')).toBeNull();
   });
 
-  it('showStats=true renders the stats element', () => {
-    const { container } = render(<MejiroReader title="T" showStats />);
+  it('features.stats renders the stats element', () => {
+    const { container } = render(<MejiroReader title="T" features={{ stats: true }} />);
     expect(container.querySelector('.mejiro-reader-stats')).not.toBeNull();
   });
 
@@ -187,7 +187,7 @@ describe('MejiroReader (React) — chrome toggles', () => {
         epub={epub}
         options={{ fontFamily: 'serif', fontSize: 16 }}
         title="T"
-        showStats
+        features={{ stats: true }}
       />,
     );
 
@@ -204,7 +204,7 @@ describe('MejiroReader (React) — chrome toggles', () => {
         epub={epub}
         options={{ fontFamily: 'serif', fontSize: 16 }}
         title="T"
-        showStats
+        features={{ stats: true }}
       />,
     );
 
@@ -222,7 +222,7 @@ describe('MejiroReader (React) — chrome toggles', () => {
         options={{ fontFamily: 'serif', fontSize: undefined }}
         messages={{ logoSubtitle: undefined }}
         title="T"
-        showStats
+        features={{ stats: true }}
       />,
     );
     expect(container.querySelector('.mejiro-reader-stats')?.textContent).toContain('serif 16px');
@@ -238,7 +238,7 @@ describe('MejiroReader (React) — chrome toggles', () => {
         epub={epub}
         options={{ fontFamily: 'serif', fontSize: 16 }}
         title="T"
-        showStats
+        features={{ stats: true }}
       />,
     );
 
@@ -249,7 +249,7 @@ describe('MejiroReader (React) — chrome toggles', () => {
         epub={epub}
         options={{ fontFamily: 'serif', fontSize: 22 }}
         title="T"
-        showStats
+        features={{ stats: true }}
       />,
     );
 
@@ -541,7 +541,7 @@ describe('MejiroReader (React) — source variants', () => {
   });
 
   it('renders dropzone-eligible reader when neither epub nor epubUrl is supplied (file source)', () => {
-    const { container } = render(<MejiroReader enableDropZone />);
+    const { container } = render(<MejiroReader features={{ dropZone: true }} />);
     expect(container.querySelector('.mejiro-reader-drop-zone')).not.toBeNull();
   });
 
@@ -1397,7 +1397,6 @@ describe('MejiroReader (React) — image overlays', () => {
         <MejiroReader
           title="T"
           epub={longEpub()}
-          showImageOverlayButton
           annotations={[
             {
               chapterIndex: 0,
@@ -1405,6 +1404,7 @@ describe('MejiroReader (React) — image overlays', () => {
               end: { paragraphIndex: 0, charIndex: 320 },
             },
           ]}
+          features={{ imageOverlayButton: true }}
         />,
       );
       await settle();
@@ -1423,7 +1423,12 @@ describe('MejiroReader (React) — image overlays', () => {
     vi.useFakeTimers();
     try {
       const { container } = render(
-        <MejiroReader title="T" epub={longEpub()} showImageOverlayButton mode="scroll" />,
+        <MejiroReader
+          title="T"
+          epub={longEpub()}
+          mode="scroll"
+          features={{ imageOverlayButton: true }}
+        />,
       );
       await settle();
       const firstPage = () =>
@@ -1448,8 +1453,8 @@ describe('MejiroReader (React) — image overlays', () => {
           ref={ref}
           title="T"
           epub={pagedEpub(6)}
-          showImageOverlayButton
           spreadMode="single"
+          features={{ imageOverlayButton: true }}
         />,
       );
       await settle();
@@ -1476,7 +1481,12 @@ describe('MejiroReader (React) — image overlays', () => {
     try {
       const ref = createRef<MejiroReaderHandle>();
       const { container } = render(
-        <MejiroReader ref={ref} title="T" epub={twoChapterEpub()} showImageOverlayButton />,
+        <MejiroReader
+          ref={ref}
+          title="T"
+          epub={twoChapterEpub()}
+          features={{ imageOverlayButton: true }}
+        />,
       );
       await settle();
       await settle(() => imageButton(container).click());
@@ -1509,8 +1519,8 @@ describe('MejiroReader (React) — image overlays', () => {
         title="T"
         epubUrl="/a.epub"
         fetchEpub={fetchEpub}
-        showImageOverlayButton
         onLoad={onLoad}
+        features={{ imageOverlayButton: true }}
       />,
     );
     await waitFor(() => expect(imageButton(container)).toBeTruthy());
@@ -1525,8 +1535,8 @@ describe('MejiroReader (React) — image overlays', () => {
         title="T"
         epubUrl="/b.epub"
         fetchEpub={fetchEpub}
-        showImageOverlayButton
         onLoad={onLoad}
+        features={{ imageOverlayButton: true }}
       />,
     );
     await waitFor(() => expect(onLoad).toHaveBeenCalledTimes(2));
@@ -1794,17 +1804,23 @@ describe('MejiroReader (React) — file picker with a given source', () => {
     );
 
   it('offers neither the drop zone nor the Open button for a parsed epub', () => {
-    const { container, rerender } = render(<MejiroReader title="T" enableDropZone epub={null} />);
+    const { container, rerender } = render(
+      <MejiroReader title="T" epub={null} features={{ dropZone: true }} />,
+    );
     expect(container.querySelector('.mejiro-reader-drop-zone')).toBeNull();
     expect(openButton(container)).toBeUndefined();
 
-    rerender(<MejiroReader title="T" enableDropZone epub={fakeEpub()} />);
+    rerender(<MejiroReader title="T" epub={fakeEpub()} features={{ dropZone: true }} />);
     expect(openButton(container)).toBeUndefined();
   });
 
   it('offers neither for a manuscript source', () => {
     const { container } = render(
-      <MejiroReader title="T" enableDropZone manuscript={[{ title: '章', body: '本文' }]} />,
+      <MejiroReader
+        title="T"
+        manuscript={[{ title: '章', body: '本文' }]}
+        features={{ dropZone: true }}
+      />,
     );
     expect(container.querySelector('.mejiro-reader-drop-zone')).toBeNull();
     expect(openButton(container)).toBeUndefined();
@@ -1874,7 +1890,7 @@ describe('MejiroReader (React) — documented interaction parity', () => {
     }
   }
 
-  it('enableSurfaceTap=true toggles chrome visibility from the spread surface', async () => {
+  it('features.surfaceTap=true toggles chrome visibility from the spread surface', async () => {
     const { container } = render(<MejiroReader epub={fakeEpub()} />);
     await waitFor(() => expect(container.querySelector('.mejiro-reader-spread')).not.toBeNull());
     const root = container.querySelector('.mejiro-reader') as HTMLElement;
@@ -1883,8 +1899,10 @@ describe('MejiroReader (React) — documented interaction parity', () => {
     expect(root.classList.contains('mejiro-reader--chrome-hidden')).toBe(true);
   });
 
-  it('enableSurfaceTap=false leaves the chrome alone', async () => {
-    const { container } = render(<MejiroReader epub={fakeEpub()} enableSurfaceTap={false} />);
+  it('features.surfaceTap=false leaves the chrome alone', async () => {
+    const { container } = render(
+      <MejiroReader epub={fakeEpub()} features={{ surfaceTap: false }} />,
+    );
     await waitFor(() => expect(container.querySelector('.mejiro-reader-spread')).not.toBeNull());
     const root = container.querySelector('.mejiro-reader') as HTMLElement;
 
@@ -1923,7 +1941,7 @@ describe('MejiroReader (React) — documented interaction parity', () => {
     it('is ignored when a tap cannot bring the chrome back', async () => {
       onPhone();
       const { container } = render(
-        <MejiroReader epub={fakeEpub()} immersive enableSurfaceTap={false} />,
+        <MejiroReader epub={fakeEpub()} immersive features={{ surfaceTap: false }} />,
       );
       await waitFor(() => expect(container.querySelector('.mejiro-reader-spread')).not.toBeNull());
       const root = container.querySelector('.mejiro-reader') as HTMLElement;
@@ -1932,13 +1950,13 @@ describe('MejiroReader (React) — documented interaction parity', () => {
     });
   });
 
-  it('binds and releases the arrow keys when enableKeyboard changes at runtime', async () => {
+  it('binds and releases the arrow keys when features.keyboard changes at runtime', async () => {
     vi.useFakeTimers();
     try {
       const ref = createRef<MejiroReaderHandle>();
       const book = longEpub();
       const { container, rerender } = render(
-        <MejiroReader ref={ref} epub={book} enableKeyboard={false} />,
+        <MejiroReader ref={ref} epub={book} features={{ keyboard: false }} />,
       );
       await settle();
       const root = container.querySelector('.mejiro-reader') as HTMLElement;
@@ -1950,11 +1968,11 @@ describe('MejiroReader (React) — documented interaction parity', () => {
       await press();
       expect(ref.current?.getSpreadPosition().spreadIndex).toBe(0);
 
-      rerender(<MejiroReader ref={ref} epub={book} enableKeyboard />);
+      rerender(<MejiroReader ref={ref} epub={book} features={{ keyboard: true }} />);
       await press();
       expect(ref.current?.getSpreadPosition().spreadIndex).toBe(1);
 
-      rerender(<MejiroReader ref={ref} epub={book} enableKeyboard={false} />);
+      rerender(<MejiroReader ref={ref} epub={book} features={{ keyboard: false }} />);
       await press();
       expect(ref.current?.getSpreadPosition().spreadIndex).toBe(1);
     } finally {

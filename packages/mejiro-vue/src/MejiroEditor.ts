@@ -370,10 +370,10 @@ export const MejiroEditor = defineComponent({
                     title: editor.value?.title,
                     subtitle: messages.value.editorPreviewSubtitle,
                     chapterNavMode: 'panel',
-                    enableSurfaceTap: false,
                   },
                   props.previewProps ?? {},
                 ),
+                features: { surfaceTap: false, ...props.previewProps?.features },
                 // Editor-driven, always overrides any previewProps.
                 ref: (el: unknown) => {
                   readerEl.value = el as MejiroReaderHandle | null;

@@ -10,7 +10,7 @@ import { MejiroReader } from '@libraz/mejiro-vue';
  *   <MejiroReader epub-url="/book.epub" />        // open a URL (this example)
  *   <MejiroReader :epub="parsedBook" />           // pre-parsed EPUB
  *   <MejiroReader epub-url="/book.epub" />        // no title: no header (bare spread)
- *   <MejiroReader :enable-drop-zone="true" />     // let users drop their own EPUB
+ *   <MejiroReader :features="{ dropZone: true }" /> // let users drop their own EPUB
  *
  * Swap just the logo with a slot:
  *   <MejiroReader>
@@ -18,8 +18,9 @@ import { MejiroReader } from '@libraz/mejiro-vue';
  *   </MejiroReader>
  *
  * SaaS-style defaults: drop zone + image overlay are off; the host decides
- * which EPUB to deliver. Flip them with `:enable-drop-zone="true"` /
- * `:show-image-overlay-button="true"` when you want a free-form viewer.
+ * which EPUB to deliver. Flip them with
+ * `:features="{ dropZone: true, imageOverlayButton: true }"` when you want a
+ * free-form viewer.
  *
  * v0.5 additions worth trying:
  *   theme="dark"                                         'light' | 'dark' | 'sepia' | 'high-contrast' | 'auto'

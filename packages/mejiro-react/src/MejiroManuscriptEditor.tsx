@@ -41,12 +41,8 @@ export type ManuscriptPreviewProps = Pick<
   | 'fit'
   | 'chapterNavMode'
   | 'pageNumbers'
-  | 'showSettings'
   | 'renderSettings'
-  | 'showStats'
-  | 'showPageIndicator'
-  | 'enableKeyboard'
-  | 'enableSurfaceTap'
+  | 'features'
   | 'locale'
   | 'messages'
   | 'fallback'
@@ -387,10 +383,10 @@ export function MejiroManuscriptEditor({
               title,
               subtitle: messages.manuscriptPreviewSubtitle,
               chapterNavMode: 'panel',
-              enableSurfaceTap: false,
             },
             previewProps ?? {},
           )}
+          features={{ surfaceTap: false, ...previewProps?.features }}
           manuscript={previewManuscript}
           dialect={dialect}
           fonts={fonts}

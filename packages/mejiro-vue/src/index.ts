@@ -16,6 +16,7 @@ export type {
   InlineAnnotation,
   ManuscriptChapter,
   MejiroErrorCode,
+  MejiroReaderFeatures,
   MejiroReaderPreferences,
   MejiroStorage,
   MejiroWarning,
@@ -26,6 +27,7 @@ export type {
   PageTurnEffect,
   PaperTexture,
   ReaderSelection,
+  ReaderSettings,
   ReadingAnchor,
   SelectionMenuItem,
   SelectionTrigger,
@@ -178,13 +180,19 @@ export { MejiroStats, type MejiroStatsProps } from './MejiroStats.js';
 export { MejiroToc, type MejiroTocProps } from './MejiroToc.js';
 export type {
   Annotation,
+  AnnotationsReaderProps,
   UseAnnotationsOptions,
   UseAnnotationsReturn,
 } from './useAnnotations.js';
 export { useAnnotations } from './useAnnotations.js';
 export type { UseAutoTurnOptions, UseAutoTurnReturn } from './useAutoTurn.js';
 export { useAutoTurn } from './useAutoTurn.js';
-export type { Bookmark, UseBookmarksOptions, UseBookmarksReturn } from './useBookmarks.js';
+export type {
+  Bookmark,
+  BookmarksReaderProps,
+  UseBookmarksOptions,
+  UseBookmarksReturn,
+} from './useBookmarks.js';
 export { useBookmarks } from './useBookmarks.js';
 export type {
   ChapterLayoutRecomputeOptions,
@@ -192,6 +200,7 @@ export type {
   UseChapterLayoutReturn,
 } from './useChapterLayout.js';
 export { useChapterLayout } from './useChapterLayout.js';
+export { useCompactViewport } from './useCompactViewport.js';
 export type {
   EditableEpubSelection,
   UseEditableEpubOptions,
@@ -238,6 +247,13 @@ export { usePageTurn } from './usePageTurn.js';
 export type { UseReadAloudOptions, UseReadAloudReturn } from './useReadAloud.js';
 export { useReadAloud } from './useReadAloud.js';
 export type {
+  ReaderSettingsReaderProps,
+  UseReaderSettingsOptions,
+  UseReaderSettingsReturn,
+} from './useReaderSettings.js';
+export { useReaderSettings } from './useReaderSettings.js';
+export type {
+  ReadingPositionReaderProps,
   UseReadingPositionOptions,
   UseReadingPositionReturn,
 } from './useReadingPosition.js';

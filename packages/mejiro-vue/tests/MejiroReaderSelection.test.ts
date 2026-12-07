@@ -246,9 +246,8 @@ describe('MejiroReader (Vue) — selection and page turn share no pointer', () =
     'pointer=%s press=%s enabled=%s effect=%s',
     async (pointerType, pressKind, enabled, effect, selected, turned) => {
       const m = await mountReader({
-        enableSelection: enabled,
+        features: { selection: enabled, surfaceTap: false },
         preferences: { turnEffect: effect },
-        enableSurfaceTap: false,
       });
       const origin = m.index();
       const el = m.content();
@@ -269,7 +268,7 @@ describe('MejiroReader (Vue) — selection and page turn share no pointer', () =
 });
 
 describe('MejiroReader (Vue) — selection menu', () => {
-  it('selects nothing and draws no handles without enableSelection', async () => {
+  it('selects nothing and draws no handles without features.selection', async () => {
     const m = await mountReader({ onAnnotationAdd: vi.fn() });
     await longPress(m, 105);
     expect(m.menu()).toBeNull();
@@ -278,8 +277,7 @@ describe('MejiroReader (Vue) — selection menu', () => {
 
   it('offers the built-in items in order, then the host actions minus reserved and repeated ids', async () => {
     const m = await mountReader({
-      enableSelection: true,
-      showSearch: true,
+      features: { selection: true, search: true },
       onAnnotationAdd: vi.fn(),
       selectionActions: [
         { id: 'dict', label: 'Dictionary' },
@@ -304,14 +302,14 @@ describe('MejiroReader (Vue) — selection menu', () => {
   });
 
   it('leaves out highlight, note and search without their hosts, and draws no swatches', async () => {
-    const m = await mountReader({ enableSelection: true });
+    const m = await mountReader({ features: { selection: true } });
     await longPress(m, 105);
     expect(m.items()).toEqual([enMessages.selectionCopy]);
     expect(m.swatches()).toHaveLength(0);
   });
 
   it('anchors the menu to the live selection, relative to the surface', async () => {
-    const m = await mountReader({ enableSelection: true });
+    const m = await mountReader({ features: { selection: true } });
     await longPress(m, 105);
     const anchorRect = {
       x: LIVE_BOX.left - SURFACE_BOX.left,
@@ -334,7 +332,7 @@ describe('MejiroReader (Vue) — selection menu', () => {
     const onAnnotationAdd = vi.fn();
     const colors = ['red', 'blue'];
     const m = await mountReader({
-      enableSelection: true,
+      features: { selection: true },
       onAnnotationAdd,
       highlightColors: colors,
     });
@@ -354,7 +352,11 @@ describe('MejiroReader (Vue) — selection menu', () => {
 
   it('falls back to the default colors for an empty highlightColors', async () => {
     const onAnnotationAdd = vi.fn();
-    const m = await mountReader({ enableSelection: true, onAnnotationAdd, highlightColors: [] });
+    const m = await mountReader({
+      features: { selection: true },
+      onAnnotationAdd,
+      highlightColors: [],
+    });
     await longPress(m, 105);
     expect(m.swatches()).toHaveLength(DEFAULT_HIGHLIGHT_COLORS.length);
     await chooseItem(m, enMessages.selectionHighlight);
@@ -365,7 +367,7 @@ describe('MejiroReader (Vue) — selection menu', () => {
 
   it('adds a highlight with a note from the note editor', async () => {
     const onAnnotationAdd = vi.fn();
-    const m = await mountReader({ enableSelection: true, onAnnotationAdd });
+    const m = await mountReader({ features: { selection: true }, onAnnotationAdd });
     await longPress(m, 105);
     await chooseItem(m, enMessages.selectionNote);
     expect(m.menu()).toBeNull();
@@ -390,7 +392,7 @@ describe('MejiroReader (Vue) — selection menu', () => {
   it('copies the selected text synchronously from the tap', async () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-    const m = await mountReader({ enableSelection: true });
+    const m = await mountReader({ features: { selection: true } });
     await longPress(m, 105);
     const item = [...m.container.querySelectorAll<HTMLElement>('.mejiro-selection-menu-item')].find(
       (b) => b.textContent === enMessages.selectionCopy,
@@ -409,7 +411,7 @@ describe('MejiroReader (Vue) — selection menu', () => {
       value: { writeText: vi.fn(() => Promise.reject(refusal)) },
     });
     const onError = vi.fn();
-    const m = await mountReader({ enableSelection: true, onError });
+    const m = await mountReader({ features: { selection: true }, onError });
     await longPress(m, 105);
     await chooseItem(m, enMessages.selectionCopy);
     expect(onError).toHaveBeenCalledTimes(1);
@@ -422,7 +424,7 @@ describe('MejiroReader (Vue) — selection menu', () => {
   it('reports a missing clipboard as an error', async () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
     const onError = vi.fn();
-    const m = await mountReader({ enableSelection: true, onError });
+    const m = await mountReader({ features: { selection: true }, onError });
     await longPress(m, 105);
     await chooseItem(m, enMessages.selectionCopy);
     expect(onError).toHaveBeenCalledTimes(1);
@@ -431,7 +433,7 @@ describe('MejiroReader (Vue) — selection menu', () => {
   });
 
   it('searches for the selected text', async () => {
-    const m = await mountReader({ enableSelection: true, showSearch: true });
+    const m = await mountReader({ features: { selection: true, search: true } });
     await longPress(m, 135);
     await chooseItem(m, enMessages.selectionSearch);
     const input = m.container.querySelector<HTMLInputElement>(
@@ -446,7 +448,7 @@ describe('MejiroReader (Vue) — selection menu', () => {
   it('hands a host action the selected text and its range', async () => {
     const onSelectionAction = vi.fn();
     const m = await mountReader({
-      enableSelection: true,
+      features: { selection: true },
       selectionActions: [{ id: 'dict', label: 'Dictionary' }],
       onSelectionAction,
     });
@@ -465,7 +467,7 @@ describe('MejiroReader (Vue) — selection menu', () => {
   });
 
   it('clears the selection when the menu is dismissed', async () => {
-    const m = await mountReader({ enableSelection: true });
+    const m = await mountReader({ features: { selection: true } });
     await longPress(m, 105);
     expect(m.liveRects().length).toBeGreaterThan(0);
     tick();
@@ -476,7 +478,7 @@ describe('MejiroReader (Vue) — selection menu', () => {
   });
 
   it('closes the selection and the menu when the page changes', async () => {
-    const m = await mountReader({ enableSelection: true });
+    const m = await mountReader({ features: { selection: true } });
     await longPress(m, 105);
     expect(m.menu()).not.toBeNull();
     m.handle().next();
@@ -512,7 +514,7 @@ describe('MejiroReader (Vue) — tapping a highlight', () => {
     const onAnnotationUpdate = vi.fn();
     const onAnnotationRemove = vi.fn();
     const m = await mountReader({
-      enableSelection: true,
+      features: { selection: true },
       annotations: ANNOTATIONS,
       onAnnotationUpdate,
       onAnnotationRemove,
@@ -534,7 +536,7 @@ describe('MejiroReader (Vue) — tapping a highlight', () => {
   it('edits the note of the tapped highlight', async () => {
     const onAnnotationUpdate = vi.fn();
     const m = await mountReader({
-      enableSelection: true,
+      features: { selection: true },
       annotations: ANNOTATIONS,
       onAnnotationUpdate,
     });
@@ -557,7 +559,7 @@ describe('MejiroReader (Vue) — tapping a highlight', () => {
 
   it('draws no remove button in the note editor without a removal listener', async () => {
     const m = await mountReader({
-      enableSelection: true,
+      features: { selection: true },
       annotations: ANNOTATIONS,
       onAnnotationUpdate: vi.fn(),
     });
@@ -570,7 +572,7 @@ describe('MejiroReader (Vue) — tapping a highlight', () => {
   it('removes the highlight from its note editor for a host that listens for removal', async () => {
     const onAnnotationRemove = vi.fn();
     const m = await mountReader({
-      enableSelection: true,
+      features: { selection: true },
       annotations: ANNOTATIONS,
       onAnnotationUpdate: vi.fn(),
       onAnnotationRemove,
@@ -590,7 +592,7 @@ describe('MejiroReader (Vue) — tapping a highlight', () => {
 
   it('offers only delete to a host that only removes', async () => {
     const m = await mountReader({
-      enableSelection: true,
+      features: { selection: true },
       annotations: ANNOTATIONS,
       onAnnotationRemove: vi.fn(),
     });
@@ -602,14 +604,14 @@ describe('MejiroReader (Vue) — tapping a highlight', () => {
   it('keeps the tap zone action for a highlight without an id or without handlers', async () => {
     const onAnnotationUpdate = vi.fn();
     const m = await mountReader({
-      enableSelection: true,
+      features: { selection: true },
       annotations: [{ ...ANNOTATIONS[0], id: undefined }],
       onAnnotationUpdate,
     });
     await tapHighlight(m);
     expect(m.menu()).toBeNull();
 
-    const bare = await mountReader({ enableSelection: true, annotations: ANNOTATIONS });
+    const bare = await mountReader({ features: { selection: true }, annotations: ANNOTATIONS });
     await tapHighlight(bare);
     expect(bare.menu()).toBeNull();
   });
@@ -633,7 +635,7 @@ describe('MejiroReader (Vue) — ordered ranges and placement', () => {
     const onSelectionAction = vi.fn();
     const onAnnotationAdd = vi.fn();
     const m = await mountReader({
-      enableSelection: true,
+      features: { selection: true },
       selectionActions: [{ id: 'dict', label: 'Dictionary' }],
       onSelectionAction,
       onAnnotationAdd,
@@ -658,7 +660,7 @@ describe('MejiroReader (Vue) — ordered ranges and placement', () => {
   });
 
   it('draws the menu and the note editor directly in the surface', async () => {
-    const m = await mountReader({ enableSelection: true, onAnnotationAdd: vi.fn() });
+    const m = await mountReader({ features: { selection: true }, onAnnotationAdd: vi.fn() });
     await longPress(m, 105);
     expect(m.menu()?.parentElement?.classList.contains('mejiro-reader-surface')).toBe(true);
     await chooseItem(m, enMessages.selectionNote);
@@ -666,7 +668,7 @@ describe('MejiroReader (Vue) — ordered ranges and placement', () => {
   });
 
   it('closes the note editor when the page changes', async () => {
-    const m = await mountReader({ enableSelection: true, onAnnotationAdd: vi.fn() });
+    const m = await mountReader({ features: { selection: true }, onAnnotationAdd: vi.fn() });
     await longPress(m, 105);
     await chooseItem(m, enMessages.selectionNote);
     expect(m.editor()).not.toBeNull();

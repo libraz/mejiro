@@ -296,3 +296,19 @@ describe('useBookmarks (Vue)', () => {
     unmount();
   });
 });
+
+describe('useBookmarks (Vue) — readerProps', () => {
+  it('binds the list and routes the reader events to add and remove', () => {
+    const { result, unmount } = withSetup(() =>
+      useBookmarks({ key: 'k', storage: memoryStorage() }),
+    );
+    expect(result.readerProps.value.bookmarks).toEqual([]);
+    result.readerProps.value.onBookmarkAdd(at(2));
+    expect(result.bookmarks.value).toHaveLength(1);
+    expect(result.readerProps.value.bookmarks).toEqual(result.bookmarks.value);
+    result.readerProps.value.onBookmarkRemove(result.bookmarks.value[0].id);
+    expect(result.bookmarks.value).toEqual([]);
+    expect(result.readerProps.value.bookmarks).toEqual([]);
+    unmount();
+  });
+});

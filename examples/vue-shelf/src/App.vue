@@ -101,7 +101,7 @@ function onPickFile(e: Event): void {
     v-else
     :epub="active.meta?.epub"
     :subtitle="active.author"
-    :enable-drop-zone="false"
+    :features="{ dropZone: false }"
   >
     <template #logo>
       <button type="button" class="back-btn" @click="activeId = null">← 本棚に戻る</button>

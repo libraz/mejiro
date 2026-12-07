@@ -100,7 +100,7 @@ describe('MejiroReader (React) — scroll mode page wiring', () => {
         epub={longEpub()}
         mode="scroll"
         title="T"
-        showImageOverlayButton
+        features={{ imageOverlayButton: true }}
         annotations={[
           {
             chapterIndex: 0,

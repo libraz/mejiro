@@ -91,7 +91,7 @@ import {
 import { MejiroSpread, type SelectionRect } from './MejiroSpread.js';
 import { MejiroStats } from './MejiroStats.js';
 import { blankFurniture, furnitureShowsClock } from './pageFurniture.js';
-import { mergeDefined } from './persistence.js';
+import { mergeDefined, sameSettingValue } from './persistence.js';
 import { createEventRegistry, type EventRegistry } from './readerEvents.js';
 import type { MejiroReaderEventMap, MejiroReaderHandle } from './readerHandle.js';
 import { createLifecycleTracker } from './readerLifecycle.js';
@@ -264,6 +264,8 @@ function MejiroReaderInner(
   const dialectProp = 'dialect' in props ? props.dialect : undefined;
   const {
     options: optionsProp,
+    onOptionsChange,
+    features,
     pageGeometry: pageGeometryProp,
     fonts,
     epub: epubProp,
@@ -278,7 +280,6 @@ function MejiroReaderInner(
     mode = 'paginated',
     spreadMode = 'double',
     fit = 'fill',
-    enableSurfaceTap = true,
     immersive = false,
     fallback,
     fetchOptions,
@@ -289,42 +290,45 @@ function MejiroReaderInner(
     title,
     subtitle,
     logo,
-    enableDropZone = false,
     chapterNavMode = 'select',
-    showSettings = true,
     renderSettings,
-    showImageOverlayButton = false,
-    showStats = false,
-    enableKeyboard = true,
-    showPageIndicator = true,
     pageNumbers = 'both',
     annotations,
     preferences: preferencesProp,
     onPreferencesChange,
     tapZones,
     pageFurniture,
-    showPageSlider = false,
-    enableChapterAdvance = false,
     onPageGeometryChange,
-    showBookmarks = false,
     bookmarks,
     onBookmarkAdd,
     onBookmarkRemove,
-    showSearch = false,
-    enableSelection = false,
     selectionActions,
     onSelectionAction,
     highlightColors,
     onAnnotationAdd,
     onAnnotationUpdate,
     onAnnotationRemove,
-    showAnnotationList = false,
-    showReadAloud = false,
     onLoad,
     onError,
     onPageRead,
     onChapterFinished,
   } = props;
+  const {
+    surfaceTap: enableSurfaceTap = true,
+    dropZone: enableDropZone = false,
+    settings: showSettings = true,
+    imageOverlayButton: showImageOverlayButton = false,
+    stats: showStats = false,
+    keyboard: enableKeyboard = true,
+    pageIndicator: showPageIndicator = true,
+    pageSlider: showPageSlider = false,
+    chapterAdvance: enableChapterAdvance = false,
+    bookmarks: showBookmarks = false,
+    search: showSearch = false,
+    selection: enableSelection = false,
+    annotationList: showAnnotationList = false,
+    readAloud: showReadAloud = false,
+  } = features ?? {};
 
   const anchorGiven = anchorProp != null;
   const anchorControlled = onAnchorChange !== undefined;
@@ -446,8 +450,18 @@ function MejiroReaderInner(
   });
   // Settles with the latest application (never rejects: failures go to onError).
   const lastApplyRef = useRef<Promise<void>>(Promise.resolve());
+  const optionsPropRef = useRef(optionsProp);
+  optionsPropRef.current = optionsProp;
+  const onOptionsChangeRef = useRef(onOptionsChange);
+  onOptionsChangeRef.current = onOptionsChange;
   const updateOptions = useCallback(
     (patch: BookOptionsPatch): Promise<void> => {
+      // A controlled `options` is only reported; the reader lays out what the host hands back.
+      const report = onOptionsChangeRef.current;
+      if (report) {
+        report({ ...optionsPropRef.current, ...patch });
+        return Promise.resolve();
+      }
       const applied = applyBookOptions(patch);
       lastApplyRef.current = applied;
       return applied;
@@ -1468,9 +1482,11 @@ function MejiroReaderInner(
   );
 
   const editable: EditableSettings = editableSettingsOf(bookOptions);
+  const editableRef = useRef(editable);
+  editableRef.current = editable;
   const applySettings = useCallback(
     (next: EditableSettings) => {
-      void updateOptions({
+      const patch: BookOptionsPatch = {
         fontFamily: next.fontFamily,
         fontSize: next.fontSize,
         lineSpacing: next.lineSpacing,
@@ -1478,7 +1494,17 @@ function MejiroReaderInner(
         enableHanging: next.enableHanging,
         letterSpacing: next.letterSpacing,
         showRuby: next.showRuby,
-      });
+      };
+      if (onOptionsChangeRef.current) {
+        // The panel reports every setting; a controlled host is told only the ones it changed.
+        for (const key of Object.keys(patch) as (keyof BookOptionsPatch)[]) {
+          if (sameSettingValue(patch[key], editableRef.current[key as keyof EditableSettings])) {
+            delete patch[key];
+          }
+        }
+        if (Object.keys(patch).length === 0) return;
+      }
+      void updateOptions(patch);
     },
     [updateOptions],
   );

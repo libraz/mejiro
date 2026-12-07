@@ -74,7 +74,7 @@ describe('MejiroEditor loading and preview', () => {
       <MejiroEditor
         epubUrl="/b.epub"
         fetchEpub={async () => bytes}
-        previewProps={{ theme: 'dark', title: 'Preview', showStats: true }}
+        previewProps={{ theme: 'dark', title: 'Preview', features: { stats: true } }}
       />,
     );
     await waitFor(() => expect(container.querySelector('.mejiro-reader')).not.toBeNull());
