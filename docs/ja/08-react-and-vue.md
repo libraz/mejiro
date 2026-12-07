@@ -93,6 +93,8 @@ reader.current?.goToSpread(12);
 | `goToAnchor` | `(anchor: ReadingAnchor) => Promise<void>` | `ReadingAnchor` へ、ページめくりのアニメーションなしで移動。章が異なれば章を切り替えてからアンカー解決。書籍の読み込み前に呼んだ場合は、読み込み後に適用されます。Promise は見開きが適用された時点で resolve し、アンカーの章や位置が書籍に存在しない場合は移動せずに resolve します。続けて別の `goToAnchor` が呼ばれた場合、先の Promise は即座に resolve（supersede）。アンマウント時も resolve するので `await` がハングしません。 |
 | `getAnchor` | `() => ReadingAnchor \| null` | 現在の見開きに表示中の本文の先頭の `ReadingAnchor`。レイアウト未確定時は `null`。画像がページ全体を覆っているときは、本文のある次のページから取ります。 |
 | `getVisibleRange` | `() => ReadingAnchorRange \| null` | 見開きに表示中のアンカー半開区間（`end` は本文のある次の見開きの本文先頭、なければ章末）。 |
+| `goBack` | `() => Promise<void>` | 直前の移動で離れた位置に戻り（[戻る](#戻る) を参照）、その位置を戻るスタックから取り除きます。`goToAnchor` と同じように解決し、戻る先がなければすぐに解決します。 |
+| `canGoBack` | `() => boolean` | `goBack` で戻れる位置があるかどうか。 |
 | `updateOptions` | `(patch: BookOptionsPatch) => Promise<void>` | フォントや行間などを実行時変更。再計測・再レイアウトを伴います。 |
 | `subscribe` | `(event, listener) => () => void` | ライフサイクルイベントを購読。返り値で解除。 |
 
@@ -237,6 +239,75 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({ turnEf
 #### ページめくりを自分で組む
 
 リーダーは、独自のリーダーでもそのまま使える部品から組み立てられています。`usePageTurn` はドラッグと着地を動かし、`turn`、`layerRef`、`handlers`、`start(direction)` を返します。`MejiroPageTurn` は生きた見開きを包む層を描き、行き先のページを `destination` に、見開きで `curl` を使うときはめくれる紙の面を `flap` に受け取ります。`useSpread().peek(index)` は、隣の位置に描くものを移動せずに返します。ホストは `onTurn` で位置を動かし（`goTo(index, { animate: false })`）、章の端を越える要求を `onBoundary` で受け取ります。残りは、`@libraz/mejiro/book` の `createReadingProgress` と組み合わせる `MejiroPageSlider`、`@libraz/mejiro/render` の `resolveTapZones` / `resolvePageFurniture` で賄えます。シグネチャは [API リファレンス](./10-api-reference.md) を参照してください。
+
+### しおり・検索・選択
+
+リーダーには、本の中を移動したり印を付けたりする道具もあります。しおり、すべての章の検索、移動した後に戻る操作、メニュー付きのテキスト選択、マーカーとメモの一覧です。どれも prop を指定するまで無効です。リーダー自身は何も保存せず、変更をコールバックで知らせます。一覧の永続化は `useBookmarks` / `useAnnotations` が受け持ちます:
+
+```tsx
+import { MejiroReader, useAnnotations, useBookmarks } from '@libraz/mejiro-react';
+
+function Reader({ bookId, epub }) {
+  const marks = useBookmarks({ key: `mejiro:bookmarks:${bookId}` });
+  const notes = useAnnotations({ key: `mejiro:ann:${bookId}` });
+  return (
+    <MejiroReader
+      epub={epub}
+      showBookmarks
+      bookmarks={marks.bookmarks}
+      onBookmarkAdd={marks.add}
+      onBookmarkRemove={marks.remove}
+      showSearch
+      showAnnotationList
+      enableSelection
+      annotations={notes.annotations}
+      onAnnotationAdd={notes.add}
+      onAnnotationUpdate={notes.update}
+      onAnnotationRemove={notes.remove}
+      selectionActions={[{ id: 'dictionary', label: 'Dictionary' }]}
+      onSelectionAction={(id, selection) => openDictionary(selection.text)}
+    />
+  );
+}
+```
+
+`showBookmarks`、`showSearch`、`showAnnotationList` はそれぞれヘッダにボタンを 1 つ足し、`title` がなくてもヘッダを描きます。3 つのボタンは 1 つのシート `aside.mejiro-reader-sheet` を切り替えて開きます。シートは紙面の横に出し、スマートフォン大のビューポートではリーダー全体に重ねます。閉じるボタンか Escape で閉じます。
+
+#### しおり
+
+しおりのシートは `bookmarks` を読む順に並べ、各行に章題と抜粋を出します。行を選ぶとその位置を開きます。`onBookmarkAdd` を渡すと、シートの先頭に表示中のページにしおりをはさむボタンが出ます。コールバックは、位置と、その位置の本文を `excerpt` に入れた `BookmarkInput` を受け取ります。`onBookmarkRemove` を渡すと、各行に削除ボタンが出ます。`useBookmarks` は並べ替えた一覧と、これらの props がそのまま受け取れる形の `add` / `remove` を返します。
+
+#### 検索
+
+検索のシートは、検索語が変わってから 200 ms 後に、すべての章を `searchBook` で検索します。IME の変換中は検索しません。全角と半角の英数字、カタカナとひらがなは互いに一致します。一致は段落をまたがず、ルビの読みは検索しません。各結果には章と前後の本文を出します。結果を選ぶとその位置を開き、次に移動するか別の結果を選ぶまで、一致箇所を CSS カスタムプロパティ `--mejiro-search-bg`（既定 `rgba(255, 138, 0, 0.4)`）で塗ります。
+
+#### 戻る
+
+ページスライダー・しおり・検索結果・マーカーの一覧・章ナビゲーションによる移動では、移動前に表示していた位置を戻るスタックに積みます。スタックは最大 20 件で、超えると古いものから捨てます。ページめくりと章送りでは積みません。スタックに位置がある間は、`showPageSlider` がなくても紙面の下のバーを描き、1 つ戻る `button.mejiro-reader-back` を置きます。ハンドルの `goBack()` と `canGoBack()` を使えば、ホスト側の操作からも同じことができます。本が変わるとスタックは空になります。
+
+#### テキスト選択とマーカー
+
+`enableSelection` は `mode="paginated"` で働きます。タッチ画面では、指を 0.5 秒動かさずに押し続けるとその位置の 1 文字を選択し、そのままドラッグすると選択が伸びます。先に動いた押下は従来どおりページをめくります。マウスは本文の上で押してドラッグすると選択になるので、マウスでのドラッグめくりは余白からしか始まりません。タップ領域とキーはそのまま使えます。選択の両端にはハンドルが付き、範囲を調整できます。
+
+選択を終えると、その上（入らなければ下）にメニューを出します:
+
+| 項目 | 出る条件 | 動作 |
+|---|---|---|
+| マーカー（色見本付き） | `onAnnotationAdd` がある | `onAnnotationAdd({ chapterIndex, start, end, color })`。色は選んだ色見本か `highlightColors` の先頭 |
+| メモ | `onAnnotationAdd` がある | メモの編集欄を開き、保存すると先頭の色で `note` 付きのマーカーを足す |
+| コピー | 常に | 本文をクリップボードに書く。拒否されたら `onError` に渡す |
+| 本文検索 | `showSearch` | 選択した本文を検索語にして検索のシートを開く |
+| `selectionActions` の項目 | 常に | `onSelectionAction(id, { text, range })` |
+
+メニューを閉じると選択も解除し、ページが変わると両方を閉じます。`id` を持つマーカーをタップすると、そのマーカーのメニューを出します。`onAnnotationUpdate` があれば色見本とメモ、`onAnnotationRemove` があれば削除が並びます。`id` のないマーカーは描きますが、タップしても反応しません。色見本は `highlightColors` で差し替えます（既定は `DEFAULT_HIGHLIGHT_COLORS`）。
+
+`showAnnotationList` で開くマーカーの一覧には、`annotations` のうち `id` を持つエントリを、色・章・本文・メモとともに並べます。行を選ぶとそのマーカーの位置を開き、`onAnnotationRemove` があれば各行に削除ボタンが出ます。
+
+表示する文字列は次の `MejiroMessages` のキーから取り、`messages` で上書きできます: `bookmarksButton`、`bookmarksTitle`、`bookmarkAdd`、`bookmarkRemove`、`bookmarksEmpty`、`searchButton`、`searchTitle`、`searchPlaceholder`、`searchEmpty`（`{query}`）、`searchResultCount`（`{count}`）、`notesButton`、`notesTitle`、`notesEmpty`、`annotationRemove`、`selectionHighlight`、`selectionNote`、`selectionCopy`、`selectionFind`、`selectionHandleStart`、`selectionHandleEnd`、`noteEditorPlaceholder`、`noteEditorSave`、`noteEditorCancel`、`goBack`、`closePanel`。
+
+#### パネルを自分で組む
+
+シートとメニューは、独自のリーダーでも使えるコンポーネントです。一覧には `MejiroBookmarkList`、`MejiroSearchPanel`、`MejiroAnnotationList` を、メニューには `@libraz/mejiro/render` の `placeMenu` で位置を決める `MejiroSelectionMenu` を、メモには `MejiroNoteEditor` を使います。`@libraz/mejiro/book` の `searchBook`、`textOfRange`、`excerptAt` は、章を組まずにソースを読みます。`MejiroSpread` に `selectionTrigger="long-press"`、`selection`、`onSelectionStart`、`onSelectionEnd`、`onHighlightSelect` を渡すと、リーダーと同じ選択の動きになります。props は [API リファレンス](./10-api-reference.md) を参照してください。
 
 ### MejiroPageView（推奨）
 
@@ -544,6 +615,37 @@ const preferences = ref<MejiroReaderPreferences>({ turnEffect: 'curl' });
     :page-furniture="{ header: { left: ['chapterTitle'], right: ['bookTitle'] } }"
     show-page-slider
     enable-chapter-advance
+  />
+</template>
+```
+
+[しおり・検索・選択](#しおり検索選択) も Vue で同じ props を取り、コールバックはイベントになります: `bookmark-add`、`bookmark-remove`、`selection-action`、`annotation-add`、`annotation-update`、`annotation-remove`。React でコールバックを渡したときだけ描く操作（追加・削除のボタン、マーカーとメモの項目、マーカーのメニュー）は、そのイベントを購読している間だけ描きます。`useBookmarks` と `useAnnotations` は一覧を ref で返します:
+
+```vue
+<script setup lang="ts">
+import { MejiroReader, useAnnotations, useBookmarks } from '@libraz/mejiro-vue';
+
+const props = defineProps<{ bookId: string; url: string }>();
+const marks = useBookmarks({ key: () => `mejiro:bookmarks:${props.bookId}` });
+const notes = useAnnotations({ key: () => `mejiro:ann:${props.bookId}` });
+const { bookmarks } = marks;
+const { annotations } = notes;
+</script>
+
+<template>
+  <MejiroReader
+    :epub-url="url"
+    show-bookmarks
+    :bookmarks="bookmarks"
+    show-search
+    show-annotation-list
+    enable-selection
+    :annotations="annotations"
+    @bookmark-add="marks.add"
+    @bookmark-remove="marks.remove"
+    @annotation-add="notes.add"
+    @annotation-update="notes.update"
+    @annotation-remove="notes.remove"
   />
 </template>
 ```
@@ -990,7 +1092,7 @@ function Reader({ bookId, epub }) {
 }
 ```
 
-`annotations` は `ReaderAnnotation`（`{ chapterIndex, start, end, color? }`）の配列です。Reader は現在の章のエントリだけを `ChapterLayout.selectionRects` でハイライト矩形に変換し、`MejiroSpread` に渡します。`storage` オプションは `useReadingPosition` と同じインターフェースなので、`localStorage` をサーバー側のストアに差し替えるだけで済みます。
+`annotations` は `ReaderAnnotation`（`{ chapterIndex, start, end, color?, id?, note? }`）の配列です。Reader は現在の章のエントリだけを `ChapterLayout.selectionRects` でハイライト矩形に変換し、`MejiroSpread` に渡します。タップや一覧の対象になるのは `id` を持つエントリだけです。`storage` オプションは `useReadingPosition` と同じインターフェースなので、`localStorage` をサーバー側のストアに差し替えるだけで済みます。紙面からマーカーやしおりを作成・編集・削除できるようにするには、[しおり・検索・選択](#しおり検索選択) のコールバックを結びます。`useBookmarks` は同じオプションでしおりを保存し、下と同じ `onBookmarksChange` / `serializeBookmarks` の組み合わせが使えます。
 
 サーバーと非同期に同期するには、`onAnnotationsChange` で変更を 1 件ずつ転送します。`onAnnotationsChange` は `add` / `remove` / `update` / `clear` の直後に同期的に呼ばれ、初回のハイドレーションと `key` の変更では呼ばれません。空のリストへの `clear()` は何もせず、`onAnnotationsChange` も呼ばれません。読書位置と同様に、送信するバイト列は `serializeAnnotations` で作ってください。次回の訪問時に `parseAnnotations` がそのまま受け付けます。
 

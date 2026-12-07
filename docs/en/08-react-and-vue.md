@@ -95,6 +95,8 @@ reader.current?.goToSpread(12);
 | `goToAnchor` | `(anchor: ReadingAnchor) => Promise<void>` | Navigate to a `ReadingAnchor`, without the page-turn animation; switches chapters first if needed. A call made before the book has loaded is applied once it has. The promise resolves once the spread is applied, or without moving when the anchor's chapter or position does not exist in the book. If a later `goToAnchor` supersedes the previous call, the earlier promise resolves immediately. The promise also resolves on unmount so `await` cannot hang. |
 | `getAnchor` | `() => ReadingAnchor \| null` | Anchor at the start of the text on the current spread, or `null` before layout is ready. When an image covers a whole page, the anchor comes from the next page with text. |
 | `getVisibleRange` | `() => ReadingAnchorRange \| null` | Half-open anchor range visible on the current spread; `end` points at the start of the text on the next spread that has any (or the end of the chapter). |
+| `goBack` | `() => Promise<void>` | Return to the position left by the latest jump (see [Going back](#going-back)) and drop it from the back stack. Resolves like `goToAnchor`, and at once when there is nothing to return to. |
+| `canGoBack` | `() => boolean` | Whether `goBack` has a position to return to. |
 | `updateOptions` | `(patch: BookOptionsPatch) => Promise<void>` | Change fonts / sizes at runtime; re-measures and re-lays out asynchronously. |
 | `subscribe` | `(event, listener) => () => void` | Subscribe to a lifecycle event; the returned function detaches the listener. |
 
@@ -239,6 +241,75 @@ By default a turn stops at the chapter edge. With `enableChapterAdvance`, a forw
 #### Building a page turn yourself
 
 The reader is assembled from parts a custom reader can use directly. `usePageTurn` runs the drag and the settle and returns `turn`, `layerRef`, `handlers` and `start(direction)`; `MejiroPageTurn` draws the layer around the live spread, with the destination page in `destination` and, for `curl` on a spread, the face of the turning sheet in `flap`; `useSpread().peek(index)` returns what to draw for a neighbouring index without moving to it. `onTurn` is where the host moves its index (`goTo(index, { animate: false })`), and `onBoundary` receives a request past the chapter edge. `MejiroPageSlider` with `createReadingProgress` from `@libraz/mejiro/book`, and `resolveTapZones` / `resolvePageFurniture` from `@libraz/mejiro/render`, cover the rest. See the [API reference](./10-api-reference.md) for their signatures.
+
+### Bookmarks, search and selection
+
+The reader also carries the tools for moving around a book and marking it: bookmarks, a search over every chapter, a way back after a jump, text selection with a menu, and a list of highlights and notes. Each is off until its prop is set. The reader stores nothing itself; it reports each change through a callback, and `useBookmarks` / `useAnnotations` persist the lists:
+
+```tsx
+import { MejiroReader, useAnnotations, useBookmarks } from '@libraz/mejiro-react';
+
+function Reader({ bookId, epub }) {
+  const marks = useBookmarks({ key: `mejiro:bookmarks:${bookId}` });
+  const notes = useAnnotations({ key: `mejiro:ann:${bookId}` });
+  return (
+    <MejiroReader
+      epub={epub}
+      showBookmarks
+      bookmarks={marks.bookmarks}
+      onBookmarkAdd={marks.add}
+      onBookmarkRemove={marks.remove}
+      showSearch
+      showAnnotationList
+      enableSelection
+      annotations={notes.annotations}
+      onAnnotationAdd={notes.add}
+      onAnnotationUpdate={notes.update}
+      onAnnotationRemove={notes.remove}
+      selectionActions={[{ id: 'dictionary', label: 'Dictionary' }]}
+      onSelectionAction={(id, selection) => openDictionary(selection.text)}
+    />
+  );
+}
+```
+
+`showBookmarks`, `showSearch` and `showAnnotationList` each add a header button, and the header is drawn for them even without a `title`. The three open one sheet, `aside.mejiro-reader-sheet`, one at a time: beside the page, or over the whole reader on a phone-sized viewport. Its close button and Escape close it.
+
+#### Bookmarks
+
+The bookmark sheet lists `bookmarks` in reading order, each row showing the chapter title and an excerpt; selecting a row opens that position. With `onBookmarkAdd`, the top of the sheet has a button that bookmarks the page on screen: the callback receives a `BookmarkInput` holding the position and, as `excerpt`, the text there. With `onBookmarkRemove`, each row has a remove button. `useBookmarks` returns the sorted list and `add` / `remove` in the shape these props take.
+
+#### Search
+
+The search sheet runs `searchBook` over every chapter 200 ms after the query changes, and not while an input method is composing. Full-width and half-width letters and digits match each other, as do katakana and hiragana; a match never spans two paragraphs, and ruby readings are not searched. Each hit shows its chapter and the text around it. Selecting one opens it and marks the match with the `--mejiro-search-bg` custom property (`rgba(255, 138, 0, 0.4)` by default) until the next move or the next hit.
+
+#### Going back
+
+A jump from the page slider, a bookmark, a search hit, the highlight list or the chapter navigation pushes the position on screen onto a back stack of up to 20 positions, dropping the oldest. Page turns and chapter advance do not. While the stack holds a position, the reader draws the bar under the pages, even without `showPageSlider`, with a `button.mejiro-reader-back` that returns one step. `goBack()` and `canGoBack()` on the handle do the same from the host's own controls. A new book clears the stack.
+
+#### Text selection and highlights
+
+`enableSelection` works in `mode="paginated"`. On a touch screen, holding a finger still for half a second selects the character under it, and dragging extends the selection; a press that moves first turns the page as before. A mouse selects by pressing and dragging on the text, so a mouse drag turns the page only from the margins, while the tap zones and keys keep working. Handles at both ends adjust the range.
+
+When the selection ends, a menu opens above it, or below when there is no room:
+
+| Item | Shown when | Action |
+|---|---|---|
+| Highlight, with color swatches | `onAnnotationAdd` is given | `onAnnotationAdd({ chapterIndex, start, end, color })`, with the swatch picked or the first of `highlightColors` |
+| Note | `onAnnotationAdd` is given | Opens a note editor; saving adds a highlight in the first color with the `note` |
+| Copy | always | Writes the text to the clipboard; a refusal goes to `onError` |
+| Search text | `showSearch` | Opens the search sheet with the selected text as the query |
+| `selectionActions` items | always | `onSelectionAction(id, { text, range })` |
+
+Closing the menu clears the selection, and a page change closes both. A tap on a highlight that has an `id` opens a menu for that highlight: the swatches and Note with `onAnnotationUpdate`, Delete with `onAnnotationRemove`. A highlight without an `id` is drawn but does not respond to a tap. `highlightColors` replaces the swatches (`DEFAULT_HIGHLIGHT_COLORS` by default).
+
+The highlight list opened by `showAnnotationList` shows each `annotations` entry that has an `id`, with its color, chapter, text and note. Selecting a row opens the highlight; with `onAnnotationRemove`, each row has a remove button.
+
+The labels come from these `MejiroMessages` keys, which `messages` overrides: `bookmarksButton`, `bookmarksTitle`, `bookmarkAdd`, `bookmarkRemove`, `bookmarksEmpty`, `searchButton`, `searchTitle`, `searchPlaceholder`, `searchEmpty` (`{query}`), `searchResultCount` (`{count}`), `notesButton`, `notesTitle`, `notesEmpty`, `annotationRemove`, `selectionHighlight`, `selectionNote`, `selectionCopy`, `selectionFind`, `selectionHandleStart`, `selectionHandleEnd`, `noteEditorPlaceholder`, `noteEditorSave`, `noteEditorCancel`, `goBack` and `closePanel`.
+
+#### Building the panels yourself
+
+The sheets and the menu are components a custom reader can use: `MejiroBookmarkList`, `MejiroSearchPanel` and `MejiroAnnotationList` for the lists, `MejiroSelectionMenu` placed with `placeMenu` from `@libraz/mejiro/render`, and `MejiroNoteEditor`. `searchBook`, `textOfRange` and `excerptAt` from `@libraz/mejiro/book` read the chapter sources without laying them out. On `MejiroSpread`, `selectionTrigger="long-press"`, `selection`, `onSelectionStart`, `onSelectionEnd` and `onHighlightSelect` give the same selection behaviour as the reader. See the [API reference](./10-api-reference.md) for their props.
 
 ### MejiroPageView (Recommended)
 
@@ -546,6 +617,37 @@ const preferences = ref<MejiroReaderPreferences>({ turnEffect: 'curl' });
     :page-furniture="{ header: { left: ['chapterTitle'], right: ['bookTitle'] } }"
     show-page-slider
     enable-chapter-advance
+  />
+</template>
+```
+
+[Bookmarks, search and selection](#bookmarks-search-and-selection) take the same props in Vue, and the callbacks are events: `bookmark-add`, `bookmark-remove`, `selection-action`, `annotation-add`, `annotation-update` and `annotation-remove`. A control that React draws only when its callback is given — the add and remove buttons, the highlight and note items, the highlight menu — is drawn while the event is listened to. `useBookmarks` and `useAnnotations` return their lists as refs:
+
+```vue
+<script setup lang="ts">
+import { MejiroReader, useAnnotations, useBookmarks } from '@libraz/mejiro-vue';
+
+const props = defineProps<{ bookId: string; url: string }>();
+const marks = useBookmarks({ key: () => `mejiro:bookmarks:${props.bookId}` });
+const notes = useAnnotations({ key: () => `mejiro:ann:${props.bookId}` });
+const { bookmarks } = marks;
+const { annotations } = notes;
+</script>
+
+<template>
+  <MejiroReader
+    :epub-url="url"
+    show-bookmarks
+    :bookmarks="bookmarks"
+    show-search
+    show-annotation-list
+    enable-selection
+    :annotations="annotations"
+    @bookmark-add="marks.add"
+    @bookmark-remove="marks.remove"
+    @annotation-add="notes.add"
+    @annotation-update="notes.update"
+    @annotation-remove="notes.remove"
   />
 </template>
 ```
@@ -1009,7 +1111,7 @@ function Reader({ bookId, epub }) {
 }
 ```
 
-`annotations` is an array of `ReaderAnnotation` (`{ chapterIndex, start, end, color? }`). The Reader filters by current chapter, computes highlight rectangles via `ChapterLayout.selectionRects`, and forwards them to `MejiroSpread`. The `storage` option follows the same interface as `useReadingPosition`, so swapping `localStorage` for a server-backed store is a drop-in change.
+`annotations` is an array of `ReaderAnnotation` (`{ chapterIndex, start, end, color?, id?, note? }`). The Reader filters by current chapter, computes highlight rectangles via `ChapterLayout.selectionRects`, and forwards them to `MejiroSpread`. An entry needs its `id` to be tapped or listed. The `storage` option follows the same interface as `useReadingPosition`, so swapping `localStorage` for a server-backed store is a drop-in change. To let the reader create, edit and delete highlights and bookmarks from the page, wire the callbacks shown in [Bookmarks, search and selection](#bookmarks-search-and-selection); `useBookmarks` stores bookmarks with the same options and the same `onBookmarksChange` / `serializeBookmarks` pattern as below.
 
 For asynchronous server sync, use `onAnnotationsChange` to forward each mutation (it fires synchronously after `add` / `remove` / `update` / `clear` and never on initial hydration or `key` changes; `clear()` on an empty list is a no-op and does not fire it). As with the reading position, send the bytes produced by `serializeAnnotations` so `parseAnnotations` accepts them on the next visit:
 
