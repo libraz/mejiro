@@ -56,7 +56,7 @@ import { MejiroReader } from '@libraz/mejiro-react';
 
 #### 読書位置の props
 
-`chapterIndex`、`spreadIndex`、`anchor` はリーダーを開く位置を決めます。対応するハンドラ（`onChapterIndexChange`、`onSpreadIndexChange`、`onAnchorChange`）を渡すと、その値は controlled になります。リーダーは移動のたびにハンドラで報告し、prop が示す位置を表示します。ハンドラがなければ、prop は開始位置にすぎません。`anchor` を渡すと章と見開きは `anchor` で決まり、3 つのハンドラのどれか 1 つを渡した時点で、リーダーはその位置を保ちます。
+`chapterIndex`、`spreadIndex`、`anchor` はリーダーを開く位置を決めます。対応するハンドラ（`onChapterIndexChange`、`onSpreadIndexChange`、`onAnchorChange`）を渡すと、その値は controlled になります。リーダーは移動のたびにハンドラで報告し、prop が示す位置を表示します。ハンドラがなければ、prop は開始位置にすぎません。`anchor` を渡すと章と見開きは `anchor` で決まり、3 つのハンドラのどれか 1 つを渡した時点で、リーダーはその位置を保ちます。controlled な `spreadIndex` は、章や本が変わっても、その先の見開き数に収めたうえで効き続けます。ホストが prop を変えて起こした移動は、ハンドラには返しません。ホストが移動を受け入れなかった場合、ハンドラには要求された位置が届いていて、prop の位置へ戻る動きは報告しません。
 
 - `spreadIndex` は単ページ表示でも常に章レイアウト上の見開きを数えます。単ページ表示で `spreadIndex` だけを渡すと、その見開きの右ページ（読み順で先）を開きます。1 つの見開きの中で右ページから左ページへ送っても見開きは変わらないので、`onSpreadIndexChange` は発火しません。ページ単位で追従したいときは `onAnchorChange` を使ってください。
 - `anchor`（`ReadingAnchor`）は `chapterIndex` と `spreadIndex` に優先し、見開きの番号と違って再レイアウトしても失われません。
