@@ -18,12 +18,14 @@ export interface MejiroNoteEditorProps extends ComponentPropsWithoutRef<'div'> {
   onNoteSave: (note: string) => void;
   /** Called on Cancel or Escape; the edit is dropped. */
   onCancel: () => void;
+  /** Id of the annotation whose note is edited; reported back by `onAnnotationRemove`. */
+  annotationId?: string;
   /**
-   * When given, a delete button is drawn and calls it. It is meant to delete
-   * the highlight the note belongs to; to clear only the note, save an empty
-   * text.
+   * Called with `annotationId` when the delete button is pressed; the button is
+   * drawn only when both are given. It is meant to delete the highlight the
+   * note belongs to; to clear only the note, save an empty text.
    */
-  onAnnotationRemove?: () => void;
+  onAnnotationRemove?: (id: string) => void;
 }
 
 /** True while an input method is composing, when keys belong to the composition. */
@@ -38,7 +40,7 @@ function composing(e: ReactKeyboardEvent): boolean {
  */
 export const MejiroNoteEditor = forwardRef<HTMLDivElement, MejiroNoteEditorProps>(
   function MejiroNoteEditor(
-    { note, onNoteSave, onCancel, onAnnotationRemove, className, ...rest },
+    { note, onNoteSave, onCancel, annotationId, onAnnotationRemove, className, ...rest },
     ref,
   ): ReactNode {
     const messages = useI18n();
@@ -81,8 +83,8 @@ export const MejiroNoteEditor = forwardRef<HTMLDivElement, MejiroNoteEditorProps
           onKeyDown={handleKeyDown}
         />
         <div className="mejiro-note-editor-actions">
-          {onAnnotationRemove && (
-            <button type="button" onClick={onAnnotationRemove}>
+          {annotationId !== undefined && onAnnotationRemove && (
+            <button type="button" onClick={() => onAnnotationRemove(annotationId)}>
               {messages.annotationRemove}
             </button>
           )}

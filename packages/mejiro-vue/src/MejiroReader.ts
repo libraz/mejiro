@@ -544,6 +544,12 @@ export interface MejiroReaderEventMap {
   chapterFinished: (payload: MejiroReaderChapterFinishedEvent) => void;
 }
 
+/** Slot payload passed to the `dropZone` slot of {@link MejiroReader}. */
+export interface MejiroReaderDropZoneSlot {
+  /** Opens a picked file as the reader's book; resolves `null` when it cannot be read. */
+  load: (file: File) => Promise<EpubBook | null>;
+}
+
 /**
  * Slot payload passed to the `settings` slot.
  *
@@ -797,27 +803,38 @@ export interface MejiroReaderCommonProps {
    */
   preferences?: MejiroReaderPreferences;
   /**
-   * Width and actions of the tap zones over the page. Defaults follow the
-   * book's page progression direction.
+   * Width and actions of the left, right and center tap zones of the page.
+   * Omitted fields follow the book's page progression: the left zone turns to
+   * the next page in a right-to-left book, the center toggles the chrome.
    */
   tapZones?: MejiroTapZones;
-  /** Header and footer items drawn on each page; absent, the default running heads are drawn. */
+  /**
+   * Items printed in the header and footer margins of each page (book title,
+   * chapter title, page number, pages left, percent read, clock). A declared
+   * header replaces the default running head; without it the default running
+   * head is drawn.
+   */
   pageFurniture?: MejiroPageFurniture;
-  /** Show the reading-position slider in a bar below the book. @defaultValue false */
+  /**
+   * Show a reading-position slider over the whole book in a bar under the
+   * pages. Releasing it opens the chosen position. @defaultValue false
+   */
   showPageSlider?: boolean;
   /**
-   * Turning past the last page of a chapter opens the next chapter at its start,
-   * and turning back from the first page opens the previous one at its end.
+   * Let page turns cross chapters: a next turn on the last page opens the next
+   * chapter at its start, a previous turn on the first page opens the previous
+   * chapter at its end. Without it a turn stops at the chapter edge.
    * @defaultValue false
    */
   enableChapterAdvance?: boolean;
   /**
-   * Show a header button opening the bookmarks panel: an add button for the
-   * page on screen (reported through `bookmark-add`) and the list of `bookmarks`.
-   * Draws the header even without a `title` or `logo`. @defaultValue false
+   * Show a header button that opens the bookmarks panel: the listed `bookmarks`,
+   * and a button that bookmarks the current page when `bookmark-add` has a
+   * listener. Draws the header even without a `title` or `logo`.
+   * @defaultValue false
    */
   showBookmarks?: boolean;
-  /** Bookmarks listed in the bookmarks panel. @defaultValue [] */
+  /** Bookmarks listed in the bookmarks panel. Pair with `useBookmarks`. @defaultValue `[]` */
   bookmarks?: readonly Bookmark[];
   /**
    * Show a header button opening the whole-book search panel, which searches
@@ -838,7 +855,8 @@ export interface MejiroReaderCommonProps {
    * on the page, or a mouse press, starts a selection whose menu offers
    * highlight, note, copy, search (with `showSearch`) and `selectionActions`.
    * A press that moves first still turns the page. Tapping a highlight that has
-   * an `id` opens its menu. @defaultValue false
+   * an `id` opens its menu when an `annotation-update` or `annotation-remove`
+   * listener is given. @defaultValue false
    */
   enableSelection?: boolean;
   /**
@@ -854,10 +872,11 @@ export interface MejiroReaderCommonProps {
    */
   highlightColors?: readonly string[];
   /**
-   * Show read-aloud buttons in the bar below the book. Reading starts at the
-   * position on screen, marks the sentence spoken, follows it across pages and
-   * goes on into the next chapter. Disabled where speech synthesis is missing.
-   * @defaultValue false
+   * Show read-aloud buttons (start, pause, stop) in a bar under the pages.
+   * Reading starts at the top of the page on screen, marks the sentence being
+   * spoken with `--mejiro-speech-bg`, follows it across pages and continues
+   * into the next chapter. Where the browser cannot speak, the start button is
+   * disabled. @defaultValue false
    */
   showReadAloud?: boolean;
 }
@@ -1056,20 +1075,39 @@ export const MejiroReader = defineComponent({
       type: Object as PropType<MejiroReaderPreferences>,
       default: undefined,
     },
-    /** Width and actions of the tap zones; defaults follow the page progression direction. */
+    /**
+     * Width and actions of the left, right and center tap zones of the page.
+     * Omitted fields follow the book's page progression: the left zone turns to
+     * the next page in a right-to-left book, the center toggles the chrome.
+     */
     tapZones: { type: Object as PropType<MejiroTapZones>, default: undefined },
-    /** Header and footer items drawn on each page; absent, the default running heads are drawn. */
+    /**
+     * Items printed in the header and footer margins of each page (book title,
+     * chapter title, page number, pages left, percent read, clock). A declared
+     * header replaces the default running head; without it the default running
+     * head is drawn.
+     */
     pageFurniture: { type: Object as PropType<MejiroPageFurniture>, default: undefined },
-    /** Show the reading-position slider in a bar below the book. @defaultValue false */
+    /**
+     * Show a reading-position slider over the whole book in a bar under the
+     * pages. Releasing it opens the chosen position. @defaultValue false
+     */
     showPageSlider: { type: Boolean, default: false },
-    /** Turn across chapter boundaries into the next or previous chapter. @defaultValue false */
+    /**
+     * Let page turns cross chapters: a next turn on the last page opens the next
+     * chapter at its start, a previous turn on the first page opens the previous
+     * chapter at its end. Without it a turn stops at the chapter edge.
+     * @defaultValue false
+     */
     enableChapterAdvance: { type: Boolean, default: false },
     /**
-     * Show the bookmarks button and panel. Draws the header even without a
-     * `title` or `logo`. @defaultValue false
+     * Show a header button that opens the bookmarks panel: the listed
+     * `bookmarks`, and a button that bookmarks the current page when
+     * `bookmark-add` has a listener. Draws the header even without a `title` or
+     * `logo`. @defaultValue false
      */
     showBookmarks: { type: Boolean, default: false },
-    /** Bookmarks listed in the bookmarks panel. @defaultValue [] */
+    /** Bookmarks listed in the bookmarks panel. Pair with `useBookmarks`. @defaultValue `[]` */
     bookmarks: { type: Array as PropType<readonly Bookmark[]>, default: () => [] },
     /**
      * Show the whole-book search button and panel; the hit the user picks is
@@ -1087,7 +1125,9 @@ export const MejiroReader = defineComponent({
     /**
      * Let the reader select text in `paginated` mode: a touch or pen held still,
      * or a mouse press, starts a selection with a menu of actions. A press that
-     * moves first still turns the page. @defaultValue false
+     * moves first still turns the page. Tapping a highlight that has an `id`
+     * opens its menu when an `annotation-update` or `annotation-remove`
+     * listener is given. @defaultValue false
      */
     enableSelection: { type: Boolean, default: false },
     /** Host-defined selection menu items, reported through `selection-action`. @defaultValue [] */
@@ -1101,7 +1141,13 @@ export const MejiroReader = defineComponent({
      * @defaultValue `DEFAULT_HIGHLIGHT_COLORS`
      */
     highlightColors: { type: Array as PropType<readonly string[]>, default: undefined },
-    /** Show read-aloud buttons in the bar below the book. @defaultValue false */
+    /**
+     * Show read-aloud buttons (start, pause, stop) in a bar under the pages.
+     * Reading starts at the top of the page on screen, marks the sentence being
+     * spoken with `--mejiro-speech-bg`, follows it across pages and continues
+     * into the next chapter. Where the browser cannot speak, the start button is
+     * disabled. @defaultValue false
+     */
     showReadAloud: { type: Boolean, default: false },
   },
   emits: {
@@ -1151,7 +1197,7 @@ export const MejiroReader = defineComponent({
     /** Replaces the logo in the header. */
     logo?: () => VNode[];
     /** Replaces the file drop zone; `load` opens a picked file. */
-    dropZone?: (slot: { load: (file: File) => Promise<EpubBook | null> }) => VNode[];
+    dropZone?: (slot: MejiroReaderDropZoneSlot) => VNode[];
     /** Shown while the layout is not ready. */
     fallback?: () => VNode[];
     /** Replaces the loading message. */
@@ -2023,13 +2069,20 @@ export const MejiroReader = defineComponent({
     });
     onBeforeUnmount(stopClock);
 
+    /** Furniture of a page the spread leaves blank: the declared lines, with no text. */
+    function blankFurniture(furniture: MejiroPageFurniture): ResolvedPageFurniture {
+      const empty = { left: '', right: '' };
+      return { header: furniture.header ? empty : null, footer: furniture.footer ? empty : null };
+    }
+
     /** Header and footer text of page `pageIndex` of the layout, when `pageFurniture` is given. */
     function furnitureOf(pageIndex: number): ResolvedPageFurniture | undefined {
       const furniture = props.pageFurniture;
       const layout = layoutCtx.layout.value;
       const book = epub.epub.value;
       const pageCount = spreadCtx.pageCount.value;
-      if (!(furniture && layout && book) || pageIndex >= pageCount) return undefined;
+      if (!(furniture && layout && book)) return undefined;
+      if (pageIndex >= pageCount) return blankFurniture(furniture);
       const anchor = layout.anchorAt(spreadOfPage(pageIndex), { side: sideOfPage(pageIndex) });
       const model = progress.value;
       return resolvePageFurniture(furniture, {
@@ -2429,6 +2482,7 @@ export const MejiroReader = defineComponent({
       return h(MejiroNoteEditor, {
         key: `note-${noteSeq}`,
         note: draft.kind === 'edit' ? draft.note : '',
+        annotationId: draft.kind === 'edit' ? draft.id : undefined,
         onNoteSave: (note: string) => saveNote(draft, note),
         onCancel: () => {
           noteDraft.value = null;
@@ -2436,9 +2490,9 @@ export const MejiroReader = defineComponent({
         ...(removeId === null
           ? {}
           : {
-              onAnnotationRemove: () => {
+              onAnnotationRemove: (id: string) => {
                 noteDraft.value = null;
-                emit('annotation-remove', removeId);
+                emit('annotation-remove', id);
               },
             }),
       });

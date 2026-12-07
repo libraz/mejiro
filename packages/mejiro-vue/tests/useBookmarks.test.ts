@@ -229,4 +229,41 @@ describe('useBookmarks (Vue)', () => {
     expect(result.bookmarks.value).toHaveLength(1);
     unmount();
   });
+
+  it('add() stores only what the parser keeps: empty id, bad createdAt and fractional positions are normalised', () => {
+    vi.setSystemTime(new Date(1_700_000_000_000));
+    const storage = memoryStorage();
+    const { result, unmount } = withSetup(() => useBookmarks({ key: 'k', storage }));
+    const a = result.add({ id: '', chapterIndex: 0, paragraphIndex: 2.7, charIndex: -1 });
+    const b = result.add({
+      id: 'b',
+      createdAt: Number.NaN,
+      chapterIndex: Number.NaN,
+      paragraphIndex: 0,
+      charIndex: 3.9,
+    });
+    expect(a.id).not.toBe('');
+    expect(a).toMatchObject({ paragraphIndex: 2, charIndex: 0 });
+    expect(b).toMatchObject({ createdAt: 1_700_000_000_000, chapterIndex: 0, charIndex: 3 });
+    vi.runAllTimers();
+    expect(ids(parseBookmarks(storage.data.get('k') ?? null) ?? []).sort()).toEqual(
+      [a.id, 'b'].sort(),
+    );
+    unmount();
+  });
+
+  it('update() floors and clamps positions so the entry survives a reload', () => {
+    const storage = memoryStorage();
+    storage.setItem('k', stored(bm('a', 1, 1, 1)));
+    const { result, unmount } = withSetup(() => useBookmarks({ key: 'k', storage }));
+    result.update('a', { chapterIndex: 2.5, paragraphIndex: -4, charIndex: Number.NaN });
+    expect(result.bookmarks.value[0]).toMatchObject({
+      chapterIndex: 2,
+      paragraphIndex: 0,
+      charIndex: 0,
+    });
+    vi.runAllTimers();
+    expect(parseBookmarks(storage.data.get('k') ?? null)).toEqual(result.bookmarks.value);
+    unmount();
+  });
 });

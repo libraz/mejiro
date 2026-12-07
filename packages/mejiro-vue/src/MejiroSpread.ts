@@ -50,6 +50,14 @@ import { hasVnodeListener } from './vnodeListener.js';
 
 export type { PageHeaderData };
 
+/** Slot payload passed to the `pageHeader` slot of {@link MejiroSpread}. */
+export interface MejiroSpreadPageHeaderSlot {
+  /** Which page of the spread the header belongs to. */
+  side: 'right' | 'left';
+  /** Running-head data of that page. */
+  header: PageHeaderData;
+}
+
 /**
  * A highlighted character box, as `ChapterLayout.selectionRects` returns it,
  * optionally with its own fill colour.
@@ -329,7 +337,7 @@ export const MejiroSpread = defineComponent({
   },
   slots: Object as SlotsType<{
     /** Custom renderer for one page's header; takes precedence over furniture headers. */
-    pageHeader?: (slot: { side: 'right' | 'left'; header: PageHeaderData }) => VNode[];
+    pageHeader?: (slot: MejiroSpreadPageHeaderSlot) => VNode[];
     /** Custom indicator placed inside the spread (e.g. `MejiroPageIndicator`). */
     indicator?: () => VNode[];
   }>,

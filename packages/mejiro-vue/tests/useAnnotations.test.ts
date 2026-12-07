@@ -541,3 +541,51 @@ describe('useAnnotations (Vue) — plain payloads and clear', () => {
     unmount();
   });
 });
+
+describe('useAnnotations (Vue) — stored shape', () => {
+  it('add() stores only what the parser keeps', () => {
+    vi.setSystemTime(new Date(1_700_000_000_000));
+    const storage = memoryStorage();
+    const { result, unmount } = withSetup(() => useAnnotations({ key: 'k', storage }));
+    const added = result.add({
+      id: '',
+      createdAt: Number.POSITIVE_INFINITY,
+      chapterIndex: 1.5,
+      start: { paragraphIndex: 2.7, charIndex: -1 },
+      end: { paragraphIndex: 3, charIndex: Number.NaN },
+    });
+    expect(added.id).not.toBe('');
+    expect(added).toMatchObject({
+      createdAt: 1_700_000_000_000,
+      chapterIndex: 1,
+      start: { paragraphIndex: 2, charIndex: 0 },
+      end: { paragraphIndex: 3, charIndex: 0 },
+    });
+    vi.runAllTimers();
+    expect(parseAnnotations(storage.data.get('k') ?? null)).toEqual([added]);
+    unmount();
+  });
+
+  it('update() floors and clamps positions so the entry survives a reload', () => {
+    const storage = memoryStorage();
+    const { result, unmount } = withSetup(() => useAnnotations({ key: 'k', storage }));
+    const { id } = result.add({
+      chapterIndex: 0,
+      start: { paragraphIndex: 0, charIndex: 0 },
+      end: { paragraphIndex: 0, charIndex: 3 },
+    });
+    result.update(id, {
+      chapterIndex: -2,
+      start: { paragraphIndex: 1.9, charIndex: Number.NaN },
+      end: { paragraphIndex: 4.2, charIndex: 5.5 },
+    });
+    expect(result.annotations.value[0]).toMatchObject({
+      chapterIndex: 0,
+      start: { paragraphIndex: 1, charIndex: 0 },
+      end: { paragraphIndex: 4, charIndex: 5 },
+    });
+    vi.runAllTimers();
+    expect(parseAnnotations(storage.data.get('k') ?? null)).toEqual(result.annotations.value);
+    unmount();
+  });
+});

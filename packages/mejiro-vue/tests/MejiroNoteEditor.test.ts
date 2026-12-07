@@ -108,16 +108,20 @@ describe('MejiroNoteEditor (Vue)', () => {
     expect(input.value).toBe('unsaved');
   });
 
-  it('offers removal only with onAnnotationRemove', () => {
-    mount();
+  it.each([
+    ['neither', {}],
+    ['only a listener', { onAnnotationRemove: vi.fn() }],
+    ['only an annotation id', { annotationId: 'a1' }],
+  ])('offers no removal with %s', (_name, props) => {
+    mount(props);
     expect(button(enMessages.annotationRemove)).toBeNull();
   });
 
-  it('reports removal', () => {
+  it('reports removal with the annotation id', () => {
     const onAnnotationRemove = vi.fn();
-    mount({ onAnnotationRemove });
+    mount({ annotationId: 'a1', onAnnotationRemove });
     fireEvent.click(button(enMessages.annotationRemove) as HTMLElement);
-    expect(onAnnotationRemove).toHaveBeenCalledTimes(1);
+    expect(onAnnotationRemove.mock.calls).toEqual([['a1']]);
   });
 
   it('passes attributes and class through to the root', () => {

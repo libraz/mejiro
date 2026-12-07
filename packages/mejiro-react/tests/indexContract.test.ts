@@ -67,6 +67,25 @@ declare const book: EpubBook;`,
     );
   });
 
+  it('exports every core type its props and hooks mention, classes as types only', () => {
+    expectTypeErrors(
+      `import type {
+  AddImageInput, AnchorRect, AssetResolver, BinaryInput, BookOptions, BookOptionsPatch,
+  ChapterLayout, CoverInput, EditableEpub, EditableEpubBook, EditableEpubExportOptions,
+  EditableImageBlock, EditableParagraphBlock, EditHistoryState, EpubChapter, EpubParseLimits,
+  EpubProject, EpubProjectAsset, EpubProjectMetadata, FitPageSizeOptions, FontFamily,
+  InChapterAnchor, InlineAnnotation, ManuscriptDialect, MejiroBook, PageResult, ParagraphPatch,
+  RenderPage, SpreadPoint,
+} from '@libraz/mejiro-react';
+declare const anchor: InChapterAnchor;
+const point: SpreadPoint = { x: 0, y: 0 };
+declare const book: MejiroBook;
+import { MejiroBook as MejiroBookValue } from '@libraz/mejiro-react';
+const value = MejiroBookValue;`,
+      { fails: ['const value = MejiroBookValue'] },
+    );
+  });
+
   it('names the overlay rectangle ImageOverlayRect only', () => {
     expectTypeErrors(
       `import type { ImageOverlayRect } from '@libraz/mejiro-react';

@@ -10,8 +10,10 @@ loadMejiroStyles();
 export type {
   AnnotationInput,
   AnnotationPatch,
+  BinaryInput,
   BookmarkInput,
   BookmarkPatch,
+  InlineAnnotation,
   ManuscriptChapter,
   MejiroErrorCode,
   MejiroReaderPreferences,
@@ -32,16 +34,45 @@ export type {
 export { MejiroError } from '@libraz/mejiro';
 export type {
   AnchorRange,
+  AnchorRect,
+  BookOptions,
+  BookOptionsPatch,
   BookSearchMatch,
+  ChapterLayout,
+  FitPageSizeOptions,
+  InChapterAnchor,
+  MejiroBook,
+  PageResult,
   SpeechSegment,
+  SpreadPoint,
   SpreadResult,
 } from '@libraz/mejiro/book';
-export type { EpubBook } from '@libraz/mejiro/epub';
+export type { FontFamily } from '@libraz/mejiro/browser';
+export type {
+  AddImageInput,
+  AssetResolver,
+  CoverInput,
+  EditableEpub,
+  EditableEpubBook,
+  EditableEpubExportOptions,
+  EditableImageBlock,
+  EditableParagraphBlock,
+  EditHistoryState,
+  EpubBook,
+  EpubChapter,
+  EpubParseLimits,
+  EpubProject,
+  EpubProjectAsset,
+  EpubProjectMetadata,
+  ManuscriptDialect,
+  ParagraphPatch,
+} from '@libraz/mejiro/epub';
 export type {
   MejiroPageFurniture,
   MejiroTapZones,
   PageFurnitureItem,
   PageFurnitureLine,
+  RenderPage,
   ResolvedPageFurniture,
   TapZoneAction,
 } from '@libraz/mejiro/render';
@@ -97,6 +128,7 @@ export {
   MejiroReader,
   type MejiroReaderChapterFinishedEvent,
   type MejiroReaderCommonProps,
+  type MejiroReaderDropZoneSlot,
   type MejiroReaderEventMap,
   type MejiroReaderFit,
   type MejiroReaderHandle,
@@ -136,6 +168,7 @@ export { MejiroSettingsPanel } from './MejiroSettingsPanel.js';
 export { MejiroShelf, type MejiroShelfProps } from './MejiroShelf.js';
 export {
   MejiroSpread,
+  type MejiroSpreadPageHeaderSlot,
   type MejiroSpreadProps,
   type PageHeaderData,
   type ReaderAnnotation,

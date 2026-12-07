@@ -9,8 +9,9 @@ import {
   serializeAnnotations,
   toSortedAnnotations,
 } from '@libraz/mejiro';
-import { orderAnchorRange } from '@libraz/mejiro/book';
+import { type InChapterAnchor, orderAnchorRange } from '@libraz/mejiro/book';
 import type { MaybeRefOrGetter, Ref } from 'vue';
+import { toIndex } from './persistence.js';
 import { usePersistedList } from './usePersistedList.js';
 
 /**
@@ -64,7 +65,9 @@ export interface UseAnnotationsReturn {
   /**
    * Add an annotation. `start` and `end` may come in either order; they are
    * stored in reading order. `id` and `createdAt` are auto-filled when omitted;
-   * an existing annotation with the same `id` is replaced.
+   * an existing annotation with the same `id` is replaced. An empty `id` or a
+   * non-finite `createdAt` counts as omitted, and positions are floored and
+   * clamped to 0 or more (`NaN` gives 0).
    */
   add(input: AnnotationInput): Annotation;
   /** Remove an annotation by id. */
@@ -72,6 +75,7 @@ export interface UseAnnotationsReturn {
   /**
    * Patch an annotation by id. Pass `undefined` on a field to leave it untouched.
    * `start` and `end` may come in either order; they are stored in reading order.
+   * Positions are floored and clamped to 0 or more (`NaN` gives 0).
    */
   update(id: string, patch: AnnotationPatch): void;
   /** Remove all annotations. */
@@ -82,6 +86,19 @@ export interface UseAnnotationsReturn {
 function parseSorted(raw: string | null): readonly Annotation[] | null {
   const parsed = parseAnnotations(raw);
   return parsed ? toSortedAnnotations(parsed) : null;
+}
+
+function withIndexes(anchor: InChapterAnchor): InChapterAnchor {
+  return { paragraphIndex: toIndex(anchor.paragraphIndex), charIndex: toIndex(anchor.charIndex) };
+}
+
+/** Floors and clamps the position fields present on `value` to what the stored-list parser accepts. */
+function withIndexesIn<T extends AnnotationPatch>(value: T): T {
+  const next = { ...value };
+  if (next.chapterIndex !== undefined) next.chapterIndex = toIndex(next.chapterIndex);
+  if (next.start) next.start = withIndexes(next.start);
+  if (next.end) next.end = withIndexes(next.end);
+  return next;
 }
 
 /**
@@ -113,19 +130,24 @@ export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsRe
   });
 
   function add(input: AnnotationInput): Annotation {
-    const { start, end } = orderAnchorRange(input);
+    const clean = withIndexesIn(input);
+    const { start, end } = orderAnchorRange(clean);
     const annotation: Annotation = {
-      ...input,
+      ...clean,
       start,
       end,
-      id: input.id ?? createAnnotationId(),
-      createdAt: input.createdAt ?? Date.now(),
+      id: input.id ? input.id : createAnnotationId(),
+      createdAt:
+        input.createdAt !== undefined && Number.isFinite(input.createdAt)
+          ? input.createdAt
+          : Date.now(),
     };
     list.put(annotation);
     return annotation;
   }
 
-  function update(id: string, patch: AnnotationPatch): void {
+  function update(id: string, rawPatch: AnnotationPatch): void {
+    const patch = withIndexesIn(rawPatch);
     const current = list.items.value.find((annotation) => annotation.id === id);
     if (current && (patch.start || patch.end)) {
       const { start, end } = orderAnchorRange({

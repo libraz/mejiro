@@ -9,6 +9,8 @@ import {
   nextTick,
   type PropType,
   ref,
+  type SlotsType,
+  type VNode,
   watch,
 } from 'vue';
 import { withErrorReporting } from './errors.js';
@@ -16,7 +18,11 @@ import type { MejiroMessages } from './i18n.js';
 import { formatMessage, useI18n } from './i18n.js';
 import { downloadEpub } from './MejiroEditor.js';
 import { MejiroNotationHighlighter } from './MejiroNotationHighlighter.js';
-import { MejiroReader, type MejiroReaderCommonProps } from './MejiroReader.js';
+import {
+  MejiroReader,
+  type MejiroReaderCommonProps,
+  type MejiroReaderSettingsSlot,
+} from './MejiroReader.js';
 import type { FontChoice } from './MejiroSettingsPanel.js';
 import { mergeDefined } from './persistence.js';
 import { createPackageIdentifier } from './useEpubProject.js';
@@ -147,6 +153,10 @@ export const MejiroManuscriptEditor = defineComponent({
     /** The chapters were edited, added, removed or reordered. */
     'update:chapters': (_chapters: readonly ManuscriptChapter[]) => true,
   },
+  slots: Object as SlotsType<{
+    /** Replaces the built-in settings controls of the preview; the panel chrome stays. */
+    settings?: (slot: MejiroReaderSettingsSlot) => VNode[];
+  }>,
   setup(props, { emit, slots }) {
     const messages = useI18n();
     const instance = getCurrentInstance();

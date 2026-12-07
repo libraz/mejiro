@@ -42,9 +42,9 @@ export interface UseManuscriptDraftOptions<TAutosave = ManuscriptChapter[]> {
    * @defaultValue 800
    */
   autosaveDebounceMs?: number;
-  /** Creates the title for a generated chapter. @defaultValue `''` */
+  /** Creates the title of a generated chapter. @defaultValue `() => ''` */
   defaultChapterTitle?: (index: number) => string;
-  /** Creates the body for a generated chapter. @defaultValue `''` */
+  /** Creates the body of a generated chapter. @defaultValue `() => ''` */
   defaultChapterBody?: (index: number) => string;
 }
 

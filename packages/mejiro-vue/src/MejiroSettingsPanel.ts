@@ -7,7 +7,7 @@ import type {
   PageTurnEffect,
   PaperTexture,
 } from '@libraz/mejiro';
-import { LETTER_SPACING_MAX_EM } from '@libraz/mejiro';
+import { DEFAULT_LINE_SPACING, LETTER_SPACING_MAX_EM } from '@libraz/mejiro';
 import { normalizeFontFamily } from '@libraz/mejiro/browser';
 import * as Vue from 'vue';
 import { defineComponent, getCurrentInstance, h, type PropType, type VNode } from 'vue';
@@ -446,13 +446,18 @@ export const MejiroSettingsPanel = defineComponent({
                   id: `${uid}-line-spacing`,
                   class: 'mejiro-reader-control--wide',
                   type: 'number',
-                  value: s.lineSpacing ?? 1.8,
+                  value: s.lineSpacing ?? DEFAULT_LINE_SPACING,
                   min: 1.0,
                   max: 3.0,
                   step: 0.1,
                   onChange: (e: Event) => {
                     const input = e.target as HTMLInputElement;
-                    const lineSpacing = parseClampedInput(input.value, 1, 3, s.lineSpacing ?? 1.8);
+                    const lineSpacing = parseClampedInput(
+                      input.value,
+                      1,
+                      3,
+                      s.lineSpacing ?? DEFAULT_LINE_SPACING,
+                    );
                     input.value = String(lineSpacing);
                     patch({ lineSpacing });
                   },

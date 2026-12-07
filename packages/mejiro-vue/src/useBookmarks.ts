@@ -10,6 +10,7 @@ import {
   toSortedBookmarks,
 } from '@libraz/mejiro';
 import type { MaybeRefOrGetter, Ref } from 'vue';
+import { toIndex } from './persistence.js';
 import { usePersistedList } from './usePersistedList.js';
 
 /**
@@ -60,12 +61,17 @@ export interface UseBookmarksReturn {
   bookmarks: Readonly<Ref<readonly Bookmark[]>>;
   /**
    * Add a bookmark. `id` and `createdAt` are auto-filled when omitted; an
-   * existing bookmark with the same `id` is replaced.
+   * existing bookmark with the same `id` is replaced. An empty `id` or a
+   * non-finite `createdAt` counts as omitted, and positions are floored and
+   * clamped to 0 or more (`NaN` gives 0).
    */
   add(input: BookmarkInput): Bookmark;
   /** Remove a bookmark by id. */
   remove(id: string): void;
-  /** Patch a bookmark by id. Pass `undefined` on a field to leave it untouched. */
+  /**
+   * Patch a bookmark by id. Pass `undefined` on a field to leave it untouched.
+   * Positions are floored and clamped to 0 or more (`NaN` gives 0).
+   */
   update(id: string, patch: BookmarkPatch): void;
   /** Remove all bookmarks. */
   clear(): void;
@@ -75,6 +81,16 @@ export interface UseBookmarksReturn {
 function parseSorted(raw: string | null): readonly Bookmark[] | null {
   const parsed = parseBookmarks(raw);
   return parsed ? toSortedBookmarks(parsed) : null;
+}
+
+/** Floors and clamps the position fields present on `value` to what the stored-list parser accepts. */
+function withIndexes<T extends BookmarkPatch>(value: T): T {
+  const next = { ...value };
+  for (const key of ['chapterIndex', 'paragraphIndex', 'charIndex'] as const) {
+    const index = next[key];
+    if (index !== undefined) next[key] = toIndex(index);
+  }
+  return next;
 }
 
 /**
@@ -100,9 +116,12 @@ export function useBookmarks(options: UseBookmarksOptions): UseBookmarksReturn {
 
   function add(input: BookmarkInput): Bookmark {
     const bookmark: Bookmark = {
-      ...input,
-      id: input.id ?? createBookmarkId(),
-      createdAt: input.createdAt ?? Date.now(),
+      ...withIndexes(input),
+      id: input.id ? input.id : createBookmarkId(),
+      createdAt:
+        input.createdAt !== undefined && Number.isFinite(input.createdAt)
+          ? input.createdAt
+          : Date.now(),
     };
     list.put(bookmark);
     return bookmark;
@@ -112,7 +131,7 @@ export function useBookmarks(options: UseBookmarksOptions): UseBookmarksReturn {
     bookmarks: list.items,
     add,
     remove: list.remove,
-    update: list.update,
+    update: (id, patch) => list.update(id, withIndexes(patch)),
     clear: list.clear,
   };
 }

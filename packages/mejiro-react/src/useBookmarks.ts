@@ -10,7 +10,7 @@ import {
   toSortedBookmarks,
 } from '@libraz/mejiro';
 import { useCallback } from 'react';
-import { mergeDefined } from './persistence.js';
+import { mergeDefined, snapBookmark } from './persistence.js';
 import { usePersistedList } from './usePersistedList.js';
 
 /**
@@ -58,13 +58,17 @@ export interface UseBookmarksReturn {
   /** Currently saved bookmarks, sorted by chapter / paragraph / charIndex. */
   bookmarks: readonly Bookmark[];
   /**
-   * Add a bookmark. `id` and `createdAt` are auto-filled when omitted; an
-   * existing bookmark with the same `id` is replaced.
+   * Add a bookmark. `id` and `createdAt` are auto-filled when omitted (an
+   * empty `id` or a non-finite `createdAt` counts as omitted); an existing
+   * bookmark with the same `id` is replaced. Positions are floored and clamped to 0 or more (`NaN` counts as 0), so a stored entry always parses back.
    */
   add(input: BookmarkInput): Bookmark;
   /** Remove a bookmark by id. */
   remove(id: string): void;
-  /** Patch a bookmark by id. Pass `undefined` on a field to leave it untouched. */
+  /**
+   * Patch a bookmark by id. Pass `undefined` on a field to leave it untouched.
+   * Positions are floored and clamped to 0 or more (`NaN` counts as 0), so a stored entry always parses back.
+   */
   update(id: string, patch: BookmarkPatch): void;
   /** Remove all bookmarks. */
   clear(): void;
@@ -105,11 +109,11 @@ export function useBookmarks(options: UseBookmarksOptions): UseBookmarksReturn {
 
   const add = useCallback<UseBookmarksReturn['add']>(
     (input) => {
-      const bookmark: Bookmark = {
+      const bookmark = snapBookmark({
         ...input,
-        id: input.id ?? createBookmarkId(),
-        createdAt: input.createdAt ?? Date.now(),
-      };
+        id: input.id || createBookmarkId(),
+        createdAt: Number.isFinite(input.createdAt) ? input.createdAt : Date.now(),
+      } as Bookmark);
       const others = getItems().filter((existing) => existing.id !== bookmark.id);
       const next = toSortedBookmarks([...others, bookmark]);
       applyNext(next);
@@ -125,7 +129,7 @@ export function useBookmarks(options: UseBookmarksOptions): UseBookmarksReturn {
       const next = getItems().map((bookmark) => {
         if (bookmark.id !== id) return bookmark;
         changed = true;
-        return { ...mergeDefined(bookmark, patch), id };
+        return { ...snapBookmark(mergeDefined<Bookmark>(bookmark, patch)), id };
       });
       if (!changed) return;
       const sorted = toSortedBookmarks(next);

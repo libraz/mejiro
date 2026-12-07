@@ -98,6 +98,13 @@ export function resolveDebounceMs(value: number | undefined, fallback: number): 
   return value !== undefined && Number.isFinite(value) && value >= 0 ? value : fallback;
 }
 
+/** Floors `value` into 0..MAX_SAFE_INTEGER, the range the stored-list parsers accept; `NaN` gives 0. */
+export function toIndex(value: number): number {
+  return Number.isNaN(value)
+    ? 0
+    : Math.min(Math.max(Math.floor(value), 0), Number.MAX_SAFE_INTEGER);
+}
+
 /** Returns `base` with only the `patch` keys whose value is not `undefined` applied. */
 export function mergeDefined<T extends object>(base: T, patch: Partial<T>): T {
   const next = { ...base };

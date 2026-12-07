@@ -323,6 +323,24 @@ describe('MejiroReader (Vue) — page furniture', () => {
     expect(footer('left')[0]).toBe('Second');
   });
 
+  it('draws an empty header and footer, not the running head, on the blank trailing page', async () => {
+    const { container } = await mountReader({
+      epub: book(),
+      spreadIndex: LAST_SPREAD,
+      pageFurniture: { header: { left: ['pageNumber'] }, footer: { left: ['pageNumber'] } },
+    });
+    const texts = (kind: 'header' | 'footer') =>
+      Array.from(
+        container.querySelectorAll(
+          `.mejiro-reader-page-furniture--${kind} .mejiro-reader-page-furniture-left`,
+        ),
+        (el) => el.textContent,
+      );
+    expect(container.querySelector('.mejiro-reader-page-header')).toBeNull();
+    expect(texts('header')).toEqual(['7', '']);
+    expect(texts('footer')).toEqual(['7', '']);
+  });
+
   it('shows the clock once mounted and moves it on at each minute', async () => {
     vi.setSystemTime(new Date(2026, 0, 1, 9, 59, 30));
     const { container } = await mountReaderWithoutSettle({

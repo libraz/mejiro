@@ -31,6 +31,18 @@
   },
   {
     "rule": "parity",
+    "file": "packages/mejiro-vue/src/index.ts",
+    "name": "export.MejiroReaderDropZoneSlot",
+    "reason": "Vue slot payload; React passes these as render-prop arguments."
+  },
+  {
+    "rule": "parity",
+    "file": "packages/mejiro-vue/src/index.ts",
+    "name": "export.MejiroSpreadPageHeaderSlot",
+    "reason": "Vue slot payload; React passes these as render-prop arguments."
+  },
+  {
+    "rule": "parity",
     "file": "packages/mejiro-react/src/MejiroSpread.tsx",
     "name": "MejiroSpread.renderPageHeader",
     "reason": "The React render prop is the Vue named slot pageHeader; slots have no prop declaration to compare."

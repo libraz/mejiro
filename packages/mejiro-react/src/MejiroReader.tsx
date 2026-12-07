@@ -798,21 +798,23 @@ export interface MejiroReaderCommonProps {
   onAnchorChange?: (anchor: ReadingAnchor) => void;
   /**
    * Visual theme preset, or `{ name, override }` to layer custom
-   * CSS variables on top of a preset. @defaultValue 'light'
-   *
-   * The selected name is reflected as `data-mejiro-theme` on the reader
-   * root, which the bundled CSS uses to swap palettes.
+   * CSS variables on top of a preset. The selected name is reflected as
+   * `data-mejiro-theme` on the reader root, which the bundled CSS uses to swap
+   * palettes.
+   * @defaultValue 'light'
    */
   theme?: MejiroTheme;
   /**
    * Reading-flow mode. `paginated` (default) shows one spread at a time;
    * `scroll` stacks every page in the chapter inside a vertical scroller.
+   * @defaultValue 'paginated'
    */
   mode?: MejiroReaderMode;
   /**
    * Spread layout. `double` (default) renders two pages; `single` renders one
    * page at a time; `auto` flips to `single` for portrait viewports, keeping
    * the page on screen visible.
+   * @defaultValue 'double'
    */
   spreadMode?: MejiroSpreadMode;
   /**
@@ -1022,7 +1024,8 @@ export interface MejiroReaderCommonProps {
    * on the page, or a mouse press, starts a selection whose menu offers
    * highlight, note, copy, search (with `showSearch`) and
    * {@link MejiroReaderCommonProps.selectionActions}. A press that moves first
-   * still turns the page. Tapping a highlight that has an `id` opens its menu.
+   * still turns the page. Tapping a highlight that has an `id` opens its menu
+   * when `onAnnotationUpdate` or `onAnnotationRemove` is given.
    * @defaultValue false
    */
   enableSelection?: boolean;
@@ -1045,9 +1048,17 @@ export interface MejiroReaderCommonProps {
    * editor). Without it the selection menu offers no highlight or note.
    */
   onAnnotationAdd?: (input: AnnotationInput) => void;
-  /** Called with the id of a highlight and its new color or note, from the highlight menu. */
+  /**
+   * Called with the id of a highlight and its new color or note, from the
+   * highlight menu. The menu's note item and color swatches are drawn only when
+   * this is given.
+   */
   onAnnotationUpdate?: (id: string, patch: AnnotationPatch) => void;
-  /** Called with the id of the highlight the user deletes, from its menu or the highlight list. */
+  /**
+   * Called with the id of the highlight the user deletes, from its menu or the
+   * highlight list. The menu's delete item, the list's delete controls and the
+   * note editor's delete button are drawn only when this is given.
+   */
   onAnnotationRemove?: (id: string) => void;
   /**
    * Show a header button that opens the list of highlights and notes in
@@ -3086,11 +3097,12 @@ function MejiroReaderInner(
                 note={noteEdit.kind === 'edit' ? noteEdit.note : ''}
                 onNoteSave={saveNote}
                 onCancel={() => setNoteEdit(null)}
+                annotationId={noteEdit.kind === 'edit' ? noteEdit.id : undefined}
                 onAnnotationRemove={
-                  noteEdit.kind === 'edit' && onAnnotationRemove
-                    ? () => {
+                  onAnnotationRemove
+                    ? (id) => {
                         setNoteEdit(null);
-                        onAnnotationRemove(noteEdit.id);
+                        onAnnotationRemove(id);
                       }
                     : undefined
                 }

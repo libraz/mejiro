@@ -49,6 +49,8 @@ export declare class MejiroError extends Error {
 }
 export type ManuscriptChapter = any;
 export type MejiroStorage = any;
+export type Annotation = any;
+export type Bookmark = any;
 export type MejiroBook = any;
 export type EpubBook = any;
 export type ManuscriptDialect = any;

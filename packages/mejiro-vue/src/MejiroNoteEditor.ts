@@ -17,6 +17,8 @@ export const MejiroNoteEditor = defineComponent({
   props: {
     /** Text the editor opens with. Read once; remount (e.g. with a `key`) to edit another note. */
     note: { type: String, required: true },
+    /** Id of the annotation whose note is edited; reported back by `annotation-remove`. */
+    annotationId: { type: String, required: false },
   },
   emits: {
     /** Save or Ctrl/Cmd+Enter; carries the edited text. */
@@ -24,11 +26,12 @@ export const MejiroNoteEditor = defineComponent({
     /** Cancel or Escape; the edit is dropped. */
     cancel: () => true,
     /**
-     * The delete button was chosen; it is drawn only when this event has a
-     * listener. It is meant to delete the highlight the note belongs to; to
-     * clear only the note, save an empty text.
+     * Called with `annotationId` when the delete button is pressed; the button is
+     * drawn only when both `annotationId` and a listener are given. It is meant
+     * to delete the highlight the note belongs to; to clear only the note, save
+     * an empty text.
      */
-    'annotation-remove': () => true,
+    'annotation-remove': (_id: string) => true,
   },
   setup(props, { emit }) {
     const messages = useI18n();
@@ -37,8 +40,10 @@ export const MejiroNoteEditor = defineComponent({
     const input = ref<HTMLTextAreaElement | null>(null);
 
     // A declared emit never reaches `attrs`, so the listener is read off the current vnode.
-    function hasRemoveHandler(): boolean {
-      return hasVnodeListener(instance, 'annotation-remove');
+    function removableId(): string | null {
+      return props.annotationId !== undefined && hasVnodeListener(instance, 'annotation-remove')
+        ? props.annotationId
+        : null;
     }
 
     onMounted(() => {
@@ -59,8 +64,9 @@ export const MejiroNoteEditor = defineComponent({
       }
     }
 
-    return (): VNode =>
-      h(
+    return (): VNode => {
+      const removeId = removableId();
+      return h(
         'div',
         {
           role: 'dialog',
@@ -80,10 +86,14 @@ export const MejiroNoteEditor = defineComponent({
             onKeydown: handleKeyDown,
           }),
           h('div', { class: 'mejiro-note-editor-actions' }, [
-            hasRemoveHandler()
+            removeId !== null
               ? h(
                   'button',
-                  { key: 'remove', type: 'button', onClick: () => emit('annotation-remove') },
+                  {
+                    key: 'remove',
+                    type: 'button',
+                    onClick: () => emit('annotation-remove', removeId),
+                  },
                   messages.value.annotationRemove,
                 )
               : null,
@@ -100,6 +110,7 @@ export const MejiroNoteEditor = defineComponent({
           ]),
         ],
       );
+    };
   },
 });
 

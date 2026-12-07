@@ -11,7 +11,7 @@ import {
 } from '@libraz/mejiro';
 import { orderAnchorRange } from '@libraz/mejiro/book';
 import { useCallback } from 'react';
-import { mergeDefined } from './persistence.js';
+import { mergeDefined, snapAnnotation } from './persistence.js';
 import { usePersistedList } from './usePersistedList.js';
 
 /**
@@ -62,8 +62,9 @@ export interface UseAnnotationsReturn {
   annotations: readonly Annotation[];
   /**
    * Add an annotation. `start` and `end` may come in either order; they are
-   * stored in reading order. `id` and `createdAt` are auto-filled when omitted;
-   * an existing annotation with the same `id` is replaced.
+   * stored in reading order. `id` and `createdAt` are auto-filled when omitted
+   * (an empty `id` or a non-finite `createdAt` counts as omitted); an existing
+   * annotation with the same `id` is replaced. Positions are floored and clamped to 0 or more (`NaN` counts as 0), so a stored entry always parses back.
    */
   add(input: AnnotationInput): Annotation;
   /** Remove an annotation by id. */
@@ -71,6 +72,7 @@ export interface UseAnnotationsReturn {
   /**
    * Patch an annotation by id. Pass `undefined` on a field to leave it untouched.
    * `start` and `end` may come in either order; they are stored in reading order.
+   * Positions are floored and clamped to 0 or more (`NaN` counts as 0), so a stored entry always parses back.
    */
   update(id: string, patch: AnnotationPatch): void;
   /** Remove all annotations. */
@@ -119,14 +121,12 @@ export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsRe
 
   const add = useCallback<UseAnnotationsReturn['add']>(
     (input) => {
-      const { start, end } = orderAnchorRange(input);
-      const annotation: Annotation = {
+      const snapped = snapAnnotation({
         ...input,
-        start,
-        end,
-        id: input.id ?? createAnnotationId(),
-        createdAt: input.createdAt ?? Date.now(),
-      };
+        id: input.id || createAnnotationId(),
+        createdAt: Number.isFinite(input.createdAt) ? input.createdAt : Date.now(),
+      } as Annotation);
+      const annotation: Annotation = { ...snapped, ...orderAnchorRange(snapped) };
       const others = getItems().filter((existing) => existing.id !== annotation.id);
       const next = toSortedAnnotations([...others, annotation]);
       applyNext(next);
@@ -142,8 +142,8 @@ export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsRe
       const next = getItems().map((annotation) => {
         if (annotation.id !== id) return annotation;
         changed = true;
-        const merged = mergeDefined(annotation, patch);
-        return { ...merged, ...orderAnchorRange(merged), id };
+        const snapped = snapAnnotation(mergeDefined<Annotation>(annotation, patch));
+        return { ...snapped, ...orderAnchorRange(snapped), id };
       });
       if (!changed) return;
       const sorted = toSortedAnnotations(next);

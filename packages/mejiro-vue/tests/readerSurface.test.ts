@@ -564,27 +564,122 @@ const badPatch: AnnotationPatch = { color: 1 };`,
     );
   });
 
+  it('re-exports every type the adapter declarations import from the core', () => {
+    expectTypeErrors(
+      `import type {
+  AddImageInput,
+  AnchorRect,
+  AssetResolver,
+  BinaryInput,
+  BookOptions,
+  BookOptionsPatch,
+  ChapterLayout,
+  CoverInput,
+  EditableEpub,
+  EditableEpubBook,
+  EditableEpubExportOptions,
+  EditableImageBlock,
+  EditableParagraphBlock,
+  EditHistoryState,
+  EpubChapter,
+  EpubParseLimits,
+  EpubProject,
+  EpubProjectAsset,
+  EpubProjectMetadata,
+  FitPageSizeOptions,
+  FontFamily,
+  InChapterAnchor,
+  InlineAnnotation,
+  ManuscriptDialect,
+  MejiroBook,
+  PageResult,
+  ParagraphPatch,
+  RenderPage,
+  SpreadPoint,
+} from '@libraz/mejiro-vue';
+declare const v0: AddImageInput;
+declare const v1: AnchorRect;
+declare const v2: AssetResolver;
+declare const v3: BinaryInput;
+declare const v4: BookOptions;
+declare const v5: BookOptionsPatch;
+declare const v6: ChapterLayout;
+declare const v7: CoverInput;
+declare const v8: EditableEpub;
+declare const v9: EditableEpubBook;
+declare const v10: EditableEpubExportOptions;
+declare const v11: EditableImageBlock;
+declare const v12: EditableParagraphBlock;
+declare const v13: EditHistoryState;
+declare const v14: EpubChapter;
+declare const v15: EpubParseLimits;
+declare const v16: EpubProject;
+declare const v17: EpubProjectAsset;
+declare const v18: EpubProjectMetadata;
+declare const v19: FitPageSizeOptions;
+declare const v20: FontFamily;
+declare const v21: InChapterAnchor;
+declare const v22: InlineAnnotation;
+declare const v23: ManuscriptDialect;
+declare const v24: MejiroBook;
+declare const v25: PageResult;
+declare const v26: ParagraphPatch;
+declare const v27: RenderPage;
+declare const v28: SpreadPoint;
+declare const book: MejiroBook;
+const options: Partial<BookOptions> = {};
+const patch: BookOptionsPatch = {};
+const geometry: FitPageSizeOptions = {};
+const anchor: InChapterAnchor = { paragraphIndex: 0, charIndex: 0 };
+const missing: NotExported = 1;`,
+      { fails: ['const missing'] },
+    );
+  });
+
   it('types the slots of the reader, the spread and the page turn', () => {
     expectTypeErrors(
-      `import type { MejiroPageTurn, MejiroReader, MejiroReaderSettingsSlot, MejiroSpread } from '@libraz/mejiro-vue';
+      `import type {
+  MejiroManuscriptEditor,
+  MejiroPageTurn,
+  MejiroReader,
+  MejiroReaderDropZoneSlot,
+  MejiroReaderSettingsSlot,
+  MejiroSpread,
+  MejiroSpreadPageHeaderSlot,
+} from '@libraz/mejiro-vue';
 declare const reader: InstanceType<typeof MejiroReader>['$slots'];
+declare const editor: InstanceType<typeof MejiroManuscriptEditor>['$slots'];
 declare const spread: InstanceType<typeof MejiroSpread>['$slots'];
 declare const turn: InstanceType<typeof MejiroPageTurn>['$slots'];
 declare const payload: MejiroReaderSettingsSlot;
+declare const dropZone: MejiroReaderDropZoneSlot;
+declare const pageHeader: MejiroSpreadPageHeaderSlot;
 reader.settings?.(payload);
+editor.settings?.(payload);
 reader.header?.();
+reader.dropZone?.(dropZone);
 reader.dropZone?.({ load: async () => null });
+spread.pageHeader?.(pageHeader);
 spread.pageHeader?.({ side: 'right', header: { title: 't', pageNumber: 1 } });
 spread.indicator?.();
 turn.default?.();
 turn.destination?.();
 turn.flap?.();
 reader.settings?.({ preferences: 1 });
+editor.settings?.({ preferences: 1 });
+editor.nope;
 reader.nope;
 spread.pageHeader?.({ side: 'top', header: {} });
 turn.nope;`,
       {
-        fails: ['reader.settings?.({ preferences: 1 })', 'reader.nope', "side: 'top'", 'turn.nope'],
+        fails: [
+          'reader.settings?.({ preferences: 1 })',
+          'editor.settings?.({ preferences: 1 })',
+          'editor.nope',
+          'reader.nope',
+          "side: 'top'",
+          'turn.nope',
+        ],
       },
     );
   });

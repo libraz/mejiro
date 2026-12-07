@@ -6,6 +6,7 @@ import {
   type BookmarkInput,
   type MejiroStorage,
   parseBookmarks,
+  serializeBookmarks,
 } from '@libraz/mejiro';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -227,5 +228,58 @@ describe('useBookmarks (React)', () => {
     });
     expect(onError.mock.calls[0][0]).toMatchObject({ code: 'storage-write-failed' });
     expect(result.current.bookmarks).toHaveLength(1);
+  });
+
+  describe('stored shape', () => {
+    function mount() {
+      const storage = memoryStorage();
+      const hook = renderHook(() => useBookmarks({ key: 'k', storage }));
+      return hook;
+    }
+
+    it('generates an id and a timestamp for an empty id and a non-finite createdAt', () => {
+      const { result } = mount();
+      let added: Bookmark | undefined;
+      act(() => {
+        added = result.current.add({ ...at(0), id: '', createdAt: Number.NaN });
+      });
+      expect(added?.id).not.toBe('');
+      expect(Number.isFinite(added?.createdAt)).toBe(true);
+      expect(parseBookmarks(serializeBookmarks(result.current.bookmarks))).toEqual([added]);
+    });
+
+    it('floors and clamps positions on add', () => {
+      const { result } = mount();
+      act(() => {
+        result.current.add({
+          id: 'a',
+          chapterIndex: Number.NaN,
+          paragraphIndex: 2.7,
+          charIndex: -1,
+        });
+      });
+      expect(result.current.bookmarks).toEqual([
+        expect.objectContaining({ id: 'a', chapterIndex: 0, paragraphIndex: 2, charIndex: 0 }),
+      ]);
+      expect(parseBookmarks(serializeBookmarks(result.current.bookmarks))).toHaveLength(1);
+    });
+
+    it('floors and clamps positions on update', () => {
+      const { result } = mount();
+      act(() => {
+        result.current.add({ id: 'a', ...at(1) });
+      });
+      act(() => {
+        result.current.update('a', {
+          chapterIndex: 3.9,
+          paragraphIndex: -4,
+          charIndex: Number.NaN,
+        });
+      });
+      expect(result.current.bookmarks).toEqual([
+        expect.objectContaining({ id: 'a', chapterIndex: 3, paragraphIndex: 0, charIndex: 0 }),
+      ]);
+      expect(parseBookmarks(serializeBookmarks(result.current.bookmarks))).toHaveLength(1);
+    });
   });
 });

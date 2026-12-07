@@ -658,3 +658,68 @@ describe('useAnnotations (React) — update ordering', () => {
     expect(result.current.annotations[0].start).toEqual({ paragraphIndex: 0, charIndex: 1 });
   });
 });
+
+describe('useAnnotations (React) — stored shape', () => {
+  const range = (paragraphIndex: number, charIndex: number, endChar: number) => ({
+    chapterIndex: 0,
+    start: { paragraphIndex, charIndex },
+    end: { paragraphIndex, charIndex: endChar },
+  });
+
+  it('generates an id and a timestamp for an empty id and a non-finite createdAt', () => {
+    const storage = memoryStorage();
+    const { result } = renderHook(() => useAnnotations({ key: 'k', storage }));
+    act(() => {
+      result.current.add({ ...range(0, 0, 2), id: '', createdAt: Number.NaN });
+    });
+    const [added] = result.current.annotations;
+    expect(added?.id).not.toBe('');
+    expect(Number.isFinite(added?.createdAt)).toBe(true);
+    expect(parseAnnotations(serializeAnnotations(result.current.annotations))).toEqual([added]);
+  });
+
+  it('floors and clamps positions on add', () => {
+    const storage = memoryStorage();
+    const { result } = renderHook(() => useAnnotations({ key: 'k', storage }));
+    act(() => {
+      result.current.add({
+        id: 'a',
+        chapterIndex: 1.5,
+        start: { paragraphIndex: 2.7, charIndex: -1 },
+        end: { paragraphIndex: Number.NaN, charIndex: 4.2 },
+      });
+    });
+    expect(result.current.annotations).toEqual([
+      expect.objectContaining({
+        chapterIndex: 1,
+        start: { paragraphIndex: 0, charIndex: 4 },
+        end: { paragraphIndex: 2, charIndex: 0 },
+      }),
+    ]);
+    expect(parseAnnotations(serializeAnnotations(result.current.annotations))).toHaveLength(1);
+  });
+
+  it('floors and clamps positions on update', () => {
+    const storage = memoryStorage();
+    const { result } = renderHook(() => useAnnotations({ key: 'k', storage }));
+    act(() => {
+      result.current.add({ id: 'a', ...range(0, 0, 2) });
+    });
+    act(() => {
+      result.current.update('a', {
+        chapterIndex: -2,
+        start: { paragraphIndex: 1.9, charIndex: Number.NaN },
+        end: { paragraphIndex: 1.9, charIndex: 3.5 },
+      });
+    });
+    expect(result.current.annotations).toEqual([
+      expect.objectContaining({
+        id: 'a',
+        chapterIndex: 0,
+        start: { paragraphIndex: 1, charIndex: 0 },
+        end: { paragraphIndex: 1, charIndex: 3 },
+      }),
+    ]);
+    expect(parseAnnotations(serializeAnnotations(result.current.annotations))).toHaveLength(1);
+  });
+});

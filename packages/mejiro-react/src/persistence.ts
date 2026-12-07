@@ -4,7 +4,13 @@
  * React and Vue packages carry identical copies so both follow one rule.
  * Internal: not re-exported from the package entry.
  */
-import { type ManuscriptChapter, MejiroError, type MejiroStorage } from '@libraz/mejiro';
+import {
+  type Annotation,
+  type Bookmark,
+  type ManuscriptChapter,
+  MejiroError,
+  type MejiroStorage,
+} from '@libraz/mejiro';
 
 /** Receives a storage failure as a `storage-*` {@link MejiroError}. */
 export type StorageErrorHandler = (error: MejiroError) => void;
@@ -133,6 +139,40 @@ export const DEFAULT_RESIZE_DEBOUNCE_MS = 120;
 /** Returns `value` when it is a finite delay of at least 0 ms, otherwise `fallback`. */
 export function resolveDebounceMs(value: number | undefined, fallback: number): number {
   return value !== undefined && Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+/** Floors `value` to a non-negative safe integer; `NaN` counts as 0. */
+function snapPosition(value: number): number {
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(value) || 0));
+}
+
+/** Returns `bookmark` with its positions snapped to what `parseBookmarks` accepts. */
+export function snapBookmark(bookmark: Bookmark): Bookmark {
+  return {
+    ...bookmark,
+    chapterIndex: snapPosition(bookmark.chapterIndex),
+    paragraphIndex: snapPosition(bookmark.paragraphIndex),
+    charIndex: snapPosition(bookmark.charIndex),
+  };
+}
+
+/** Returns `annotation` with its positions snapped to what `parseAnnotations` accepts. */
+export function snapAnnotation(annotation: Annotation): Annotation {
+  const { start, end } = annotation;
+  return {
+    ...annotation,
+    chapterIndex: snapPosition(annotation.chapterIndex),
+    start: {
+      ...start,
+      paragraphIndex: snapPosition(start.paragraphIndex),
+      charIndex: snapPosition(start.charIndex),
+    },
+    end: {
+      ...end,
+      paragraphIndex: snapPosition(end.paragraphIndex),
+      charIndex: snapPosition(end.charIndex),
+    },
+  };
 }
 
 /** Returns `base` with only the `patch` keys whose value is not `undefined` applied. */

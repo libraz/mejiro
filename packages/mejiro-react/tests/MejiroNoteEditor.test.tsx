@@ -108,11 +108,21 @@ describe('MejiroNoteEditor (React)', () => {
     expect(button(enMessages.annotationRemove)).toBeNull();
   });
 
-  it('reports removal', () => {
+  it('reports removal with the annotation id', () => {
     const onAnnotationRemove = vi.fn();
-    mount({ onAnnotationRemove });
+    mount({ annotationId: 'a1', onAnnotationRemove });
     fireEvent.click(button(enMessages.annotationRemove) as HTMLElement);
-    expect(onAnnotationRemove).toHaveBeenCalledTimes(1);
+    expect(onAnnotationRemove.mock.calls).toEqual([['a1']]);
+  });
+
+  it('draws no delete button without an annotation id', () => {
+    mount({ onAnnotationRemove: vi.fn() });
+    expect(button(enMessages.annotationRemove)).toBeNull();
+  });
+
+  it('draws no delete button without a handler', () => {
+    mount({ annotationId: 'a1' });
+    expect(button(enMessages.annotationRemove)).toBeNull();
   });
 
   it('forwards the ref, attributes and class to the root', () => {
