@@ -309,6 +309,115 @@ function Reader({ bookId, epub }) {
 
 シートとメニューは、独自のリーダーでも使えるコンポーネントです。一覧には `MejiroBookmarkList`、`MejiroSearchPanel`、`MejiroAnnotationList` を、メニューには `@libraz/mejiro/render` の `placeMenu` で位置を決める `MejiroSelectionMenu` を、メモには `MejiroNoteEditor` を使います。`@libraz/mejiro/book` の `searchBook`、`textOfRange`、`excerptAt` は、章を組まずにソースを読みます。`MejiroSpread` に `selectionTrigger="long-press"`、`selection`、`onSelectionStart`、`onSelectionEnd`、`onHighlightSelect` を渡すと、リーダーと同じ選択の動きになります。props は [API リファレンス](./10-api-reference.md) を参照してください。
 
+### 組版の設定と読書補助
+
+リーダーでは、読む人が字間を変えたりルビを隠したりできるほか、一定の間隔でページを自動でめくることや、ブラウザの音声合成で本文を読み上げることもできます。
+
+```tsx
+import type { MejiroReaderPreferences } from '@libraz/mejiro';
+import { MejiroReader } from '@libraz/mejiro-react';
+import { useState } from 'react';
+
+const [preferences, setPreferences] = useState<MejiroReaderPreferences>({});
+
+<MejiroReader
+  epubUrl="/books/sample.epub"
+  options={{ letterSpacing: 0.05 }}
+  preferences={preferences}
+  onPreferencesChange={setPreferences}
+  showReadAloud
+/>
+```
+
+#### 字間とルビ
+
+`letterSpacing` と `showRuby` は本の設定で、文字サイズと同じく `options` に渡します。どちらも改行位置を変えるためです。`letterSpacing` は各文字の後ろに足す字間で、単位は em、範囲は 0〜0.5（既定 `0`）です。`showRuby: false` にすると、ルビが無いものとして組むので、空のルビ欄を残さずに行が詰まります（既定 `true`）。設定パネルのレイアウトの欄には、字間の入力（0〜0.5、0.02 刻み）とルビ表示のオン・オフが並びます。変更するたびに章を組み直します。ほかの組版の項目と同じく `EditableSettings` のフィールドなので、独自の `renderSettings` のフォームからは `update` で変更できます。
+
+`MejiroPageView`・`MejiroSpread`・`MejiroScrollView` は、`layout.typography.letterSpacing` の値を `--mejiro-letter-spacing` カスタムプロパティとして描画に反映します。`letterSpacing` prop（em）を渡すとそちらが優先されます。レイアウトを測ったときと違う値で描く理由がない限り、指定しないでください。スタイルシートでの扱いは [ブラウザ統合](./05-browser-integration.md#字間) を参照してください。
+
+#### 自動ページめくり
+
+`preferences.autoTurnSeconds` を指定すると、その秒数ごとにページをめくります。使われるのは 3〜120 の値で、120 を超える値は 120 として扱います。`null`、未指定、3 未満の値では自動めくりは止まったままです（既定）。設定パネルのページめくりの欄では、なし・5・10・15・20・30・45・60 秒から選べます。保存した値が選択肢に無い場合は、その値も選択肢に加わります。
+
+章の最後のページでは、`enableChapterAdvance` の有無にかかわらず、次の周期で次の章を先頭から開きます。ページを指やマウスで押している間、設定パネル・シート・メニュー・メモ編集のいずれかが開いている間、文書が非表示の間、読み上げ中または読み上げの一時停止中、本の最後のページにいる間は、めくりを待ちます。待つ状態が終わると、間隔を最初から数え直します。
+
+自動めくりは、次の 2 つの場合に preferences の `autoTurnSeconds` を `null` にして自ら止まります。この変更は `onPreferencesChange` に届きます。1 つは本の最後のページに着いたとき、もう 1 つは自分が要求した章送りが次の周期までに起きなかったとき（`chapterIndex` を controlled にしたホストが章を変えなかった場合）です。自動めくりが動いている間、ページの下のバーに `button.mejiro-reader-aid.mejiro-reader-autoturn-stop` が出て、同じ方法で止められます。
+
+#### 読み上げ
+
+`showReadAloud` を指定すると、ページの下のバーに読み上げのボタンが出ます。
+
+| ボタン | クラス | 表示される条件 |
+|---|---|---|
+| 読み上げ | `mejiro-reader-aid mejiro-reader-read-aloud-start` | 読み上げていないとき。一時停止中は再開します。 |
+| 一時停止 | `mejiro-reader-aid mejiro-reader-read-aloud-pause` | 読み上げ中 |
+| 停止 | `mejiro-reader-aid mejiro-reader-read-aloud-stop` | 読み上げ中または一時停止中 |
+
+読み上げは、画面に出ているページの先頭から始まります。読んでいる文は `--mejiro-speech-bg` カスタムプロパティ（既定 `rgba(80, 160, 255, 0.3)`）で塗られ、その文が別のページから始まるときはそのページへめくります。ルビの付いた語は、親文字ではなくルビの読みで読み上げます。章の終わりまで来ると次の章を開き、その先頭から読み続けます。最後の章を読み終えたとき、次の章が開かなかったとき（`chapterIndex` を controlled にしたホストが章を変えなかった場合）、ほかの操作で章や本が変わったときは、読み上げを終えます。
+
+読み上げは Web Speech API（`speechSynthesis`）を使います。ブラウザがこれを持たない場合、開始ボタンは押せなくなり、ツールチップに `readAloudUnsupported` の文言が出ます。1 文を 1 回の発話として読むので、一時停止するとその文の途中で止まり、再開するとその文の頭から読み直します。タブが非表示になると一時停止し、30 秒たっても終わりが通知されない文は飛ばします。音声は、言語が `ja-JP` で始まる最初の音声を選び、無ければブラウザの既定の音声を使います。
+
+ページの下のバーは、`showPageSlider`、`showReadAloud`、動いている自動めくり、空でない戻るスタックのいずれかがあると描かれます。ボタンは共通の `mejiro-reader-aid` クラスを持ち、縦横 44 px 以上で、押せないときは薄く表示されます。
+
+表示する文字列は次の `MejiroMessages` のキーから取ります: `settingsLetterSpacing`、`settingsRuby`、`settingsAutoTurn`、`autoTurnOff`、`autoTurnSeconds`（`{seconds}`）、`autoTurnStop`、`readAloudStart`、`readAloudPause`、`readAloudStop`、`readAloudUnsupported`。
+
+#### 読書補助を自分で組む
+
+リーダーが使っているフックは `useReadAloud` と `useAutoTurn` です。読み上げる文への分割は、`@libraz/mejiro/book` の `buildSpeechSegments` が行います。
+
+```tsx
+import { buildSpeechSegments } from '@libraz/mejiro/book';
+import { useAutoTurn, useReadAloud } from '@libraz/mejiro-react';
+
+const readAloud = useReadAloud({
+  onSegmentStart: (segment) => setSpoken({ start: segment.start, end: segment.end }),
+  onEnd: () => setSpoken(null),
+});
+readAloud.speak(buildSpeechSegments(epub.chapters[chapterIndex], { from: anchorOnScreen }));
+
+useAutoTurn({ intervalSeconds: 15, paused: menuOpen || readAloud.speaking, onTurn: next });
+```
+
+`useReadAloud` のオプション:
+
+| オプション | 型 | デフォルト | 説明 |
+|---|---|---|---|
+| `lang` | `string` | `'ja-JP'` | 発話の言語。言語がこれで始まる最初の音声を使い、無ければ既定の音声を使います。 |
+| `rate` | `number` | `1` | 読む速さ。[0.5, 2] に丸め、有限でない値は 1 として扱います。 |
+| `onSegmentStart` | `(segment: SpeechSegment, index: number) => void` | — | 各文を読み始めたときに、`speak` に渡した配列での位置とともに呼ばれます。 |
+| `onEnd` | `() => void` | — | 最後の文を読み終えたときに呼ばれます。空の配列ならすぐに呼ばれます。`stop` やエラーでは呼ばれません。 |
+| `onError` | `(error: Error) => void` | — | 発話に失敗したとき、または音声合成の無い環境で `speak` を呼んだときに呼ばれます。読み上げは止まります。 |
+
+`useReadAloud` の戻り値:
+
+| キー | 型 | 説明 |
+|---|---|---|
+| `supported` | `boolean` | 読み上げられる環境かどうか。コンポーネントのマウントまでは `false`。 |
+| `speaking` | `boolean` | 文を読み上げている間 `true`。 |
+| `paused` | `boolean` | `pause` から `resume` か `stop` までの間 `true`。 |
+| `speak` | `(segments: readonly SpeechSegment[]) => void` | 文を順に読み上げます。読み上げ中のものは置き換えます。 |
+| `pause` | `() => void` | 読んでいる文を止め、位置を覚えます。文書が非表示になったときにも実行されます。 |
+| `resume` | `() => void` | `pause` で止めた文の頭から読み直します。 |
+| `stop` | `() => void` | 読み上げを止め、位置を捨てます。 |
+
+アンマウントすると読み上げは取り消されます。
+
+`useAutoTurn` のオプション:
+
+| オプション | 型 | デフォルト | 説明 |
+|---|---|---|---|
+| `intervalSeconds` | `number \| null` | (必須) | めくる間隔の秒数。120 を超える値は 120。`null`、有限でない値、3 未満の値では止まったままです。 |
+| `paused` | `boolean` | `false` | `true` の間はめくりません。`false` に戻ると間隔を最初から数え直します。 |
+| `onTurn` | `() => void` | (必須) | 間隔ごとに呼ばれます。 |
+
+`useAutoTurn` の戻り値:
+
+| キー | 型 | 説明 |
+|---|---|---|
+| `running` | `boolean` | タイマーが動いているかどうか。間隔が有効で、`paused` が偽のとき `true`。 |
+
+`buildSpeechSegments(chapter, { from?, useRubyReading? })` は、`。！？!?`（続けて並んでいれば 1 つとみなします）とその後に続く閉じ括弧 `」』）〉》` の後ろ、および各段落の終わりで文を区切ります。各 `SpeechSegment` は、読み上げる `text` と、元の本文での文の位置 `start` / `end` を持ちます。`text` では、`useRubyReading` が `false` でない限り、ルビの親文字が読みに置き換わります。`from` を渡すと、その位置を含む文から始まる配列を返します。
+
 ### MejiroPageView（推奨）
 
 `MejiroPageView` は `ChapterLayout.getSpread()` から取得した `PageResult` を受け取り、ページを表示します。画像があるページではスロットベースの絶対配置を使います。
@@ -318,9 +427,10 @@ Props:
 | Prop | 型 | 説明 |
 |------|------|-------------|
 | `result` | `PageResult` | 必須。`layout.getSpread()` から取得したページデータ。 |
-| `layout` | `ChapterLayout` | `layout.typography` から `fontFamily` と `lineSpacing` の既定値を与える。 |
+| `layout` | `ChapterLayout` | `layout.typography` から `fontFamily`、`lineSpacing`、`letterSpacing` の既定値を与える。 |
 | `fontFamily` | `string` | スロットベースレンダリング用のフォントファミリー。 |
 | `lineSpacing` | `number` | スロットベースレンダリング用の行間倍率。 |
+| `letterSpacing` | `number` | 字間（em）。ページに `--mejiro-letter-spacing` として設定します（0 のときは設定しません）。既定は `layout.typography.letterSpacing`。 |
 | `slotMode` | `boolean` | スロットベースレンダリングを強制（`result.hasImages` から設定する）。 |
 | `className` | `string` | 追加のCSSクラス。 |
 | `style` | `CSSProperties` | 追加のインラインスタイル。 |
@@ -650,6 +760,23 @@ const { annotations } = notes;
 </template>
 ```
 
+[組版の設定と読書補助](#組版の設定と読書補助) も Vue で同じように使えます。`letterSpacing` と `showRuby` は `options` に、`autoTurnSeconds` は `v-model:preferences` の値に入れ、`show-read-aloud` で読み上げのボタンが出ます。自動めくりが自ら止まったときは、新しい preferences が `update:preferences` で届きます。`useReadAloud` と `useAutoTurn` は同じオプションを取ります。`lang`、`rate`、`intervalSeconds`、`paused` には ref や getter も渡せ、戻り値の `supported`、`speaking`、`paused`、`running` は読み取り専用の ref です。
+
+```vue
+<script setup lang="ts">
+import { useAutoTurn, useReadAloud } from '@libraz/mejiro-vue';
+import { ref } from 'vue';
+
+const menuOpen = ref(false);
+const readAloud = useReadAloud({ rate: 1.2 });
+const { running } = useAutoTurn({
+  intervalSeconds: 15,
+  paused: () => menuOpen.value || readAloud.speaking.value,
+  onTurn: next,
+});
+</script>
+```
+
 ### MejiroPageView（推奨）
 
 React 版と同じ機能を使えます。通常の CSS `writing-mode` 表示と、スロットベースの絶対配置表示を自動で切り替えます。
@@ -659,9 +786,10 @@ Props:
 | Prop | 型 | 説明 |
 |------|------|-------------|
 | `result` | `PageResult` | 必須。`layout.getSpread()` から取得したページデータ。 |
-| `layout` | `ChapterLayout` | `layout.typography` から `fontFamily` と `lineSpacing` の既定値を与える。 |
+| `layout` | `ChapterLayout` | `layout.typography` から `fontFamily`、`lineSpacing`、`letterSpacing` の既定値を与える。 |
 | `fontFamily` | `string` | スロットベースレンダリング用のフォントファミリー。 |
 | `lineSpacing` | `number` | スロットベースレンダリング用の行間倍率。 |
+| `letterSpacing` | `number` | 字間（em）。ページに `--mejiro-letter-spacing` として設定します（0 のときは設定しません）。既定は `layout.typography.letterSpacing`。 |
 | `slotMode` | `boolean` | スロットベースレンダリングを強制。 |
 
 ### Vue の例

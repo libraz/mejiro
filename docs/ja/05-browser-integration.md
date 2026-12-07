@@ -105,6 +105,7 @@ const result = await mejiro.layout({
 | `tokenBoundaries` | `Uint32Array \| readonly number[]` | `undefined` | 改行改善のためのトークン境界インデックス。 |
 | `hints` | `TypographyHints` | `undefined` | `deriveTypographyHints()` で作った改行ヒント。オフセットは NFC 正規化後のテキストを指す。 |
 | `breakCost` | `BreakCostOptions` | `undefined` | ペナルティ探索の重み。`hints` に改行ペナルティが含まれていなければ効果はない。 |
+| `letterSpacing` | `number` | `0` | 各文字の後ろに足す字間。`fontSize` に対する em 単位。[0, 0.5] に丸められ、有限でない値は 0 になる。[字間](#字間) を参照。 |
 
 ## 5. layoutParagraphs() -- 複数段落
 
@@ -146,6 +147,7 @@ const result = await mejiro.layoutParagraphs({
 | `kinsoku` | `'strict' \| 'loose'` | `'strict'` | 禁則処理モード。 |
 | `enableHanging` | `boolean` | `true` | ぶら下げ組みを有効にする。 |
 | `breakCost` | `BreakCostOptions` | `undefined` | ペナルティ探索の重み。全段落に適用される。段落の `hints` に改行ペナルティが含まれていなければ効果はない。 |
+| `letterSpacing` | `number` | `0` | 各文字の後ろに足す字間。段落ごとの文字サイズに対する em 単位。範囲と扱いは `LayoutOptions` と同じ。 |
 
 ### ParagraphInput
 
@@ -157,6 +159,18 @@ const result = await mejiro.layoutParagraphs({
 | `fontSize` | `number` | (継承) | この段落のベースフォントサイズを上書きする。 |
 | `tokenBoundaries` | `Uint32Array \| readonly number[]` | `undefined` | トークン境界インデックス。 |
 | `hints` | `TypographyHints` | `undefined` | `deriveTypographyHints()` で作った改行ヒント。オフセットはこの段落の NFC 正規化後のテキストを指す。 |
+
+### 字間
+
+`letterSpacing` を指定すると、測った各文字の送りに `fontSize × letterSpacing` が足されます。CSS の `letter-spacing` が各文字の後ろに空ける量と同じです。縦中横の 1 組は 1em の箱 1 つなので、字間も組の最後の文字の後ろに 1 回だけ入ります。行末の文字の後ろの字間は `lineWidth` に数えません。1 行に収まるのは、文字と文字のあいだの字間までです。行分割での扱いは [改行処理](./03-line-breaking.md#字間) で説明しています。
+
+描画側でも同じ量を空けないと、レイアウトが決めた行の長さと実際の文字の並びが合いません。`mejiro.css` は `--mejiro-letter-spacing` カスタムプロパティから値を読み、本文の行に `letter-spacing: var(--mejiro-letter-spacing, 0)` を当てます。例外は 2 つあります。ルビ（`rt`）は行に測り込まずに親文字の脇に置くので、`letter-spacing: 0` のままです。縦中横の箱（`.mejiro-tcy`）も中は `letter-spacing: 0` で、代わりに `margin-inline-end: var(--mejiro-letter-spacing, 0)` を持ちます。箱の後ろに 1 回だけ字間が空き、レイアウトの計算と一致します。
+
+React と Vue の `MejiroPageView`・`MejiroSpread`・`MejiroScrollView` は、`layout.typography.letterSpacing`（`letterSpacing` prop があればそちら）からこのプロパティをページの本文に設定します。ページを自前で描く場合は、行を含む要素に設定してください。
+
+```ts
+pageElement.style.setProperty('--mejiro-letter-spacing', `${letterSpacing}em`);
+```
 
 ## 6. verticalLineWidth()
 

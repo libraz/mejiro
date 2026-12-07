@@ -311,6 +311,115 @@ The labels come from these `MejiroMessages` keys, which `messages` overrides: `b
 
 The sheets and the menu are components a custom reader can use: `MejiroBookmarkList`, `MejiroSearchPanel` and `MejiroAnnotationList` for the lists, `MejiroSelectionMenu` placed with `placeMenu` from `@libraz/mejiro/render`, and `MejiroNoteEditor`. `searchBook`, `textOfRange` and `excerptAt` from `@libraz/mejiro/book` read the chapter sources without laying them out. On `MejiroSpread`, `selectionTrigger="long-press"`, `selection`, `onSelectionStart`, `onSelectionEnd` and `onHighlightSelect` give the same selection behaviour as the reader. See the [API reference](./10-api-reference.md) for their props.
 
+### Typesetting settings and reading aids
+
+The reader also lets the person reading change the letter spacing and hide ruby, turn pages automatically at a set interval, and listen to the book with the browser's speech synthesis:
+
+```tsx
+import type { MejiroReaderPreferences } from '@libraz/mejiro';
+import { MejiroReader } from '@libraz/mejiro-react';
+import { useState } from 'react';
+
+const [preferences, setPreferences] = useState<MejiroReaderPreferences>({});
+
+<MejiroReader
+  epubUrl="/books/sample.epub"
+  options={{ letterSpacing: 0.05 }}
+  preferences={preferences}
+  onPreferencesChange={setPreferences}
+  showReadAloud
+/>
+```
+
+#### Letter spacing and ruby
+
+`letterSpacing` and `showRuby` are book options, passed in `options` like the font size, because both change where lines break. `letterSpacing` is extra space after every character in em, from 0 to 0.5 (default `0`); `showRuby: false` lays the text out as if it had no ruby, so the lines close up instead of keeping an empty ruby column (default `true`). The settings panel shows both in its layout group: a letter spacing input from 0 to 0.5 in steps of 0.02, and an on/off choice for ruby. Each change lays the chapter out again. Like the other typography fields, they are `EditableSettings` fields, so a custom `renderSettings` form edits them through `update`.
+
+`MejiroPageView`, `MejiroSpread` and `MejiroScrollView` draw the spacing through the `--mejiro-letter-spacing` custom property, taking the value from `layout.typography.letterSpacing`. Their `letterSpacing` prop (em) overrides it; leave it unset unless the page is drawn from a layout measured with a different value. See [Browser Integration](./05-browser-integration.md#letter-spacing) for how the stylesheet applies it.
+
+#### Automatic page turning
+
+`preferences.autoTurnSeconds` turns the page every that many seconds. Values from 3 to 120 are used, a larger value counts as 120, and `null`, an absent field or a value below 3 leaves it off (the default). The settings panel offers Off and 5, 10, 15, 20, 30, 45 and 60 seconds in its page turn group; a saved value that is not in the list is added to it.
+
+At the last page of a chapter, the next turn opens the following chapter at its start, whether or not `enableChapterAdvance` is set. The count waits while a pointer is pressed on the page, while the settings panel, a sheet, a menu or the note editor is open, while the document is hidden, while reading aloud is speaking or paused, and on the last page of the book. When the wait ends, the interval starts over.
+
+Auto turn switches itself off by setting `autoTurnSeconds` to `null` in the preferences, which reaches `onPreferencesChange`, in two cases: on reaching the last page of the book, and when a chapter advance it asked for did not happen by the next tick (a controlled `chapterIndex` that the host kept). While it is on, the bar under the pages holds a `button.mejiro-reader-aid.mejiro-reader-autoturn-stop` that switches it off the same way.
+
+#### Read aloud
+
+`showReadAloud` adds read-aloud buttons to the bar under the pages:
+
+| Button | Class | Shown when |
+|---|---|---|
+| Read aloud | `mejiro-reader-aid mejiro-reader-read-aloud-start` | Not speaking. While paused it resumes. |
+| Pause | `mejiro-reader-aid mejiro-reader-read-aloud-pause` | Speaking |
+| Stop | `mejiro-reader-aid mejiro-reader-read-aloud-stop` | Speaking or paused |
+
+Reading starts at the top of the page on screen. The sentence being spoken is marked with the `--mejiro-speech-bg` custom property (`rgba(80, 160, 255, 0.3)` by default), and when it starts on another page the reader turns there. Ruby is read as its reading rather than its base text. At the end of a chapter the reader opens the next one and reads on from its start. Reading stops after the last chapter, when the next chapter did not open (a controlled `chapterIndex` the host kept), and when the chapter or the book changes some other way.
+
+Read aloud depends on the Web Speech API (`speechSynthesis`). Where the browser has none, the start button is disabled and its tooltip is the `readAloudUnsupported` message. Each sentence is a separate utterance, so a pause stops the sentence in progress and resuming starts that sentence again from its beginning. Speech pauses when the tab is hidden, and a sentence whose end is not reported within 30 seconds is skipped. The voice is the first whose language starts with `ja-JP`, or the browser's default voice.
+
+The bar under the pages is drawn when any of `showPageSlider`, `showReadAloud`, an active auto turn or a non-empty back stack calls for it. The buttons share the `mejiro-reader-aid` class: at least 44 px square, dimmed when disabled.
+
+The labels come from these `MejiroMessages` keys: `settingsLetterSpacing`, `settingsRuby`, `settingsAutoTurn`, `autoTurnOff`, `autoTurnSeconds` (`{seconds}`), `autoTurnStop`, `readAloudStart`, `readAloudPause`, `readAloudStop` and `readAloudUnsupported`.
+
+#### Building the aids yourself
+
+`useReadAloud` and `useAutoTurn` are the hooks the reader uses, and `buildSpeechSegments` from `@libraz/mejiro/book` splits a chapter into the sentences to speak:
+
+```tsx
+import { buildSpeechSegments } from '@libraz/mejiro/book';
+import { useAutoTurn, useReadAloud } from '@libraz/mejiro-react';
+
+const readAloud = useReadAloud({
+  onSegmentStart: (segment) => setSpoken({ start: segment.start, end: segment.end }),
+  onEnd: () => setSpoken(null),
+});
+readAloud.speak(buildSpeechSegments(epub.chapters[chapterIndex], { from: anchorOnScreen }));
+
+useAutoTurn({ intervalSeconds: 15, paused: menuOpen || readAloud.speaking, onTurn: next });
+```
+
+`useReadAloud` options:
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `lang` | `string` | `'ja-JP'` | Language of the utterances; the first voice whose language starts with it is used, else the default voice. |
+| `rate` | `number` | `1` | Speech rate, clamped to [0.5, 2]; a non-finite value counts as 1. |
+| `onSegmentStart` | `(segment: SpeechSegment, index: number) => void` | — | Called as each segment starts, with its index in the list given to `speak`. |
+| `onEnd` | `() => void` | — | Called after the last segment, and at once for an empty list. Not called by `stop` or on an error. |
+| `onError` | `(error: Error) => void` | — | Called when speech fails, or when `speak` runs where there is no speech synthesis. Speaking stops. |
+
+`useReadAloud` return value:
+
+| Key | Type | Description |
+|---|---|---|
+| `supported` | `boolean` | Whether the environment can speak. `false` until the component has mounted. |
+| `speaking` | `boolean` | A segment is being spoken. |
+| `paused` | `boolean` | Between `pause` and `resume` or `stop`. |
+| `speak` | `(segments: readonly SpeechSegment[]) => void` | Speaks the segments in order, replacing any speech in progress. |
+| `pause` | `() => void` | Stops the current segment and keeps its position. Also runs when the document becomes hidden. |
+| `resume` | `() => void` | Speaks again from the start of the segment `pause` stopped in. |
+| `stop` | `() => void` | Stops speaking and forgets the position. |
+
+Speech is cancelled on unmount.
+
+`useAutoTurn` options:
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `intervalSeconds` | `number \| null` | (required) | Seconds between turns. Above 120 counts as 120; `null`, a non-finite value or one below 3 keeps it off. |
+| `paused` | `boolean` | `false` | No turn fires while it is true; the interval starts over when it clears. |
+| `onTurn` | `() => void` | (required) | Called on every tick. |
+
+`useAutoTurn` return value:
+
+| Key | Type | Description |
+|---|---|---|
+| `running` | `boolean` | A timer is counting: the interval is valid and `paused` is false. |
+
+`buildSpeechSegments(chapter, { from?, useRubyReading? })` ends a sentence after `。！？!?` (a run counts once) with the closing brackets `」』）〉》` that follow, and at the end of each paragraph. Each `SpeechSegment` holds the `text` to speak, with ruby base text replaced by its reading unless `useRubyReading` is `false`, and the `start` / `end` anchors of the sentence in the original text. `from` starts the list at the sentence containing that position.
+
 ### MejiroPageView (Recommended)
 
 `MejiroPageView` takes a `PageResult` from `ChapterLayout.getSpread()` and handles rendering automatically -- including slot-based absolute positioning when images are present.
@@ -320,9 +429,10 @@ Props:
 | Prop | Type | Description |
 |------|------|-------------|
 | `result` | `PageResult` | Required. Page data from `layout.getSpread()`. |
-| `layout` | `ChapterLayout` | Supplies the default `fontFamily` and `lineSpacing` from `layout.typography`. |
+| `layout` | `ChapterLayout` | Supplies the default `fontFamily`, `lineSpacing` and `letterSpacing` from `layout.typography`. |
 | `fontFamily` | `string` | Font family for slot-based rendering. |
 | `lineSpacing` | `number` | Line spacing multiplier for slot-based rendering. |
+| `letterSpacing` | `number` | Letter spacing in em, set as `--mejiro-letter-spacing` on the page (omitted when 0). Defaults to `layout.typography.letterSpacing`. |
 | `slotMode` | `boolean` | Force slot-based rendering (set it from `result.hasImages`). |
 | `className` | `string` | Additional CSS class. |
 | `style` | `CSSProperties` | Additional inline styles. |
@@ -652,6 +762,23 @@ const { annotations } = notes;
 </template>
 ```
 
+[Typesetting settings and reading aids](#typesetting-settings-and-reading-aids) work the same way in Vue: `letterSpacing` and `showRuby` go in `options`, `autoTurnSeconds` in the `v-model:preferences` value, and `show-read-aloud` adds the read-aloud buttons. When auto turn switches itself off, the new preferences arrive through `update:preferences`. `useReadAloud` and `useAutoTurn` take the same options; `lang`, `rate`, `intervalSeconds` and `paused` also accept a ref or a getter, and the returned `supported`, `speaking`, `paused` and `running` are readonly refs:
+
+```vue
+<script setup lang="ts">
+import { useAutoTurn, useReadAloud } from '@libraz/mejiro-vue';
+import { ref } from 'vue';
+
+const menuOpen = ref(false);
+const readAloud = useReadAloud({ rate: 1.2 });
+const { running } = useAutoTurn({
+  intervalSeconds: 15,
+  paused: () => menuOpen.value || readAloud.speaking.value,
+  onTurn: next,
+});
+</script>
+```
+
 ### MejiroPageView (Recommended)
 
 Same functionality as the React version. Automatically switches between CSS `writing-mode` rendering and slot-based absolute positioning.
@@ -661,9 +788,10 @@ Props:
 | Prop | Type | Description |
 |------|------|-------------|
 | `result` | `PageResult` | Required. Page data from `layout.getSpread()`. |
-| `layout` | `ChapterLayout` | Supplies the default `fontFamily` and `lineSpacing` from `layout.typography`. |
+| `layout` | `ChapterLayout` | Supplies the default `fontFamily`, `lineSpacing` and `letterSpacing` from `layout.typography`. |
 | `fontFamily` | `string` | Font family for slot-based rendering. |
 | `lineSpacing` | `number` | Line spacing multiplier for slot-based rendering. |
+| `letterSpacing` | `number` | Letter spacing in em, set as `--mejiro-letter-spacing` on the page (omitted when 0). Defaults to `layout.typography.letterSpacing`. |
 | `slotMode` | `boolean` | Force slot-based rendering. |
 
 ### Complete Vue Example

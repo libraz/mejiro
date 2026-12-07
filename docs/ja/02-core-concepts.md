@@ -156,6 +156,15 @@ verticalLineWidth(containerHeight, fontSize)
 
 `mejiro.css`スタイルシート（`@libraz/mejiro/render`が提供）は、必要なCSSプロパティを設定します。`mejiro-page`クラスは`writing-mode: vertical-rl`およびその他の縦書きレンダリングに必要なプロパティを適用します。
 
+### 字間とルビはレイアウトの設定
+
+字間とルビの表示は見た目の設定に見えますが、どちらも改行位置を変えます。そのため CSS の切り替えではなく、本の設定として持ちます。
+
+- `BookOptions.letterSpacing`（em、0〜0.5、既定 `0`）は各文字の後ろに字間を足します。レイアウトは測った送りをその分広げ、紙面は `--mejiro-letter-spacing` カスタムプロパティで同じ量を空けます。CSS だけで字間を付けると、文字がレイアウトの決めた行からはみ出します。詳しくは [改行処理](03-line-breaking.md#字間) と [ブラウザ統合](05-browser-integration.md#字間) を参照してください。
+- `BookOptions.showRuby`（既定 `true`）は、ルビをレイアウトに含めるかどうかを決めます。`false` にすると、ルビは改行にも行送りにも関わらず、描画データにも含まれません。空のルビ欄を残さずに行が詰まります。元の注釈は保持されるので、`true` に戻せば復元されます。
+
+レイアウトがどの字間で測られたかは `ChapterTypography.letterSpacing` でわかります。レイアウトのスナップショットは、2 つの値が既定と違うときだけ `ChapterLayoutSnapshotConfig` に記録し、既定のときは書きません。値の無いスナップショットは既定値で復元されます。`letterSpacing` が有限の数でない、または `showRuby` が真偽値でないスナップショットは `snapshot-invalid` で拒否されます。
+
 ## 6. API の規約
 
 以下の規則はすべてのサブパスと両フレームワークパッケージに共通です。1 か所で覚えた規則がどこでも通用します。

@@ -303,6 +303,19 @@ const result = computeBreaks({
 
 Note: When `enableHanging` is `false`, `hangingAdjustments` is still present, with one zero per line.
 
+### Letter Spacing
+
+`computeBreaks()` has no letter-spacing input. `MejiroBook` (`BookOptions.letterSpacing`) and `MejiroBrowser` (`LayoutOptions.letterSpacing`) apply it to the advances and the line width before they call it, so the greedy pass itself stays the same. With `s = fontSize × letterSpacing` for the paragraph's own font size:
+
+- Every measured advance grows by `s`, as CSS `letter-spacing` adds space after each character.
+- A tate-chu-yoko group adds `s` to its last character only. The group is drawn as one 1em box, so it is followed by one gap, not one per character.
+- `lineWidth` grows by `s` once, including each line's width when text wraps around an image. A line's last character carries a gap that is never drawn before the line edge, and the extra `s` cancels it.
+- Hanging is judged against the widened `lineWidth`, by the rule described above.
+
+For example, at 16px with `letterSpacing: 0.25`, `s` is 4: each advance becomes 20 and an 80px line becomes 84. Four characters (80) fit and a fifth (100) does not, and the four characters take 76px on the page, with three gaps between them.
+
+`letterSpacing` is in em, from 0 to 0.5. A value outside that range is clamped and a non-finite value counts as 0. Because the spacing changes the advances, changing it on a `MejiroBook` re-measures the text, like a font size change.
+
 ---
 
 ## 6. Cluster IDs

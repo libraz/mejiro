@@ -105,6 +105,7 @@ const result = await mejiro.layout({
 | `tokenBoundaries` | `Uint32Array \| readonly number[]` | `undefined` | Token boundary indices for improved line breaking. |
 | `hints` | `TypographyHints` | `undefined` | Line breaking hints from `deriveTypographyHints()`; offsets address the NFC form of the text. |
 | `breakCost` | `BreakCostOptions` | `undefined` | Weights for the penalty search. No effect unless `hints` carries break penalties. |
+| `letterSpacing` | `number` | `0` | Extra space after every character, in em of `fontSize`. Clamped to [0, 0.5]; a non-finite value is 0. See [Letter spacing](#letter-spacing). |
 
 ## 5. layoutParagraphs() -- Multiple Paragraphs
 
@@ -146,6 +147,7 @@ const result = await mejiro.layoutParagraphs({
 | `kinsoku` | `'strict' \| 'loose'` | `'strict'` | Kinsoku processing mode. |
 | `enableHanging` | `boolean` | `true` | Enable hanging punctuation. |
 | `breakCost` | `BreakCostOptions` | `undefined` | Weights for the penalty search, applied to every paragraph. No effect unless a paragraph's `hints` carries break penalties. |
+| `letterSpacing` | `number` | `0` | Extra space after every character, in em of each paragraph's own font size. Same range and rules as in `LayoutOptions`. |
 
 ### ParagraphInput
 
@@ -157,6 +159,18 @@ const result = await mejiro.layoutParagraphs({
 | `fontSize` | `number` | (inherited) | Override the base font size for this paragraph. |
 | `tokenBoundaries` | `Uint32Array \| readonly number[]` | `undefined` | Token boundary indices. |
 | `hints` | `TypographyHints` | `undefined` | Line breaking hints from `deriveTypographyHints()`; offsets address the NFC form of this paragraph's text. |
+
+### Letter spacing
+
+`letterSpacing` widens the measured advance of every character by `fontSize × letterSpacing`, the space CSS `letter-spacing` adds after each character. A tate-chu-yoko group is one 1em box, so it takes the spacing once, after its last character. The spacing after a line's last character does not count against `lineWidth`, so a line holds its characters and the gaps between them, with no trailing gap. How this enters line breaking is described in [Line Breaking](./03-line-breaking.md#letter-spacing).
+
+The rendered page has to add the same space, or the text will not fill the lines the layout computed. `mejiro.css` reads it from the `--mejiro-letter-spacing` custom property: body lines get `letter-spacing: var(--mejiro-letter-spacing, 0)`. Two elements are excluded. Ruby (`rt`) keeps `letter-spacing: 0`, because ruby is placed over its base text rather than measured into the line. A tate-chu-yoko box (`.mejiro-tcy`) also has `letter-spacing: 0` inside and a `margin-inline-end` of `var(--mejiro-letter-spacing, 0)`, so the box is followed by the spacing once, matching the layout.
+
+`MejiroPageView`, `MejiroSpread` and `MejiroScrollView` in the React and Vue packages set the property on the page content from `layout.typography.letterSpacing`, or from their `letterSpacing` prop. When you render pages yourself, set it on the element that contains the lines:
+
+```ts
+pageElement.style.setProperty('--mejiro-letter-spacing', `${letterSpacing}em`);
+```
 
 ## 6. verticalLineWidth()
 

@@ -158,6 +158,15 @@ Always use `verticalLineWidth()` (or `MejiroBrowser.verticalLineWidth()`) to com
 
 The `mejiro.css` stylesheet (provided by `@libraz/mejiro/render`) sets up the required CSS properties. The `mejiro-page` class applies `writing-mode: vertical-rl` along with other properties needed for correct vertical rendering.
 
+### Letter spacing and ruby are layout options
+
+Letter spacing and ruby visibility look like styling, but both change where lines break, so they are book options rather than CSS switches.
+
+- `BookOptions.letterSpacing` (em, 0 to 0.5, default `0`) adds space after every character. The layout widens the measured advances by it, and the page draws the same space through the `--mejiro-letter-spacing` custom property. Setting only the CSS would let the text run past the lines the layout computed. See [Line Breaking](03-line-breaking.md#letter-spacing) and [Browser Integration](05-browser-integration.md#letter-spacing).
+- `BookOptions.showRuby` (default `true`) decides whether ruby is laid out at all. With `false`, ruby takes no part in line breaking or line pitch and is left out of the render data, so lines close up rather than keeping an empty ruby column. The source annotations are kept, and setting it back to `true` restores them.
+
+`ChapterTypography.letterSpacing` reports the spacing a layout was measured with. A layout snapshot records both values in `ChapterLayoutSnapshotConfig` when they differ from the defaults and omits them otherwise. A snapshot without them restores with the defaults; a `letterSpacing` that is not a finite number, or a `showRuby` that is not a boolean, rejects the snapshot with `snapshot-invalid`.
+
 ## 6. API Conventions
 
 The rules below hold across every subpath and both framework packages, so a rule learned in one place applies everywhere.

@@ -472,7 +472,7 @@ EPUB が宣言するページ進行方向（`EpubBook.pageProgressionDirection`�
 
 **`FontChoice`** — 設定パネルのフォント選択に使う `{ value: string; label: string }`。
 
-**`EditableSettings`** — 同梱の設定パネルが編集する組版設定: `fontFamily: string | readonly string[]` / `fontSize: number` / `lineSpacing?: number` / `kinsoku?: KinsokuMode` / `enableHanging?: boolean`。
+**`EditableSettings`** — 同梱の設定パネルが編集する組版設定: `fontFamily: string | readonly string[]` / `fontSize: number` / `lineSpacing?: number` / `kinsoku?: KinsokuMode` / `enableHanging?: boolean` / `letterSpacing?: number`（em、0〜0.5。未指定は 0 と表示）/ `showRuby?: boolean`（未指定はオンと表示）。
 
 **`PageHeaderData`** — 柱（ページヘッダ）用の `{ title?: string; pageNumber?: number | null }`。
 
@@ -488,6 +488,7 @@ EPUB が宣言するページ進行方向（`EpubBook.pageProgressionDirection`�
 - `paperColor?: string` — 紙の色（CSS の色）
 - `inkColor?: string` — 文字の色（CSS の色）
 - `paperTexture?: PaperTexture` — 紙の地紋（既定 `'grain'`）
+- `autoTurnSeconds?: number | null` — 自動ページめくりの間隔（秒、3〜120）。120 を超える値は 120 として扱い、`null`、未指定、3 未満の値では止まる（既定 `null`）
 
 **`PagePadding`** — 設定パネルが編集するページの余白（px）:
 
@@ -682,6 +683,7 @@ EPUB が宣言するページ進行方向（`EpubBook.pageProgressionDirection`�
 - `tokenBoundaries?: Uint32Array | readonly number[]`
 - `hints?: TypographyHints`
 - `breakCost?: BreakCostOptions`
+- `letterSpacing?: number` -- 各文字の後ろに足す字間。`fontSize` に対する em 単位で、[0, 0.5] に丸める（既定 `0`）
 
 **`ChapterLayoutOptions`**:
 
@@ -692,6 +694,7 @@ EPUB が宣言するページ進行方向（`EpubBook.pageProgressionDirection`�
 - `kinsoku?: KinsokuMode`
 - `enableHanging?: boolean`
 - `breakCost?: BreakCostOptions`
+- `letterSpacing?: number` -- 各文字の後ろに足す字間。段落ごとの文字サイズに対する em 単位で、[0, 0.5] に丸める（既定 `0`）
 
 **`LayoutTextOptions`** -- `fontFamily: FontFamily` と `fontSize: number` を必須にした `LayoutOptions`。`layoutText()` 用。
 
@@ -1254,7 +1257,7 @@ import '@libraz/mejiro/render/mejiro-fonts.css';
 - `pageCount: number` — ページ数（ゲッター。遅延計算を起動する）
 - `hasImages: boolean` — どれかの見開きに画像の回り込みがあるか
 - `geometry: PageGeometry` — レイアウトが改行とページ分割に使うページのジオメトリ。最後にレイアウトまたはリサイズしたサイズです（ゲッター）
-- `typography: ChapterTypography` — レイアウトを最後に計測したときのフォントファミリー、フォントサイズ、行間（ゲッター）。`MejiroSpread`、`MejiroScrollView`、`MejiroPageView` はこれと `geometry` を既定値に使います
+- `typography: ChapterTypography` — レイアウトを最後に計測したときのフォントファミリー、フォントサイズ、行間、字間（ゲッター）。`MejiroSpread`、`MejiroScrollView`、`MejiroPageView` はこれと `geometry` を既定値に使います
 - `resize(size: Partial<PageGeometry> & Pick<BookOptionsPatch, 'lineSpacing'>): void` — ジオメトリを更新し、`lineWidth` が変われば改行し直します。`fitPageSize()` の `PageGeometry` をそのまま渡せます。更新はひとまとまりで適用され、`setPageSize` の検査に通らないサイズは `RangeError` を投げてレイアウトを変えません
 - `setImages(spreadIndex: number, images: readonly BookImage[]): SpreadResult` — 見開きの画像の回り込みを設定し、そこから流し直して、その見開きを返します。空配列でその見開きの画像を外します。呼ぶたびに流し直します。複数の見開きを一度に戻す経路は `layoutFromSnapshot()` です
 - `clearImages(spreadIndex?: number): void` — 1 つの見開き、またはすべての見開きの画像の回り込みを外します
@@ -1306,6 +1309,25 @@ import '@libraz/mejiro/render/mejiro-fonts.css';
 - `textOfRange` は 1 章の中の範囲の本文を返します。`start` と `end` はどちらが先でもよく、章の外の位置は近い端に丸めます。範囲がまたぐ段落は `\n` でつなぎます。
 - `excerptAt` は `anchor` から最大 `length` コードポイントを返し（既定 `30`。小数は切り捨て、0 未満は 0、有限でない値は既定値）、アンカーの段落の末尾で止まります。リーダーはこれをしおりの `excerpt` として保存します。
 
+### 発話単位
+
+| エクスポート | シグネチャ |
+|---|---|
+| `buildSpeechSegments` | `(chapter: ChapterSource, options?: SpeechSegmentOptions) => SpeechSegment[]` |
+
+章を組まずに、音声合成に渡す文の単位へ分けます。文は `。`、`！`、`？`、`!`、`?`（続けて並んでいれば 1 つとみなす）とその後に続く閉じ括弧 `」』）〉》` の後ろ、および段落の終わりで区切ります。文の前後の空白は範囲に含めず、空白だけの文は捨てます。`MejiroReader` は `showReadAloud` のとき、この単位を 1 つずつ発話します。`useReadAloud` の `speak` もこの配列を受け取ります。
+
+**`SpeechSegment`** — 1 つの文:
+
+- `text: string` — 読み上げる文字列。ルビの読みを使う設定では、ルビの親文字を読みに置き換える
+- `start: InChapterAnchor` — 元の本文での文の先頭の位置
+- `end: InChapterAnchor` — 文の最後の文字の直後の位置（この位置は含まない）
+
+**`SpeechSegmentOptions`** — `buildSpeechSegments` のオプション:
+
+- `from?: InChapterAnchor` — 開始位置。この位置を含む文から返す。章の外の位置は最も近い有効な位置に丸め、最後の段落より後ろなら `[]` を返す（既定: 章の先頭）
+- `useRubyReading?: boolean` — ルビの親文字の代わりに読みを読み上げる（既定: `true`）
+
 ### 型定義
 
 **`BookOptions`** — `MejiroBook` の設定。`BookOptionsPatch` にある組版のキーは後から `updateOptions()` で変えられ、それ以外は構築時に一度だけ読みます:
@@ -1317,6 +1339,8 @@ import '@libraz/mejiro/render/mejiro-fonts.css';
 - `enableHanging?: boolean` — ぶら下げ組み（既定: `true`）
 - `headingStyles?: Record<number, HeadingStyle>` — レベルごとの見出しの上書き。省略したレベルは `DEFAULT_HEADING_STYLES` のスタイルを `headingScale` で拡縮したまま
 - `headingScale?: number` — 見出しのスケール（既定: 1.4）。レベル 1〜6 は、`headingStyles` がそのレベルの `scale` を設定しない限り既定サイズをこれに比例させ、レベルのない見出しはこの値をそのまま使う
+- `letterSpacing?: number` — 各文字の後ろに足す字間。CSS の `letter-spacing` と同じく、段落ごとの文字サイズに対する em 単位（既定: `0`）。縦中横の 1 組には 1 回だけ足し、行末の文字の後ろの字間は行長に数えない。[0, 0.5] に丸め、有限でない値や数値以外は 0
+- `showRuby?: boolean` — ルビを組んで描くかどうか（既定: `true`）。`false` ではルビは改行・行送り・描画データのいずれにも関わらない。元の注釈は保持するので、`true` に戻せば復元される
 - `analyzer?: TextAnalyzer` — 改行ヒントを導出する形態素解析器。`wordAwareBreaking` がヒントを求めるときだけ、レイアウト時に段落ごとに 1 回参照する。改行し直し（リサイズ、フォント変更、回り込みの流し直し）では最初の結果を使い回す。構築時専用
 - `wordAwareBreaking?: 'off' | 'clusters' | 'full'` — 解析器の結果を改行処理にどこまで及ぼすか（既定: `'off'`）。`'clusters'` は、分割すると組版として誤りになる単位を割る位置を除き、文字種の規則が選ぶとおりの改行位置を保つ。`'full'` は位置ごとの罰則を加え、改行位置を実際に動かす。構築時専用
 - `keepWholePos?: readonly string[]` — 内部で改行しないよう避ける品詞。`TypographyHintOptions.keepWholePos` として `deriveTypographyHints()` に渡す（既定: `DEFAULT_KEEP_WHOLE_POS`）。罰則を出すのは `'full'` だけなので、読むのもそのときだけ。構築時専用
@@ -1326,7 +1350,7 @@ import '@libraz/mejiro/render/mejiro-fonts.css';
 - `pageSize?: PageSize` — レイアウトに使うページのジオメトリ。これがあれば `setPageSize()` を別に呼ぶ必要はない。`setPageSize` と同じ検査をする。構築時専用
 - `onError?: (error: MejiroError) => void` — book が例外にせず回復する失敗を受け取る。章のレイアウト中に解析器が例外を投げると、解析器の例外を `cause` に持つ `analyzer-failed` として届き、その段落は文字種の規則だけでレイアウトされる。報告は book ごとに 1 回。指定しなければ `console.warn` に出す。構築時専用
 
-**`BookOptionsPatch`** — `updateOptions()` が変えられるキー: `Partial<Pick<BookOptions, 'fontFamily' | 'fontSize' | 'lineSpacing' | 'kinsoku' | 'enableHanging' | 'headingStyles' | 'headingScale'>>`。構築時専用のキーを渡すと型エラーです。
+**`BookOptionsPatch`** — `updateOptions()` が変えられるキー: `Partial<Pick<BookOptions, 'fontFamily' | 'fontSize' | 'lineSpacing' | 'kinsoku' | 'enableHanging' | 'headingStyles' | 'headingScale' | 'letterSpacing' | 'showRuby'>>`。構築時専用のキーを渡すと型エラーです。
 
 **`ResolvedBookOptions`** — `getOptions()` の戻り値。`BookOptions` の組版設定と `wordAwareBreaking` を既定値まで解決し、`headingStyles`、`analyzer`、`keepWholePos`、`keepWholePenalty`、`breakCost` は渡されたままのものです。
 
@@ -1346,7 +1370,7 @@ import '@libraz/mejiro/render/mejiro-fonts.css';
 
 **`FitPageSizeOptions`** — `fitPageSize()` の上書き: `paddingX?` / `paddingY?` / `paddingBottom?`（既定: 描画されている `--mejiro-page-pad-*` の値、なければ `DEFAULT_PAGE_PADDING`）、`aspect?`（1.45。余裕のあるコンテナでの形）、`minWidth?`（280）と `minHeight?`（400。どちらも、読める大きさのコンテナであればそれに合わせて縮む）、`maxHeight?`（780）、`headerOffset?`（56）、`gutterOffset?`（48）、`fill?`（ページがコンテナ全体を占める。縦横比は使わず、`maxHeight` / `headerOffset` / `gutterOffset` は指定しない限りなし。既定: 継承した `--mejiro-page-fit` が `fill` かどうか。リーダーのスタイルシートはスマートフォン大のビューポートでそう設定する。なければ `false`）、`columns?: 1 | 2`（2。`1` は単ページのリーダー向けで、コンテナの全幅からページ幅を決める）。
 
-**`ChapterTypography`** — `ChapterLayout.typography` から読む `fontFamily: FontFamily` / `fontSize: number` / `lineSpacing: number`。
+**`ChapterTypography`** — `ChapterLayout.typography` から読む `fontFamily: FontFamily` / `fontSize: number` / `lineSpacing: number` / `letterSpacing: number`（em、[0, 0.5]）。
 
 **`AnchorAtOptions`** — `anchorAt()` の `side?: 'right' | 'left'`（既定 `'right'`。読み順で先のページ）。
 
@@ -1409,7 +1433,7 @@ import '@libraz/mejiro/render/mejiro-fonts.css';
 
 **`ChapterLayoutSnapshot`** — `ChapterLayout.snapshot()` が作り、`MejiroBook.layoutFromSnapshot()` が読む直列化したレイアウト: `version: 3`、`config`、`size`、`paragraphs`、`images?`。ホストが保存できるよう、構成要素もエクスポートしています:
 
-- **`ChapterLayoutSnapshotConfig`** — レイアウト設定のうち直列化できる部分: `fontSize`、`lineSpacing`、`headingScale`、`kinsoku`、`enableHanging`、`headingStyles?`、`breakCost?`、`analyzer?`
+- **`ChapterLayoutSnapshotConfig`** — レイアウト設定のうち直列化できる部分: `fontSize`、`lineSpacing`、`headingScale`、`kinsoku`、`enableHanging`、`headingStyles?`、`breakCost?`、`analyzer?`、`letterSpacing?`、`showRuby?`。`letterSpacing` と `showRuby` は `0` と `true` から変わっているときだけ書き、無ければその既定値として読む。復元時、有限の `letterSpacing` は [0, 0.5] に丸め、有限でない `letterSpacing` や真偽値でない `showRuby` は `snapshot-invalid` でスナップショットを拒否する
 - **`ParagraphSnapshot`** — 段落ごとのエントリ: `text`、`advances: readonly number[]`、`breakPoints: readonly number[]`、`inlineAnnotations`、`headingLevel?`、`kind?`、`layoutRubyAnnotations?`、`layoutTcyAnnotations?`、`hintClusterIds?`、`hintBreakPenalties?`
 - **`LayoutRubySnapshot`** — 型付き配列を素の `number[]` にした `RubyAnnotation`。スナップショットが `JSON.stringify` を通っても失われないようにするため
 - **`SpreadImagesSnapshot`** — `{ spreadIndex: number; images: readonly BookImage[] }`。1 つの見開きの画像の回り込み
@@ -1524,7 +1548,7 @@ peer dependency は `react >= 18` です。TypeScript のプロジェクトで�
 | `MejiroAnnotationList` | `MejiroAnnotationListProps` | 読む順に並べたマーカーとメモの一覧。移動と削除のボタン付き |
 | `MejiroSelectionMenu` | `MejiroSelectionMenuProps` | 選択範囲に対する操作とマーカーの色見本を並べた浮動メニュー |
 | `MejiroNoteEditor` | `MejiroNoteEditorProps` | マーカーに付けるメモの編集欄 |
-| `MejiroSettingsPanel` | `MejiroSettingsPanelProps` | `EditableSettings` と `FontChoice` を編集するフォント / サイズ / 禁則のフォームと、めくり・紙・余白の項目 |
+| `MejiroSettingsPanel` | `MejiroSettingsPanelProps` | `EditableSettings` と `FontChoice` を編集するフォント / サイズ / 字間 / 禁則 / ルビのフォームと、めくり・紙・余白の項目 |
 | `MejiroChapterNav` | `MejiroChapterNavProps` | 章の選択（`chapterIndex` + `onChapterIndexChange`）。`MejiroChapterNavVariant` は `'select' \| 'panel'` |
 | `MejiroStats` | `MejiroStatsProps` | レイアウト統計の行（`chapter`、`pageCount`、`elapsedMs`、`charsPerMinute?`、`locale?`） |
 | `MejiroPageIndicator` | `MejiroPageIndicatorProps` | 「現在 / 全体」の位置。0 始まりの `index` と `count` を受け取り、1 始まりで表示する |
@@ -1550,6 +1574,8 @@ peer dependency は `react >= 18` です。TypeScript のプロジェクトで�
 | `useChapterLayout` | `UseChapterLayoutOptions` / `UseChapterLayoutReturn` | `ChapterLayoutRecomputeOptions` |
 | `useSpread` | `UseSpreadOptions` / `UseSpreadReturn` | `ResolvedSpreadMode`、`GoToOptions`、`SpreadView` |
 | `usePageTurn` | `UsePageTurnOptions` / `UsePageTurnReturn` | `PageTurnState`、`PageTurnHandlers` |
+| `useReadAloud` | `UseReadAloudOptions` / `UseReadAloudReturn` | — |
+| `useAutoTurn` | `UseAutoTurnOptions` / `UseAutoTurnReturn` | — |
 | `useReadingPosition` | `UseReadingPositionOptions` / `UseReadingPositionReturn` | — |
 | `useI18n` | `UseI18nOptions` | `MejiroLocale`、`MejiroMessages`。`enMessages`、`jaMessages`、`resolveMessages`、`formatMessage` |
 | `useImageOverlay` | `UseImageOverlayOptions` / `UseImageOverlayReturn` | `ImageOverlayRect`、`MultiImageItem` |
@@ -1565,6 +1591,8 @@ peer dependency は `react >= 18` です。TypeScript のプロジェクトで�
 - `useMejiroBook(options, hookOptions?)` は `MejiroBook` を 1 つ所有し、`{ book, options, updateOptions }` を返します。`hookOptions` は `UseMejiroBookOptions`（`{ debounceMs?, onError? }`）です。`updateOptions` が受け付けるキーの内容が後から変わると book に適用します。比較は値で行うので、毎回作り直すオブジェクトリテラルでもかまいません。構築時専用のキー（`strictFontCheck`、`analyzer`、`pageSize` など）の変化は無視し、book は作り直しません。新しい book でやり直すには、コンポーネントに新しい `key` を与えてください。`updateOptions(patch)` は `options` のスナップショットを同期的に更新し、最後の変更が落ち着くとスナップショットを book が適用したオプションに戻すので、拒否された変更は巻き戻ります。`onError` があれば適用の失敗はそこに報告され、`updateOptions` は reject せずに解決します。
 - `useSpread(layout, { spreadMode?, enableKeyboard?, turnDurationMs?, preservePosition?, onIndexChange? })` はレイアウトを移動します。`index` / `count` はナビゲーション位置（`spreadMode: 'single'` ではページ、それ以外は見開き）、`spreadIndex` / `spreadCount` は画面にあるレイアウト上の見開きです。`pageCount`、`spread`、`firstPage`、`singleSide`、`turning` は表示中のページを表します。`goTo(index, { animate? })` は `0 … count − 1` に丸め、整数でなければ `RangeError` を投げ、レイアウトがなければ何もせず、ページ送りの途中ならその行き先を置き換えます。`preservePosition: true` にすると、置き換えたレイアウトを旧レイアウトが表示していた本文の位置で開きます。ほかに `indexOfPage(pageIndex)`、`anchorAt(index)`、`next`、`prev`、`refresh` があります。`peek(index)` は、あるナビゲーション位置に描かれる `SpreadView`（`{ spread, singleSide }`）を、そこへ移動せずに返します。現在の位置を渡すと表示中の見開きが返ります。レイアウトがないときや `0 … count − 1` の外の位置では `null` です。めくり層は行き先をこれで描きます。
 - `usePageTurn({ effect, pageProgressionDirection?, span, canTurn, onTurn, onBoundary?, onTurnStart?, onTurnEnd?, canStartDrag? })` は、`MejiroPageTurn` の層で指に付いてくるページめくりを動かします。`handlers` を層に展開し、`layerRef` と `turn` を層に渡してください。`curl` と `slide` では横のドラッグでページが動き、指を離すと `shouldCommitTurn` がめくるかどうかを決め、離したときの速度を引き継ぐばねでページが落ち着きます。`canTurn` が拒む向きへのドラッグはめくりを始めず、`TURN_BOUNDARY_SWIPE_PX` 以上動いていれば `onBoundary` を 1 回呼びます。`start(direction)` はボタンやキーから 1 ページめくります。`curl` と `slide` ではアニメーションし、`none` と `fade` ではすぐに切り替え、`canTurn` が拒むときは `onBoundary` を呼びます。めくりの途中なら、先にそれを着地させます。`onTurn(direction)` はホストがアニメーションなしで位置を動かす合図で、`onTurnStart` はめくりごとに 1 回、`onTurnEnd(direction, committed)` は取り消しを含む着地ごとに 1 回呼ばれます。`cancel()` は途中のめくりを確定せずに止めます。縦のドラッグ、`canStartDrag()` が偽を返す間のドラッグ、画像オーバーレイ上の押下には反応せず、ドラッグの最後に起きる click は握りつぶします。`effect`・`span`・進行方向の変化とアンマウントでは、途中のめくりを捨てて `onTurnEnd(direction, false)` を呼びます。
+- `useReadAloud({ lang?, rate?, onSegmentStart?, onEnd?, onError? })` は、`SpeechSegment` の配列を Web Speech API で 1 文 1 発話ずつ読み上げます。`{ supported, speaking, paused, speak, pause, resume, stop }` を返します。`lang`（既定 `'ja-JP'`）で始まる言語の最初の音声を使い、無ければ既定の音声を使います。`rate` は [0.5, 2] に丸め、有限でない値は 1 として扱います。`speak(segments)` は読み上げ中のものを置き換え、各文の開始で `onSegmentStart(segment, index)` を、最後の文の後で `onEnd()` を呼びます（空の配列ならすぐに呼びます）。`pause()` は読んでいる文を取り消し、`resume()` はその文の頭から読み直します。`stop()` は位置を捨て、`onEnd` を呼びません。文書が非表示になると一時停止し、30 秒たっても終わりが通知されない文は飛ばします。`supported` はマウントまで `false` で、`speechSynthesis` の無い環境では `false` のままです。そこで `speak` を呼ぶと `onError` が呼ばれます。アンマウントすると読み上げは取り消されます。
+- `useAutoTurn({ intervalSeconds, paused?, onTurn })` は、`paused` が偽の間、`intervalSeconds` 秒ごとに `onTurn` を呼びます。120 を超える値は 120 として扱い、`null`、有限でない値、3 未満の値では止まったままです。`paused` が解けると間隔を最初から数え直します。戻り値は `{ running }` で、タイマーが動いている間 `true` です。
 - `useImageOverlay(layout, { spreadIndex, defaultWidth?, defaultHeight?, defaultX?, defaultY?, margin?, onReflow? })` は見開きごとのドラッグ・リサイズ可能な画像オーバーレイを管理し、`ChapterLayout.setImages` で周囲の本文を流し直します。`imagesBySpread`、`currentImages`、`hasOverlays`、`addOverlay(overrides?)`、`removeOverlay(id)`、`updateOverlay(id, rect)`、`clearOverlays(spreadIndex?)`、`onOverlayPointerDown(id, event)`、`onResizePointerDown(id, event)` を返します。`onReflow(spread)` は変更後に流し直した見開きごとに呼ばれます。`useSpread().refresh()` と組み合わせてください。
 - `useAnnotations({ key, storage?, debounceMs?, onAnnotationsChange?, onError? })` はハイライト / しおり / コメントを永続化します。`{ annotations, add, remove, update, clear }` を返します。`onAnnotationsChange(next)` は `add` / `remove` / `update` / `clear` の直後に同期的に呼ばれます（初回の復元と `key` の変更時、空のリストへの `clear()` のような変化のない操作では呼ばれません）。変更ごとにサーバへ送るのに便利です。`debounceMs`（既定 250）は最後の変更から書き込みまでの待ち時間で、保留中の書き込みはページ非表示、`key` の変更、アンマウント時に書き出されます。例外を投げたストレージは `storage-read-failed` / `storage-write-failed`、読めないデータは `storage-corrupt`（最初の変更まで上書きしません）として `onError` に報告します。`onError` がなければ `console.warn` に出します。
 - `useBookmarks({ key, storage?, debounceMs?, onBookmarksChange?, onError? })` は同じ方法でしおりを永続化します。`{ bookmarks, add, remove, update, clear }` を返します。`bookmarks` は位置の順に並び、`add(input: BookmarkInput)` は `id` と `createdAt` を埋めて保存した `Bookmark` を返します。`onBookmarksChange(next)`、`debounceMs`、`onError` は `useAnnotations` と同じです。`bookmarks`、`add`、`remove` は `MejiroReader` の `bookmarks`、`onBookmarkAdd`、`onBookmarkRemove` に渡します。
@@ -1590,13 +1618,15 @@ peer dependency は `react >= 18` です。TypeScript のプロジェクトで�
 
 **`MejiroReader` の移動と選択の props** -- `showBookmarks?: boolean`（既定 `false`。しおりのシートを開くヘッダのボタン）、`bookmarks?: readonly Bookmark[]`（既定 `[]`）、`onBookmarkAdd?: (input: BookmarkInput) => void`（表示中の位置と、`excerptAt()` で取った `excerpt` を受け取る。渡さなければシートに追加ボタンを出さない）、`onBookmarkRemove?: (id: string) => void`、`showSearch?: boolean`（既定 `false`。すべての章を `searchBook` で検索するシートを開くヘッダのボタン）、`showAnnotationList?: boolean`（既定 `false`。`annotations` のうち `id` を持つものの一覧を開くヘッダのボタン）、`enableSelection?: boolean`（既定 `false`。`mode="paginated"` での長押し選択とそのメニュー）、`selectionActions?: readonly SelectionMenuItem[]`（既定 `[]`。メニューの末尾に足すホストの項目）と `onSelectionAction?: (id: string, selection: ReaderSelection) => void`、`highlightColors?: readonly string[]`（既定 `DEFAULT_HIGHLIGHT_COLORS`。空配列も既定に戻す）、そして選択メニュー・マーカーのメニュー・一覧から呼ばれる `onAnnotationAdd?: (input: AnnotationInput) => void`、`onAnnotationUpdate?: (id: string, patch: AnnotationPatch) => void`、`onAnnotationRemove?: (id: string) => void` です。3 つの `show…` のどれかが真なら、`title` も `logo` もなくてもヘッダを描きます。シートは 1 つの `aside.mejiro-reader-sheet` を共有し、紙面の横に、スマートフォン大のビューポートではリーダー全体に重ねて出します。ページスライダー・しおり・検索結果・マーカーの一覧・章ナビゲーションによる移動は、最大 20 件の戻るスタックに積まれ、`goBack()` がそこから 1 つ戻ります。ページめくりと章送りでは積まず、本が変わるとスタックは空になります。詳しくは [しおり・検索・選択](./08-react-and-vue.md#しおり検索選択) を参照してください。
 
+**`MejiroReader` の読書補助** -- `showReadAloud?: boolean`（既定 `false`）を指定すると、ページの下のバーに読み上げのボタンが出ます: `button.mejiro-reader-aid.mejiro-reader-read-aloud-start`（一時停止中は再開）、`…-read-aloud-pause`、`…-read-aloud-stop`。読み上げは画面に出ているページの先頭から始まり、読んでいる文を `--mejiro-speech-bg` で塗り、文の始まるページへめくり、次の章へ読み進みます。最後の章を読み終えたとき、次の章が開かなかったとき、ほかの操作で章や本が変わったときに終わります。`speechSynthesis` が無い環境では、開始ボタンを押せなくし、`title` に `readAloudUnsupported` の文言を出します。`preferences.autoTurnSeconds` はページを自動でめくり、`enableChapterAdvance` の有無にかかわらず次の章へ進みます。ページを押している間、パネル・シート・メニュー・メモ編集が開いている間、文書が非表示の間、読み上げ中または読み上げの一時停止中、本の最後のページが出ている間は待ちます。本の最後のページに着いたとき、または自分が要求した章送りが次の周期までに起きなかったときは、preferences の `autoTurnSeconds` を `null` にして自ら止まります。動いている間は `button.mejiro-reader-aid.mejiro-reader-autoturn-stop` で止められます。ページの下のバーは、`showPageSlider`、`showReadAloud`、動いている自動めくり、空でない戻るスタックのいずれかがあると描かれます。`options.letterSpacing` と `options.showRuby` は、ほかの組版の項目と同じく設定パネルで編集できます。詳しくは [組版の設定と読書補助](./08-react-and-vue.md#組版の設定と読書補助) を参照してください。
+
 **`MejiroReader` の原稿ソース** -- `epub` / `epubUrl` に並ぶ 4 つ目のソースモードです。`manuscript: ManuscriptChapter[]` と `dialect?: ManuscriptDialect` を渡すと、リーダーは EPUB の ZIP を経由せずに章を直接描画します。
 
 **`MejiroReader` の `annotations` prop** -- `ReaderAnnotation`（`{ chapterIndex, start, end, color?, id?, note? }`）の配列を渡すと、現在の章のエントリを `ChapterLayout.selectionRects` でハイライト矩形に変換し、`MejiroSpread` に渡します。通常は `useAnnotations` と組み合わせ、その `Annotation` はこの形を満たします。`id` のないエントリも描きますが、タップしても反応せず、マーカーの一覧にも出ません。タップと一覧はどちらも `id` で対象を特定するためです。
 
 **`MejiroScrollView`** -- `mode="scroll"` の背後にあるページ列です。`MejiroSpread` と同じくハイライトと画像オーバーレイを描きます。`selectionRects` は各エントリの `pageIndex` が指すページに塗られ、`images`（`spreadIndex` の見開きのオーバーレイ）はそれぞれ中心を含むページに描かれ、ハンドルには `onImagePointerDown`、`onImageResizePointerDown`、`onImageClose` を使います。新しい `images` 配列を渡すことが、流し直したページをビューに読み直させる合図にもなります。`useImageOverlay` の `currentImages` は変更のたびに新しい配列になります。`onVisiblePageChange(pageIndex, source)` は表示中のページを報告します。`pageNumbers?: PageNumberDisplay`（既定 `'both'`）は、どのページに番号を印字するかを `pageNumberFor` と同じ規則で選びます。
 
-**`MejiroSpread`** -- `SpreadResult` を 2 ページ、`spreadMode: 'single'` では 1 ページ（`singleSide` でページを選ぶ）として描きます。`layout` を渡すと、ページサイズと組版設定を `layout.geometry` / `layout.typography` から取ります。明示した props が優先します。`anchorAtCoord?: (point: SpreadPoint) => InChapterAnchor | null` がテキスト選択を解決します。`pageProgressionDirection?: PageProgressionDirection`（既定 `'rtl'`）はスワイプの向きとタップ領域の既定を決めます。`onSwipe` は、`'rtl'` では右へのスワイプ、`'ltr'` では左へのスワイプで `'next'` を受け取ります。逆の向きにしたいホストは引数を反転してください。`tapZones?: MejiroTapZones` はナビゲーション領域を、`rightFurniture?` / `leftFurniture?: ResolvedPageFurniture` は各ページのヘッダとフッタの文字列を決めます（柱のヘッダより `renderPageHeader` が優先します）。`interactive={false}` は、領域・ジェスチャ・選択を持たず、支援技術とフォーカスから隠した装飾用の複製を描きます。選択は `anchorAtCoord` と `onSelectionChange` の両方を渡したときに働きます。`selectionTrigger?: 'press' | 'long-press'`（既定 `'press'`）は選択の始め方を決めます。`'press'` は本文の上の押下で始め、`'long-press'` は `anchorAtCoord` が本文を見つける位置でタッチかペンを `LONG_PRESS_MS` 動かさずに押し続けたときに始めます。マウスは `'long-press'` でも押下で始まります。`'long-press'` ではルートに `.mejiro-reader-spread--selectable` が付き、領域のボタンがポインタイベントを受けなくなり（キーボードと支援技術からは従来どおり使える）、タップは `tapZoneAt` で位置から領域を決めます。`selection?: AnchorRange | null` は、`layout` があるとき両端に `button.mejiro-selection-handle`（`--start` / `--end`）を描き、ハンドルのドラッグはその端だけを動かします。`onSelectionStart()` と `onSelectionEnd(range)` は選択またはハンドルのドラッグごとに 1 回ずつ呼ばれ、後者は範囲が空なら `null` を受け取ります。`onHighlightSelect(id)` は、`id` を持つ `selectionRects` の矩形の中に落ちたタップで、領域の動作の代わりに呼ばれます。
+**`MejiroSpread`** -- `SpreadResult` を 2 ページ、`spreadMode: 'single'` では 1 ページ（`singleSide` でページを選ぶ）として描きます。`layout` を渡すと、ページサイズと、字間を含む組版設定を `layout.geometry` / `layout.typography` から取ります。明示した props が優先します。`anchorAtCoord?: (point: SpreadPoint) => InChapterAnchor | null` がテキスト選択を解決します。`pageProgressionDirection?: PageProgressionDirection`（既定 `'rtl'`）はスワイプの向きとタップ領域の既定を決めます。`onSwipe` は、`'rtl'` では右へのスワイプ、`'ltr'` では左へのスワイプで `'next'` を受け取ります。逆の向きにしたいホストは引数を反転してください。`tapZones?: MejiroTapZones` はナビゲーション領域を、`rightFurniture?` / `leftFurniture?: ResolvedPageFurniture` は各ページのヘッダとフッタの文字列を決めます（柱のヘッダより `renderPageHeader` が優先します）。`interactive={false}` は、領域・ジェスチャ・選択を持たず、支援技術とフォーカスから隠した装飾用の複製を描きます。選択は `anchorAtCoord` と `onSelectionChange` の両方を渡したときに働きます。`selectionTrigger?: 'press' | 'long-press'`（既定 `'press'`）は選択の始め方を決めます。`'press'` は本文の上の押下で始め、`'long-press'` は `anchorAtCoord` が本文を見つける位置でタッチかペンを `LONG_PRESS_MS` 動かさずに押し続けたときに始めます。マウスは `'long-press'` でも押下で始まります。`'long-press'` ではルートに `.mejiro-reader-spread--selectable` が付き、領域のボタンがポインタイベントを受けなくなり（キーボードと支援技術からは従来どおり使える）、タップは `tapZoneAt` で位置から領域を決めます。`selection?: AnchorRange | null` は、`layout` があるとき両端に `button.mejiro-selection-handle`（`--start` / `--end`）を描き、ハンドルのドラッグはその端だけを動かします。`onSelectionStart()` と `onSelectionEnd(range)` は選択またはハンドルのドラッグごとに 1 回ずつ呼ばれ、後者は範囲が空なら `null` を受け取ります。`onHighlightSelect(id)` は、`id` を持つ `selectionRects` の矩形の中に落ちたタップで、領域の動作の代わりに呼ばれます。
 
 **`MejiroPageTurn`** -- `curl` と `slide` のめくり層です。props は `effect`（reduced motion を反映済みの値）、`usePageTurn` から受け取る `turn` と `layerRef`、`span`（1 ページの幅）、`pageProgressionDirection?`（既定 `'rtl'`）、`destination?`（めくりの行き先。めくりの間だけ描く）、`flap?`（`curl` でめくれる紙の面。なければ無地の紙）、`children`（生きた見開き）です。ルートの `.mejiro-turn` は常に描かれ、`handlers` を含むほかの `div` 属性はルートに渡るので、効果が変わってもめくりが始まっても生きた見開きは再マウントされません。
 
@@ -1608,7 +1638,7 @@ peer dependency は `react >= 18` です。TypeScript のプロジェクトで�
 
 **`MejiroNoteEditor`** -- 保存と取り消しのボタンを持つ textarea です。props は `note`（最初に 1 回だけ読む。別のメモを編集するには `key` で再マウントする）、`onNoteSave(note)`（保存ボタンか Ctrl/Cmd+Enter）、`onCancel()`（取り消しボタンか Escape）、削除ボタンを足す `onRemove?()` です。外側を押しても閉じません。クラスは `.mejiro-note-editor`、`.mejiro-note-editor-input`、`.mejiro-note-editor-actions` です。
 
-**`MejiroSettingsPanel`** -- 組版のフォームに加えて、`preferences?` と `onPreferencesChange?(next)` でめくりと紙の項目（めくりの効果、紙と文字の色とそれぞれの解除ボタン、地紋）を、`pagePadding?` と `onPagePaddingChange?(next)` で余白の入力（0〜200 px。空欄や有限でない値は通知しない）を足します。各項目はハンドラを渡したときだけ描かれ、ハンドラは変更後の値全体を受け取ります。
+**`MejiroSettingsPanel`** -- 組版のフォームには字間（0〜0.5、0.02 刻み）とルビ表示のオン・オフが含まれます。これに加えて、`preferences?` と `onPreferencesChange?(next)` でめくりと紙の項目（めくりの効果と自動ページめくりの間隔、紙と文字の色とそれぞれの解除ボタン、地紋）を、`pagePadding?` と `onPagePaddingChange?(next)` で余白の入力（0〜200 px。空欄や有限でない値は通知しない）を足します。各項目はハンドラを渡したときだけ描かれ、ハンドラは変更後の値全体を受け取ります。自動ページめくりで「なし」を選ぶと `autoTurnSeconds` は `null` になります。
 
 **`MejiroNotationHighlighter`** -- 原稿記法（ルビ / 圏点 / 縦中横 / em / strong / link / footnote）を textarea 背後のオーバーレイで色分け表示するコンポーネントです。props は `{ value, onValueChange, dialect?, wrapperClassName?, wrapperStyle? }` と textarea の属性で、属性は（ネイティブの `onChange` も含めて）textarea に届きます。トークンごとの色は `.mejiro-notation-token[data-token="…"]` に CSS を当てて変えます。
 
@@ -1617,9 +1647,10 @@ peer dependency は `react >= 18` です。TypeScript のプロジェクトで�
 Props:
 
 - `result: PageResult` -- 必須
-- `layout?: ChapterLayout` -- `fontFamily` と `lineSpacing` の既定値の出どころ
+- `layout?: ChapterLayout` -- `fontFamily`、`lineSpacing`、`letterSpacing` の既定値の出どころ
 - `fontFamily?: string` -- CSS のフォントファミリー（スロットベース描画用）
 - `lineSpacing?: number` -- 行間の倍率（スロットベース描画用）
+- `letterSpacing?: number` -- 字間（em）。ルートに `--mejiro-letter-spacing` として設定する（0 のときは設定しない）
 - `slotMode?: boolean` -- スロットベース描画を強制する（ページに画像があるときに指定）
 - `className?: string`
 - `style?: CSSProperties`
@@ -1699,15 +1730,15 @@ Vue の `MejiroShelf` はジェネリックではありません。`defineCompon
 
 ### コンポーザブル
 
-Vue のコンポーザブルは React のフックと同じ引数を取り、同じキーを返し、オプション / 戻り値の型名も同じです: `useEpub`、`useEditableEpub`、`useEpubProject`、`useLibrary`、`useManuscriptDraft`、`useManuscriptLayout`、`useAnnotations`、`useBookmarks`、`useMejiroBook`、`useChapterLayout`、`useSpread`、`usePageTurn`、`useReadingPosition`、`useI18n`、`useImageOverlay`。型は `UseEpubOptions` / `UseEpubReturn`、`FetchEpubOptions`、`UseEditableEpubOptions` / `UseEditableEpubReturn`、`EditableEpubSelection`、`UseEpubProjectOptions` / `UseEpubProjectReturn`、`UseLibraryOptions` / `UseLibraryReturn`、`VolumeInfo`、`UseManuscriptDraftOptions` / `UseManuscriptDraftReturn`、`UseManuscriptLayoutOptions` / `UseManuscriptLayoutReturn`、`ChapterLayoutRecomputeOptions`、`UseAnnotationsOptions` / `UseAnnotationsReturn`、`Annotation`、`UseBookmarksOptions` / `UseBookmarksReturn`、`Bookmark`、`UseMejiroBookOptions` / `UseMejiroBookReturn`、`UseChapterLayoutOptions` / `UseChapterLayoutReturn`、`UseSpreadOptions` / `UseSpreadReturn`、`ResolvedSpreadMode`、`GoToOptions`、`SpreadView`、`UsePageTurnOptions` / `UsePageTurnReturn`、`PageTurnState`、`PageTurnHandlers`、`UseReadingPositionOptions` / `UseReadingPositionReturn`、`UseI18nOptions`、`MejiroLocale`、`MejiroMessages`、`UseImageOverlayOptions` / `UseImageOverlayReturn`、`ImageOverlayRect`、`MultiImageItem` です。
+Vue のコンポーザブルは React のフックと同じ引数を取り、同じキーを返し、オプション / 戻り値の型名も同じです: `useEpub`、`useEditableEpub`、`useEpubProject`、`useLibrary`、`useManuscriptDraft`、`useManuscriptLayout`、`useAnnotations`、`useBookmarks`、`useMejiroBook`、`useChapterLayout`、`useSpread`、`usePageTurn`、`useReadAloud`、`useAutoTurn`、`useReadingPosition`、`useI18n`、`useImageOverlay`。型は `UseEpubOptions` / `UseEpubReturn`、`FetchEpubOptions`、`UseEditableEpubOptions` / `UseEditableEpubReturn`、`EditableEpubSelection`、`UseEpubProjectOptions` / `UseEpubProjectReturn`、`UseLibraryOptions` / `UseLibraryReturn`、`VolumeInfo`、`UseManuscriptDraftOptions` / `UseManuscriptDraftReturn`、`UseManuscriptLayoutOptions` / `UseManuscriptLayoutReturn`、`ChapterLayoutRecomputeOptions`、`UseAnnotationsOptions` / `UseAnnotationsReturn`、`Annotation`、`UseBookmarksOptions` / `UseBookmarksReturn`、`Bookmark`、`UseMejiroBookOptions` / `UseMejiroBookReturn`、`UseChapterLayoutOptions` / `UseChapterLayoutReturn`、`UseSpreadOptions` / `UseSpreadReturn`、`ResolvedSpreadMode`、`GoToOptions`、`SpreadView`、`UsePageTurnOptions` / `UsePageTurnReturn`、`PageTurnState`、`PageTurnHandlers`、`UseReadAloudOptions` / `UseReadAloudReturn`、`UseAutoTurnOptions` / `UseAutoTurnReturn`、`UseReadingPositionOptions` / `UseReadingPositionReturn`、`UseI18nOptions`、`MejiroLocale`、`MejiroMessages`、`UseImageOverlayOptions` / `UseImageOverlayReturn`、`ImageOverlayRect`、`MultiImageItem` です。
 
-リアクティブな入力は `MaybeRefOrGetter<T>`（素の値、`Ref`、getter のいずれか）を取り、`toValue()` で読むので変化に追従します。コンポーザブルが管理する状態は読み取り専用の `Ref` / `ComputedRef` で返します。`pendingRestore` は書き込める `Ref<InChapterAnchor | null>` です。`useMejiroBook(options, hookOptions?)` は `MaybeRefOrGetter<BookOptions>` を取り、実行時に変えられるキーの変化を `updateOptions` で適用し、構築時専用のキーは React と同じく無視します。`useLibrary` は、リアクティブな `volumes` 配列の再代入だけでなく、その場での変更でも現在の巻を解決し直します。`usePageTurn` は `turn` を読み取り専用の ref で、`layerRef` を `MejiroPageTurn` の `layerRef` prop に渡す `Ref<HTMLElement | null>` で返します。`PageTurnHandlers` のキーは `h()` と `v-bind` が読む綴り（`onPointerdown`、`onPointermove`、`onPointerup`、`onPointercancel`、`onLostpointercapture`、`onClickCapture`）なので、層に `v-bind="pageTurn.handlers"` と書けば付きます。
+リアクティブな入力は `MaybeRefOrGetter<T>`（素の値、`Ref`、getter のいずれか）を取り、`toValue()` で読むので変化に追従します。コンポーザブルが管理する状態は読み取り専用の `Ref` / `ComputedRef` で返します。`pendingRestore` は書き込める `Ref<InChapterAnchor | null>` です。`useMejiroBook(options, hookOptions?)` は `MaybeRefOrGetter<BookOptions>` を取り、実行時に変えられるキーの変化を `updateOptions` で適用し、構築時専用のキーは React と同じく無視します。`useLibrary` は、リアクティブな `volumes` 配列の再代入だけでなく、その場での変更でも現在の巻を解決し直します。`usePageTurn` は `turn` を読み取り専用の ref で、`layerRef` を `MejiroPageTurn` の `layerRef` prop に渡す `Ref<HTMLElement | null>` で返します。`PageTurnHandlers` のキーは `h()` と `v-bind` が読む綴り（`onPointerdown`、`onPointermove`、`onPointerup`、`onPointercancel`、`onLostpointercapture`、`onClickCapture`）なので、層に `v-bind="pageTurn.handlers"` と書けば付きます。`useReadAloud` の `lang` と `rate`、`useAutoTurn` の `intervalSeconds` と `paused` は `MaybeRefOrGetter` で受け取り、`supported`、`speaking`、`paused`、`running` は読み取り専用の ref で返します。
 
 `MejiroBook`、`ChapterLayout`、`EditableEpub`、`EpubProject` は、生のインスタンスをキーにした内部状態を持ちます。Vue バインディングはこれらをリアクティブな状態（`reactive()` のオブジェクト、深い `ref()`、コンポーネントの props）に入れたまま受け取り、コアを呼ぶ前に生のインスタンスに戻します。コンポーザブルが作るインスタンス（`useMejiroBook` の book、`useChapterLayout` / `useManuscriptLayout` のレイアウト、`useEditableEpub` のエディタ、`useEpubProject` の `buildProject()` の結果）は `markRaw` 済みです。リアクティブな状態に入れたインスタンスでホストが直接コアの API を呼ぶとき（そのメソッドでも、それを引数に取る関数でも）は、`toRaw(instance)` を通してください。
 
 ### `MejiroReader`
 
-props は React の `MejiroReaderCommonProps` とソースの props を Vue の props として宣言したものです: `theme`、`mode`、`spreadMode`、`fit`、`pageNumbers`、`chapterNavMode`、`locale`、`messages`、`title`、`subtitle`、`showSettings`、`showPageIndicator`、`showStats`、`showImageOverlayButton`、`enableDropZone`、`enableKeyboard`、`enableSurfaceTap`、`immersive`、`fetchOptions`、`fetchEpub`、`limits`、`annotations`、`options`、`pageGeometry`、`fonts`、`preferences`、`tapZones`、`pageFurniture`、`showPageSlider`、`enableChapterAdvance`、`showBookmarks`、`bookmarks`、`showSearch`、`showAnnotationList`、`enableSelection`、`selectionActions`、`highlightColors`、そして位置 props の `chapterIndex`、`spreadIndex`、`anchor` とその `v-model` イベントです。非有限の位置は `0` として読み、小数は切り捨てます。React と同じく警告は出しません。
+props は React の `MejiroReaderCommonProps` とソースの props を Vue の props として宣言したものです: `theme`、`mode`、`spreadMode`、`fit`、`pageNumbers`、`chapterNavMode`、`locale`、`messages`、`title`、`subtitle`、`showSettings`、`showPageIndicator`、`showStats`、`showImageOverlayButton`、`enableDropZone`、`enableKeyboard`、`enableSurfaceTap`、`immersive`、`fetchOptions`、`fetchEpub`、`limits`、`annotations`、`options`、`pageGeometry`、`fonts`、`preferences`、`tapZones`、`pageFurniture`、`showPageSlider`、`enableChapterAdvance`、`showBookmarks`、`bookmarks`、`showSearch`、`showAnnotationList`、`enableSelection`、`selectionActions`、`highlightColors`、`showReadAloud`、そして位置 props の `chapterIndex`、`spreadIndex`、`anchor` とその `v-model` イベントです。非有限の位置は `0` として読み、小数は切り捨てます。React と同じく警告は出しません。
 
 スロット: `settings`（`MejiroReaderSettingsSlot` の文脈を受け取る）、`header`、`logo`、`dropZone`、`fallback`、`loading`。
 
@@ -1736,9 +1767,10 @@ Vue のバレルはコンポーネントと一緒に次の型を React と同じ
 Props:
 
 - `result: PageResult` -- 必須
-- `layout?: ChapterLayout` -- `fontFamily` と `lineSpacing` の既定値の出どころ
+- `layout?: ChapterLayout` -- `fontFamily`、`lineSpacing`、`letterSpacing` の既定値の出どころ
 - `fontFamily?: string` -- CSS のフォントファミリー（スロットベース描画用）
 - `lineSpacing?: number` -- 行間の倍率（スロットベース描画用）
+- `letterSpacing?: number` -- 字間（em）。ルートに `--mejiro-letter-spacing` として設定する（0 のときは設定しない）
 - `slotMode?: boolean` -- スロットベース描画を強制する（ページに画像があるときに指定）
 
 **`useImageOverlay(layout, options)`** -- ドラッグ・リサイズできる画像オーバーレイを管理し、本文を自動で流し直すコンポーザブルです。`layout` は `MaybeRefOrGetter<ChapterLayout | null>`、`options.spreadIndex` は `MaybeRefOrGetter<number>` で、その他のオプションは一度だけ読みます。React のフックと同じキーを返し、`imagesBySpread`、`currentImages`、`hasOverlays` は ref です。
