@@ -32,6 +32,7 @@ import type {
   SpreadPoint,
 } from '@libraz/mejiro/book';
 import {
+  buildSpeechSegments,
   createReadingProgress,
   DEFAULT_BOOK_OPTIONS,
   DEFAULT_PAGE_GEOMETRY,
@@ -94,11 +95,13 @@ import { MejiroSettingsPanel } from './MejiroSettingsPanel.js';
 import { MejiroSpread, type ReaderAnnotation, type SelectionRect } from './MejiroSpread.js';
 import { MejiroStats } from './MejiroStats.js';
 import { mergeDefined } from './persistence.js';
+import { useAutoTurn } from './useAutoTurn.js';
 import { useChapterLayout } from './useChapterLayout.js';
 import { type FetchEpubOptions, useEpub } from './useEpub.js';
 import { useImageOverlay } from './useImageOverlay.js';
 import { useMejiroBook } from './useMejiroBook.js';
 import { usePageTurn } from './usePageTurn.js';
+import { useReadAloud } from './useReadAloud.js';
 import { type ResolvedSpreadMode, type SpreadView, useSpread } from './useSpread.js';
 
 /**
@@ -155,6 +158,8 @@ function reflowOptionsKey(o: Readonly<BookOptions>): string {
     o.enableHanging,
     o.headingScale,
     o.headingStyles,
+    o.letterSpacing,
+    o.showRuby,
   ]);
 }
 
@@ -189,6 +194,12 @@ const BACK_STACK_LIMIT = 20;
 
 /** Fill of the search hit picked last. */
 const SEARCH_HIT_COLOR = 'var(--mejiro-search-bg)';
+
+/** Fill of the sentence being read aloud. */
+const SPEECH_HIT_COLOR = 'var(--mejiro-speech-bg)';
+
+/** Shortest auto turn interval that runs, in seconds; a shorter one leaves auto turn off. */
+const AUTO_TURN_MIN_SECONDS = 3;
 
 const NO_RECT: MenuAnchorRect = { left: 0, top: 0, width: 0, height: 0 };
 
@@ -783,6 +794,13 @@ export interface MejiroReaderCommonProps {
   selectionActions?: readonly SelectionMenuItem[];
   /** Highlight colors offered in the selection menu; empty or absent, the defaults. */
   highlightColors?: readonly string[];
+  /**
+   * Show read-aloud buttons in the bar below the book. Reading starts at the
+   * position on screen, marks the sentence spoken, follows it across pages and
+   * goes on into the next chapter. Disabled where speech synthesis is missing.
+   * @defaultValue false
+   */
+  showReadAloud?: boolean;
 }
 
 /** {@link MejiroReader} showing a book the host has already parsed. */
@@ -1000,6 +1018,8 @@ export const MejiroReader = defineComponent({
     },
     /** Highlight colors offered in the selection menu; empty or absent, the defaults. */
     highlightColors: { type: Array as PropType<readonly string[]>, default: undefined },
+    /** Show read-aloud buttons in the bar below the book. @defaultValue false */
+    showReadAloud: { type: Boolean, default: false },
   },
   emits: {
     /** A book was shown: loaded, supplied through `epub`, or synthesized from `manuscript`. */
@@ -2069,6 +2089,22 @@ export const MejiroReader = defineComponent({
         .map((rect) => ({ ...rect, color: SEARCH_HIT_COLOR }));
     });
 
+    // The sentence read aloud stays marked until the next one starts or the reading stops.
+    const speechHit = shallowRef<{
+      chapterIndex: number;
+      start: InChapterAnchor;
+      end: InChapterAnchor;
+    } | null>(null);
+    const speechHitRects = computed<SelectionRect[]>(() => {
+      const hit = speechHit.value;
+      const layout = chapterLayout.value;
+      void imageCtx.currentImages.value;
+      if (!(hit && layout) || hit.chapterIndex !== activeChapter.value) return [];
+      return layout
+        .selectionRects({ start: hit.start, end: hit.end })
+        .map((rect) => ({ ...rect, color: SPEECH_HIT_COLOR }));
+    });
+
     /** Highlights that can be listed: those with an id. */
     const listedAnnotations = computed<Annotation[]>(() =>
       (props.annotations ?? []).flatMap((a) =>
@@ -2106,7 +2142,11 @@ export const MejiroReader = defineComponent({
       if (!(range && layout)) return [];
       return layout.selectionRects(range).map((rect) => ({ ...rect, live: true }));
     });
-    const scrollRects = computed(() => [...annotationRects.value, ...searchHitRects.value]);
+    const scrollRects = computed(() => [
+      ...annotationRects.value,
+      ...searchHitRects.value,
+      ...speechHitRects.value,
+    ]);
     const spreadRects = computed(() => [...scrollRects.value, ...liveRects.value]);
 
     /** Union of the live selection's rectangles, relative to the surface. */
@@ -2336,6 +2376,162 @@ export const MejiroReader = defineComponent({
       };
     }
 
+    // ── Read aloud ──
+    // Chapter the segments being spoken were built from.
+    let speechChapter = 0;
+    // Chapter a finished reading asked to go on into; any other chapter change stops the reading.
+    let speechAdvance: number | null = null;
+    const readAloud = useReadAloud({
+      onSegmentStart: (segment) => {
+        const chapterIndex = speechChapter;
+        speechHit.value = { chapterIndex, start: segment.start, end: segment.end };
+        const anchor = { chapterIndex, ...segment.start };
+        if (!anchorOnScreen(anchor)) void anchorResolver.request(anchor, anchorTarget());
+      },
+      onEnd: () => continueReading(),
+      onError: (err) => {
+        speechHit.value = null;
+        emit('error', err);
+      },
+    });
+
+    function speakChapter(chapterIndex: number, from?: InChapterAnchor): void {
+      const chapter = epub.epub.value?.chapters[chapterIndex];
+      if (!chapter) return;
+      speechChapter = chapterIndex;
+      readAloud.speak(buildSpeechSegments(chapter, from ? { from } : undefined));
+    }
+    function startReading(): void {
+      if (readAloud.paused.value) {
+        readAloud.resume();
+        return;
+      }
+      const from = chapterLayout.value ? spreadCtx.anchorAt(spreadCtx.index.value) : null;
+      if (from) speakChapter(activeChapter.value, from);
+    }
+    function stopReading(): void {
+      speechAdvance = null;
+      speechHit.value = null;
+      readAloud.stop();
+    }
+    /** After the last sentence of a chapter: on into the next one, unless the book or the host ends it. */
+    function continueReading(): void {
+      speechHit.value = null;
+      const book = epub.epub.value;
+      const target = speechChapter + 1;
+      if (!book || target >= book.chapters.length) return;
+      speechAdvance = target;
+      setChapter(target);
+      void nextTick().then(() => {
+        if (speechAdvance === target && activeChapter.value !== target) speechAdvance = null;
+      });
+    }
+    watch([activeChapter, bookKey], ([next, key], [, prevKey]) => {
+      if (key === prevKey && speechAdvance !== null && next === speechAdvance) return;
+      stopReading();
+    });
+    // The advanced chapter is read from its start once its layout exists.
+    watch(chapterLayout, (layout) => {
+      const target = speechAdvance;
+      if (!(layout && target !== null && target === activeChapter.value)) return;
+      speechAdvance = null;
+      speakChapter(target);
+    });
+
+    // ── Auto turn ──
+    const autoTurnSeconds = computed(() => preferences.value.autoTurnSeconds ?? null);
+    const autoTurnOn = computed(() => {
+      const seconds = autoTurnSeconds.value;
+      return seconds !== null && Number.isFinite(seconds) && seconds >= AUTO_TURN_MIN_SECONDS;
+    });
+    const pointerDown = ref(false);
+    const documentHidden = ref(false);
+    function pressPointer(): void {
+      pointerDown.value = true;
+    }
+    function releasePointer(): void {
+      pointerDown.value = false;
+    }
+    function readVisibility(): void {
+      documentHidden.value = document.visibilityState === 'hidden';
+    }
+    // Press and visibility are watched only while auto turn is on.
+    onMounted(() => {
+      watch(
+        [autoTurnOn, surfaceEl],
+        ([on, surface], _previous, onCleanup) => {
+          if (!on) return;
+          readVisibility();
+          surface?.addEventListener('pointerdown', pressPointer);
+          window.addEventListener('pointerup', releasePointer);
+          window.addEventListener('pointercancel', releasePointer);
+          document.addEventListener('visibilitychange', readVisibility);
+          onCleanup(() => {
+            surface?.removeEventListener('pointerdown', pressPointer);
+            window.removeEventListener('pointerup', releasePointer);
+            window.removeEventListener('pointercancel', releasePointer);
+            document.removeEventListener('visibilitychange', readVisibility);
+            pointerDown.value = false;
+          });
+        },
+        { immediate: true },
+      );
+    });
+
+    const atBookEnd = computed(() => {
+      const book = epub.epub.value;
+      return (
+        book != null &&
+        chapterLayout.value != null &&
+        activeChapter.value === book.chapters.length - 1 &&
+        !canTurn('next')
+      );
+    });
+    // Chapter auto turn asked to leave; still shown on the next tick, the host declined.
+    let autoTurnLeaving: number | null = null;
+    watch(activeChapter, () => {
+      autoTurnLeaving = null;
+    });
+    function stopAutoTurn(): void {
+      autoTurnLeaving = null;
+      updatePreferences({ autoTurnSeconds: null });
+    }
+    function autoTurnStep(): void {
+      const book = epub.epub.value;
+      if (!(book && chapterLayout.value)) return;
+      if (spreadCtx.turning.value || canTurn('next')) {
+        turn('next');
+        return;
+      }
+      const from = activeChapter.value;
+      if (autoTurnLeaving === from || from + 1 >= book.chapters.length) {
+        stopAutoTurn();
+        return;
+      }
+      autoTurnLeaving = from;
+      setChapter(from + 1);
+    }
+    useAutoTurn({
+      intervalSeconds: autoTurnSeconds,
+      paused: () =>
+        pointerDown.value ||
+        settingsOpen.value ||
+        openSheet.value !== null ||
+        menu.value !== null ||
+        noteDraft.value !== null ||
+        documentHidden.value ||
+        readAloud.speaking.value ||
+        readAloud.paused.value ||
+        atBookEnd.value,
+      onTurn: autoTurnStep,
+    });
+    watch(
+      () => atBookEnd.value && autoTurnOn.value,
+      (ended) => {
+        if (ended) stopAutoTurn();
+      },
+    );
+
     expose({
       goToSpread: (spreadIndex: number) => {
         if (!Number.isInteger(spreadIndex)) {
@@ -2395,6 +2591,8 @@ export const MejiroReader = defineComponent({
       lineSpacing: options.value.lineSpacing ?? DEFAULT_BOOK_OPTIONS.lineSpacing,
       kinsoku: options.value.kinsoku ?? 'strict',
       enableHanging: options.value.enableHanging ?? true,
+      letterSpacing: options.value.letterSpacing ?? DEFAULT_BOOK_OPTIONS.letterSpacing,
+      showRuby: options.value.showRuby ?? DEFAULT_BOOK_OPTIONS.showRuby,
     }));
 
     /**
@@ -2939,10 +3137,59 @@ export const MejiroReader = defineComponent({
       return typeof texture === 'string' ? texture : undefined;
     });
 
-    /** Bar below the book holding the back button and the reading-position slider. */
+    /** A bottom-bar button of the reading aids; `name` gives its second class. */
+    function aidButton(
+      name: string,
+      label: string,
+      onClick: () => void,
+      extra: Record<string, unknown> = {},
+    ): VNode {
+      return h(
+        'button',
+        {
+          key: name,
+          type: 'button',
+          class: ['mejiro-reader-aid', `mejiro-reader-${name}`],
+          onClick,
+          ...extra,
+        },
+        label,
+      );
+    }
+
+    /** Start (which resumes a paused reading), pause and stop, each shown only when it applies. */
+    function readAloudButtons(): VNode[] {
+      const m = resolvedMessages.value;
+      if (!readAloud.supported.value) {
+        return [
+          aidButton('read-aloud-start', m.readAloudStart, startReading, {
+            disabled: true,
+            title: m.readAloudUnsupported,
+          }),
+        ];
+      }
+      const speaking = readAloud.speaking.value;
+      const paused = readAloud.paused.value;
+      const buttons: VNode[] = [];
+      if (!speaking) {
+        buttons.push(
+          aidButton('read-aloud-start', m.readAloudStart, startReading, {
+            disabled: !(paused || chapterLayout.value),
+          }),
+        );
+      }
+      if (speaking) buttons.push(aidButton('read-aloud-pause', m.readAloudPause, readAloud.pause));
+      if (speaking || paused) {
+        buttons.push(aidButton('read-aloud-stop', m.readAloudStop, stopReading));
+      }
+      return buttons;
+    }
+
+    /** Bar below the book holding the back button, the reading aids and the reading-position slider. */
     function renderFooter(): VNode | null {
       const canGoBack = backStack.value.length > 0;
-      if (!(props.showPageSlider || canGoBack)) return null;
+      const autoTurnShown = autoTurnOn.value;
+      if (!(props.showPageSlider || canGoBack || autoTurnShown || props.showReadAloud)) return null;
       const children: VNode[] = [];
       if (canGoBack) {
         children.push(
@@ -2958,6 +3205,12 @@ export const MejiroReader = defineComponent({
           ),
         );
       }
+      if (autoTurnShown) {
+        children.push(
+          aidButton('autoturn-stop', resolvedMessages.value.autoTurnStop, stopAutoTurn),
+        );
+      }
+      if (props.showReadAloud) children.push(...readAloudButtons());
       if (props.showPageSlider) children.push(renderSlider());
       return h('footer', { class: 'mejiro-reader-footer' }, children);
     }

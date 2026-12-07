@@ -120,6 +120,8 @@ export type {
   UseAnnotationsReturn,
 } from './useAnnotations.js';
 export { useAnnotations } from './useAnnotations.js';
+export type { UseAutoTurnOptions, UseAutoTurnReturn } from './useAutoTurn.js';
+export { useAutoTurn } from './useAutoTurn.js';
 export type { Bookmark, UseBookmarksOptions, UseBookmarksReturn } from './useBookmarks.js';
 export { useBookmarks } from './useBookmarks.js';
 export type {
@@ -170,6 +172,8 @@ export type {
   UsePageTurnReturn,
 } from './usePageTurn.js';
 export { usePageTurn } from './usePageTurn.js';
+export type { UseReadAloudOptions, UseReadAloudReturn } from './useReadAloud.js';
+export { useReadAloud } from './useReadAloud.js';
 export type {
   UseReadingPositionOptions,
   UseReadingPositionReturn,
