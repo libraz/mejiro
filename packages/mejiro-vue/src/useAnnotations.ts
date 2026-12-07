@@ -9,9 +9,9 @@ import {
   serializeAnnotations,
   toSortedAnnotations,
 } from '@libraz/mejiro';
-import { type InChapterAnchor, orderAnchorRange } from '@libraz/mejiro/book';
+import { orderAnchorRange } from '@libraz/mejiro/book';
 import type { MaybeRefOrGetter, Ref } from 'vue';
-import { toIndex } from './persistence.js';
+import { mergeDefined, snapAnnotation, withoutBadCreatedAt } from './persistence.js';
 import { usePersistedList } from './usePersistedList.js';
 
 /**
@@ -91,20 +91,6 @@ function parseSorted(raw: string | null): readonly Annotation[] | null {
   return parsed ? toSortedAnnotations(parsed) : null;
 }
 
-function withIndexes(anchor: InChapterAnchor): InChapterAnchor {
-  return { paragraphIndex: toIndex(anchor.paragraphIndex), charIndex: toIndex(anchor.charIndex) };
-}
-
-/** Floors and clamps the position fields present on `value` to what the stored-list parser accepts; drops a non-finite `createdAt`. */
-function withIndexesIn<T extends AnnotationPatch>(value: T): T {
-  const next = { ...value };
-  if (next.chapterIndex !== undefined) next.chapterIndex = toIndex(next.chapterIndex);
-  if (next.start) next.start = withIndexes(next.start);
-  if (next.end) next.end = withIndexes(next.end);
-  if (next.createdAt !== undefined && !Number.isFinite(next.createdAt)) delete next.createdAt;
-  return next;
-}
-
 /**
  * Persistence helper for reader annotations. Returns the saved annotation list
  * plus add / update / remove helpers. Pair with the `annotations` prop on
@@ -134,34 +120,23 @@ export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsRe
   });
 
   function add(input: AnnotationInput): Annotation {
-    const clean = withIndexesIn(input);
-    const { start, end } = orderAnchorRange(clean);
-    const annotation: Annotation = {
-      ...clean,
-      start,
-      end,
-      id: input.id ? input.id : createAnnotationId(),
-      createdAt:
-        input.createdAt !== undefined && Number.isFinite(input.createdAt)
-          ? input.createdAt
-          : Date.now(),
-    };
+    const snapped = snapAnnotation({
+      ...input,
+      id: input.id || createAnnotationId(),
+      createdAt: Number.isFinite(input.createdAt) ? input.createdAt : Date.now(),
+    } as Annotation);
+    const annotation: Annotation = { ...snapped, ...orderAnchorRange(snapped) };
     list.put(annotation);
     return annotation;
   }
 
-  function update(id: string, rawPatch: AnnotationPatch): void {
-    const patch = withIndexesIn(rawPatch);
-    const current = list.items.value.find((annotation) => annotation.id === id);
-    if (current && (patch.start || patch.end)) {
-      const { start, end } = orderAnchorRange({
-        start: patch.start ?? current.start,
-        end: patch.end ?? current.end,
-      });
-      list.update(id, { ...patch, start, end });
-      return;
-    }
-    list.update(id, patch);
+  function update(id: string, patch: AnnotationPatch): void {
+    list.update(id, (annotation) => {
+      const snapped = snapAnnotation(
+        mergeDefined<Annotation>(annotation, withoutBadCreatedAt(patch)),
+      );
+      return { ...snapped, ...orderAnchorRange(snapped) };
+    });
   }
 
   return {

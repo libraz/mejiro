@@ -1,10 +1,17 @@
 /**
  * @file Framework-agnostic persistence plumbing shared by the storage-backed
- * hooks (`useReadingPosition`, `useAnnotations`, `useManuscriptDraft`). The
- * React and Vue packages carry identical copies so both follow one rule.
+ * hooks (`useReadingPosition`, `useAnnotations`, `useManuscriptDraft`). Each
+ * helper mirrors the React adapter's helper of the same name where one exists.
  * Internal: not re-exported from the package entry.
  */
-import { type ManuscriptChapter, MejiroError, type MejiroStorage } from '@libraz/mejiro';
+import {
+  type Annotation,
+  type Bookmark,
+  type ManuscriptChapter,
+  MejiroError,
+  type MejiroStorage,
+  type ReadingAnchor,
+} from '@libraz/mejiro';
 
 /**
  * Returns `globalThis.localStorage`, or `null` when it is absent or its getter
@@ -47,6 +54,11 @@ export function readStorage<T>(
   return fallback;
 }
 
+/** Wraps a failed `setItem` / `removeItem` of `key` as `storage-write-failed`. */
+export function storageWriteError(key: string, cause: unknown): MejiroError {
+  return new MejiroError('storage-write-failed', `Failed to write "${key}" to storage`, { cause });
+}
+
 /** Removes `key`; a throwing backend is reported as `storage-write-failed`. */
 export function removeStorage(
   storage: MejiroStorage | null,
@@ -58,9 +70,7 @@ export function removeStorage(
     storage.removeItem(key);
   } catch (cause) {
     // The in-memory state is already cleared.
-    report(
-      new MejiroError('storage-write-failed', `Failed to write "${key}" to storage`, { cause }),
-    );
+    report(storageWriteError(key, cause));
   }
 }
 
@@ -75,9 +85,7 @@ export function writeStorage(
     storage.setItem(key, value);
   } catch (cause) {
     // Quota, disabled storage, or denied access — the in-memory copy is kept.
-    report(
-      new MejiroError('storage-write-failed', `Failed to write "${key}" to storage`, { cause }),
-    );
+    report(storageWriteError(key, cause));
   }
 }
 
@@ -93,16 +101,66 @@ export function uniqueChapterId(existing: readonly ManuscriptChapter[]): string 
   return `chapter-${stamp}-${n}`;
 }
 
+/** Default debounce (ms) of the storage-backed hooks' writes. */
+export const DEFAULT_PERSIST_DEBOUNCE_MS = 250;
+
+/** Default debounce (ms) of the layout hooks' resize-driven reflow. */
+export const DEFAULT_RESIZE_DEBOUNCE_MS = 120;
+
 /** Returns `value` when it is a finite delay of at least 0 ms, otherwise `fallback`. */
 export function resolveDebounceMs(value: number | undefined, fallback: number): number {
   return value !== undefined && Number.isFinite(value) && value >= 0 ? value : fallback;
 }
 
-/** Floors `value` into 0..MAX_SAFE_INTEGER, the range the stored-list parsers accept; `NaN` gives 0. */
-export function toIndex(value: number): number {
-  return Number.isNaN(value)
-    ? 0
-    : Math.min(Math.max(Math.floor(value), 0), Number.MAX_SAFE_INTEGER);
+/** Floors `value` to a non-negative safe integer; `NaN` counts as 0. */
+function snapPosition(value: number): number {
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(value) || 0));
+}
+
+/** Returns `anchor` with its positions snapped to what `parseReadingPosition` accepts. */
+export function snapAnchor(anchor: ReadingAnchor): ReadingAnchor {
+  return {
+    ...anchor,
+    chapterIndex: snapPosition(anchor.chapterIndex),
+    paragraphIndex: snapPosition(anchor.paragraphIndex),
+    charIndex: snapPosition(anchor.charIndex),
+  };
+}
+
+/** Returns `patch` without a non-finite `createdAt`, so merging it leaves the stored value unchanged. */
+export function withoutBadCreatedAt<T extends { createdAt?: number }>(patch: T): T {
+  if (patch.createdAt === undefined || Number.isFinite(patch.createdAt)) return patch;
+  const { createdAt: _ignored, ...rest } = patch;
+  return rest as T;
+}
+
+/** Returns `bookmark` with its positions snapped to what `parseBookmarks` accepts. */
+export function snapBookmark(bookmark: Bookmark): Bookmark {
+  return {
+    ...bookmark,
+    chapterIndex: snapPosition(bookmark.chapterIndex),
+    paragraphIndex: snapPosition(bookmark.paragraphIndex),
+    charIndex: snapPosition(bookmark.charIndex),
+  };
+}
+
+/** Returns `annotation` with its positions snapped to what `parseAnnotations` accepts. */
+export function snapAnnotation(annotation: Annotation): Annotation {
+  const { start, end } = annotation;
+  return {
+    ...annotation,
+    chapterIndex: snapPosition(annotation.chapterIndex),
+    start: {
+      ...start,
+      paragraphIndex: snapPosition(start.paragraphIndex),
+      charIndex: snapPosition(start.charIndex),
+    },
+    end: {
+      ...end,
+      paragraphIndex: snapPosition(end.paragraphIndex),
+      charIndex: snapPosition(end.charIndex),
+    },
+  };
 }
 
 /** Returns `base` with only the `patch` keys whose value is not `undefined` applied. */

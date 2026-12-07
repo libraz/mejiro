@@ -10,7 +10,7 @@ import {
   toSortedBookmarks,
 } from '@libraz/mejiro';
 import type { MaybeRefOrGetter, Ref } from 'vue';
-import { toIndex } from './persistence.js';
+import { mergeDefined, snapBookmark, withoutBadCreatedAt } from './persistence.js';
 import { usePersistedList } from './usePersistedList.js';
 
 /**
@@ -86,17 +86,6 @@ function parseSorted(raw: string | null): readonly Bookmark[] | null {
   return parsed ? toSortedBookmarks(parsed) : null;
 }
 
-/** Floors and clamps the position fields present on `value` to what the stored-list parser accepts; drops a non-finite `createdAt`. */
-function withIndexes<T extends BookmarkPatch>(value: T): T {
-  const next = { ...value };
-  for (const key of ['chapterIndex', 'paragraphIndex', 'charIndex'] as const) {
-    const index = next[key];
-    if (index !== undefined) next[key] = toIndex(index);
-  }
-  if (next.createdAt !== undefined && !Number.isFinite(next.createdAt)) delete next.createdAt;
-  return next;
-}
-
 /**
  * Persistence helper for reader bookmarks. Returns the saved bookmark list
  * plus add / update / remove helpers.
@@ -119,23 +108,26 @@ export function useBookmarks(options: UseBookmarksOptions): UseBookmarksReturn {
   });
 
   function add(input: BookmarkInput): Bookmark {
-    const bookmark: Bookmark = {
-      ...withIndexes(input),
-      id: input.id ? input.id : createBookmarkId(),
-      createdAt:
-        input.createdAt !== undefined && Number.isFinite(input.createdAt)
-          ? input.createdAt
-          : Date.now(),
-    };
+    const bookmark = snapBookmark({
+      ...input,
+      id: input.id || createBookmarkId(),
+      createdAt: Number.isFinite(input.createdAt) ? input.createdAt : Date.now(),
+    } as Bookmark);
     list.put(bookmark);
     return bookmark;
+  }
+
+  function update(id: string, patch: BookmarkPatch): void {
+    list.update(id, (bookmark) =>
+      snapBookmark(mergeDefined<Bookmark>(bookmark, withoutBadCreatedAt(patch))),
+    );
   }
 
   return {
     bookmarks: list.items,
     add,
     remove: list.remove,
-    update: (id, patch) => list.update(id, withIndexes(patch)),
+    update,
     clear: list.clear,
   };
 }

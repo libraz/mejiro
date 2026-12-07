@@ -11,8 +11,8 @@ import {
 import { nonFatalReporter } from './errors.js';
 import {
   createPendingWrite,
+  DEFAULT_PERSIST_DEBOUNCE_MS,
   flushOnPageHide,
-  mergeDefined,
   readStorage,
   removeStorage,
   resolveDebounceMs,
@@ -40,7 +40,8 @@ export interface PersistedList<T extends { id: string }> {
   /** Inserts `item`, replacing any entry with the same id. */
   put(item: T): void;
   remove(id: string): void;
-  update(id: string, patch: Partial<T>): void;
+  /** Replaces the entry with `id`, in place, by `change(entry)`; no-op when there is none. */
+  update(id: string, change: (item: T) => T): void;
   clear(): void;
 }
 
@@ -52,7 +53,7 @@ export interface PersistedList<T extends { id: string }> {
 export function usePersistedList<T extends { id: string }>(
   config: PersistedListConfig<T>,
 ): PersistedList<T> {
-  const debounceMs = resolveDebounceMs(config.debounceMs, 250);
+  const debounceMs = resolveDebounceMs(config.debounceMs, DEFAULT_PERSIST_DEBOUNCE_MS);
   const storage = config.storage ?? resolveDefaultStorage();
   const report = nonFatalReporter(config.onError);
 
@@ -102,12 +103,12 @@ export function usePersistedList<T extends { id: string }>(
     }
   }
 
-  function update(id: string, patch: Partial<T>): void {
+  function update(id: string, change: (item: T) => T): void {
     let changed = false;
     const next = items.value.map((item) => {
       if (item.id !== id) return item;
       changed = true;
-      return { ...mergeDefined(item, patch), id };
+      return { ...change(item), id };
     });
     if (changed) {
       const sorted = config.sort(next);

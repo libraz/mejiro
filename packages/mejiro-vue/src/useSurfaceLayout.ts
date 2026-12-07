@@ -11,7 +11,7 @@ import {
   watch,
 } from 'vue';
 import { toError } from './errors.js';
-import { resolveDebounceMs } from './persistence.js';
+import { DEFAULT_RESIZE_DEBOUNCE_MS, resolveDebounceMs } from './persistence.js';
 import type { ChapterLayoutRecomputeOptions } from './useChapterLayout.js';
 import { createRequestToken } from './useRequestToken.js';
 
@@ -63,7 +63,7 @@ export function useSurfaceLayout(
   options: SurfaceLayoutOptions,
 ): SurfaceLayoutState {
   const enableResize = options.enableResize ?? true;
-  const resizeDebounceMs = resolveDebounceMs(options.resizeDebounceMs, 120);
+  const resizeDebounceMs = resolveDebounceMs(options.resizeDebounceMs, DEFAULT_RESIZE_DEBOUNCE_MS);
 
   const layout = shallowRef<ChapterLayout | null>(null);
   const pageWidth = shallowRef(0);

@@ -17,12 +17,13 @@ import {
 import { nonFatalReporter } from './errors.js';
 import {
   createPendingWrite,
+  DEFAULT_PERSIST_DEBOUNCE_MS,
   flushOnPageHide,
   readStorage,
   removeStorage,
   resolveDebounceMs,
   resolveDefaultStorage,
-  toIndex,
+  snapAnchor,
   writeStorage,
 } from './persistence.js';
 
@@ -87,7 +88,7 @@ export interface UseReadingPositionReturn {
  * position that only names a chapter resumes at the start of that chapter.
  */
 export function useReadingPosition(options: UseReadingPositionOptions): UseReadingPositionReturn {
-  const debounceMs = resolveDebounceMs(options.debounceMs, 250);
+  const debounceMs = resolveDebounceMs(options.debounceMs, DEFAULT_PERSIST_DEBOUNCE_MS);
   const storage = options.storage ?? resolveDefaultStorage();
   const report = nonFatalReporter(options.onError);
   let key = toValue(options.key);
@@ -108,12 +109,7 @@ export function useReadingPosition(options: UseReadingPositionOptions): UseReadi
   );
 
   function save(anchor: ReadingAnchor): void {
-    const next: ReadingAnchor = {
-      ...anchor,
-      chapterIndex: toIndex(anchor.chapterIndex),
-      paragraphIndex: toIndex(anchor.paragraphIndex),
-      charIndex: toIndex(anchor.charIndex),
-    };
+    const next = snapAnchor(anchor);
     position.value = next;
     if (storage) {
       const keyAtSave = key;
