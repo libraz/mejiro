@@ -20,8 +20,8 @@ describe('buildInlineNodes', () => {
     ];
 
     expect(elementKinds(buildInlineNodes(chars, annotations))).toEqual([]);
-    expect(elementKinds(buildInlineNodes(chars, annotations, 0, 7))).toEqual([]);
-    expect(elementKinds(buildInlineNodes(chars, annotations, 7, 15))).toEqual([]);
+    expect(elementKinds(buildInlineNodes(chars, annotations, { start: 0, end: 7 }))).toEqual([]);
+    expect(elementKinds(buildInlineNodes(chars, annotations, { start: 7, end: 15 }))).toEqual([]);
   });
 
   it('keeps the survivors of an overlap check nested identically on every slice', () => {
@@ -34,7 +34,7 @@ describe('buildInlineNodes', () => {
     const whole = buildInlineNodes(chars, annotations);
     const lines = [0, 4, 7, 10, 16].slice(1).map((end, i, ends) => {
       const start = i === 0 ? 0 : ends[i - 1];
-      return buildInlineNodes(chars, annotations, start, end);
+      return buildInlineNodes(chars, annotations, { start, end });
     });
 
     expect(elementKinds(whole)).toEqual(['link', 'tcy']);
@@ -67,7 +67,7 @@ describe('buildInlineNodes', () => {
         [0, cut],
         [cut, chars.length],
       ]) {
-        for (const pair of ancestry(buildInlineNodes(chars, annotations, start, end))) {
+        for (const pair of ancestry(buildInlineNodes(chars, annotations, { start, end }))) {
           const [outer, inner] = pair.split('>');
           expect(whole.has(`${inner}>${outer}`), `slice [${start}, ${end}) has ${pair}`).toBe(
             false,
@@ -76,7 +76,7 @@ describe('buildInlineNodes', () => {
       }
     }
     // tcy [1, 5) holds em [3, 5); cut at 3, both clamp to [3, 5) and tcy stays outside.
-    expect(elementKinds(buildInlineNodes(chars, annotations, 3, 16))).toEqual([
+    expect(elementKinds(buildInlineNodes(chars, annotations, { start: 3, end: 16 }))).toEqual([
       'link',
       'tcy',
       'em',
@@ -112,10 +112,10 @@ describe('buildInlineNodes', () => {
         ),
       );
       // The per-paragraph pass runs once; later lines of the same paragraph reuse it.
-      buildInlineNodes(text, annotations, 0, 10);
+      buildInlineNodes(text, annotations, { start: 0, end: 10 });
       reads = 0;
       const middle = annotationCount;
-      buildInlineNodes(text, annotations, middle, middle + 10);
+      buildInlineNodes(text, annotations, { start: middle, end: middle + 10 });
       return reads;
     };
 

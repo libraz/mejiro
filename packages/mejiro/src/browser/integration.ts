@@ -33,6 +33,22 @@ import type { WidthCacheStats } from './width-cache.js';
  */
 const VERTICAL_SAFETY_RATIO = 0.5;
 
+/** Input of {@link verticalLineWidth}. */
+export interface VerticalLineWidthInput {
+  /** Available height in pixels (CSS inline dimension). */
+  containerHeight: number;
+  /** Base font size in pixels. */
+  fontSize: number;
+}
+
+/** Input of {@link MejiroBrowser.verticalLineWidth}. */
+export interface BrowserVerticalLineWidthInput {
+  /** Available height in pixels. */
+  containerHeight: number;
+  /** Font size override in pixels. Defaults to the instance's font size. */
+  fontSize?: number;
+}
+
 /**
  * Computes the effective line width for vertical text layout.
  *
@@ -42,11 +58,11 @@ const VERTICAL_SAFETY_RATIO = 0.5;
  * the browser. This function applies a safety margin to prevent
  * columns from overflowing.
  *
- * @param containerHeight - Available height in pixels (CSS inline dimension).
- * @param fontSize - Base font size in pixels.
+ * @param input - The container height and base font size.
  * @returns Effective line width for the line breaking algorithm.
  */
-export function verticalLineWidth(containerHeight: number, fontSize: number): number {
+export function verticalLineWidth(input: VerticalLineWidthInput): number {
+  const { containerHeight, fontSize } = input;
   return containerHeight - fontSize * VERTICAL_SAFETY_RATIO;
 }
 
@@ -231,7 +247,7 @@ export async function layoutText(options: LayoutTextOptions): Promise<BreakResul
   try {
     await tryLoad(loader, fontSpec, text);
     if (inlineAnnotations.length) {
-      rubyFontSpec = deriveRubyFont(options.fontFamily, options.fontSize);
+      rubyFontSpec = deriveRubyFont({ fontFamily: options.fontFamily, fontSize: options.fontSize });
       await tryLoad(loader, rubyFontSpec, rubyTextOf(inlineAnnotations));
     }
   } finally {
@@ -409,7 +425,7 @@ export class MejiroBrowser {
     let rubyAnnotations: RubyAnnotation[] | undefined;
     let tcyAnnotations: TcyAnnotation[] | undefined;
     if (inlineAnnotations.length) {
-      const rubyFontSpec = deriveRubyFont(fontFamily, fontSize);
+      const rubyFontSpec = deriveRubyFont({ fontFamily, fontSize });
       await tryLoad(this.fontLoader, rubyFontSpec, rubyTextOf(inlineAnnotations));
       rubyAnnotations = buildRubyAnnotations(inlineAnnotations, rubyFontSpec, this.measurer);
       tcyAnnotations = buildTcyAnnotations(inlineAnnotations, fontSize);
@@ -495,16 +511,15 @@ export class MejiroBrowser {
    * Computes the effective line width for vertical text layout.
    * Uses the instance's default font size unless overridden.
    *
-   * @param containerHeight - Available height in pixels.
-   * @param fontSize - Font size override in pixels.
+   * @param input - The container height and an optional font size override.
    * @returns Effective line width for the line breaking algorithm.
    * @throws TypeError when no font size is given and no default was configured.
    * @throws RangeError when the font size is not a positive finite number.
    */
-  verticalLineWidth(containerHeight: number, fontSize?: number): number {
-    const size = fontSize ?? this.options.fontSize;
+  verticalLineWidth(input: BrowserVerticalLineWidthInput): number {
+    const size = input.fontSize ?? this.options.fontSize;
     assertFontSize(size);
-    return verticalLineWidth(containerHeight, size);
+    return verticalLineWidth({ containerHeight: input.containerHeight, fontSize: size });
   }
 
   /**

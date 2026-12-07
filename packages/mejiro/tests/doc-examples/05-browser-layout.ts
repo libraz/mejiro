@@ -9,7 +9,7 @@ export async function layoutParagraph() {
     text: '吾輩は猫である。名前はまだ無い。',
     fontFamily: '"Noto Serif JP"', // Optional if the MejiroBrowser has a fontFamily
     fontSize: 16, // Optional if the MejiroBrowser has a fontSize
-    lineWidth: verticalLineWidth(600, 16),
+    lineWidth: verticalLineWidth({ containerHeight: 600, fontSize: 16 }),
     kinsoku: 'strict',
     enableHanging: true,
     inlineAnnotations: [],
@@ -37,7 +37,7 @@ export async function layoutParagraphs() {
     ],
     fontFamily: '"Noto Serif JP"',
     fontSize: 16,
-    lineWidth: verticalLineWidth(600, 16),
+    lineWidth: verticalLineWidth({ containerHeight: 600, fontSize: 16 }),
     kinsoku: 'strict',
     enableHanging: true,
   });

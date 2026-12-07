@@ -87,6 +87,16 @@ function validatePage(
   validateImages(caller, images);
 }
 
+/** Input of {@link computeLineWidths}. */
+export interface ComputeLineWidthsInput {
+  /** Default line width in pixels. */
+  baseLineWidth: number;
+  /** Number of lines to generate widths for. */
+  lineCount: number;
+  /** Exclusion zones that reduce available line width. */
+  exclusions: readonly ExclusionZone[];
+}
+
 /**
  * Computes per-line widths by subtracting exclusion zones from the base line width.
  *
@@ -98,19 +108,14 @@ function validatePage(
  * Zone bounds need not be integers: a zone covers every line it touches, from
  * `floor(blockStart)` up to `ceil(blockEnd)`.
  *
- * @param baseLineWidth - Default line width in pixels.
- * @param lineCount - Number of lines to generate widths for.
- * @param exclusions - Exclusion zones that reduce available line width.
+ * @param input - The base line width, the number of lines and the exclusion zones.
  * @returns A `Float32Array` of per-line widths, every entry finite and at least 1px.
  * @throws RangeError if `baseLineWidth` is not a finite number of at least 1px,
  *   a zone's `blockStart` or `blockEnd` is NaN, or a zone's `inlineSize` is not
  *   a finite non-negative number.
  */
-export function computeLineWidths(
-  baseLineWidth: number,
-  lineCount: number,
-  exclusions: readonly ExclusionZone[],
-): Float32Array {
+export function computeLineWidths(input: ComputeLineWidthsInput): Float32Array {
+  const { baseLineWidth, lineCount, exclusions } = input;
   if (!Number.isFinite(baseLineWidth) || baseLineWidth < MIN_EXCLUSION_LINE_WIDTH) {
     throw new RangeError(
       `computeLineWidths: baseLineWidth must be a finite number of at least ${MIN_EXCLUSION_LINE_WIDTH}px`,

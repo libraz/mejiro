@@ -35,19 +35,23 @@ describe('normalizeFontFamily', () => {
 
 describe('deriveRubyFont', () => {
   it('halves the base size by default', () => {
-    expect(deriveRubyFont('serif', 16)).toBe('8px serif');
-    expect(deriveRubyFont('serif', 24)).toBe('12px serif');
-    expect(deriveRubyFont('serif', 15)).toBe('7.5px serif');
+    expect(deriveRubyFont({ fontFamily: 'serif', fontSize: 16 })).toBe('8px serif');
+    expect(deriveRubyFont({ fontFamily: 'serif', fontSize: 24 })).toBe('12px serif');
+    expect(deriveRubyFont({ fontFamily: 'serif', fontSize: 15 })).toBe('7.5px serif');
   });
 
   it('applies an explicit ratio instead of the default', () => {
-    expect(deriveRubyFont('serif', 16, 0.75)).toBe('12px serif');
-    expect(deriveRubyFont('serif', 16, 1)).toBe('16px serif');
+    expect(deriveRubyFont({ fontFamily: 'serif', fontSize: 16 }, { ratio: 0.75 })).toBe(
+      '12px serif',
+    );
+    expect(deriveRubyFont({ fontFamily: 'serif', fontSize: 16 }, { ratio: 1 })).toBe('16px serif');
   });
 
   it('normalizes an array family the same way toFontSpec does', () => {
-    expect(deriveRubyFont(['Noto Serif JP', 'serif'], 16)).toBe('8px "Noto Serif JP", serif');
-    expect(deriveRubyFont(['Noto Serif JP', 'serif'], 16)).toBe(
+    expect(deriveRubyFont({ fontFamily: ['Noto Serif JP', 'serif'], fontSize: 16 })).toBe(
+      '8px "Noto Serif JP", serif',
+    );
+    expect(deriveRubyFont({ fontFamily: ['Noto Serif JP', 'serif'], fontSize: 16 })).toBe(
       toFontSpec(['Noto Serif JP', 'serif'], 8),
     );
   });

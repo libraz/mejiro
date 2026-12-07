@@ -44,7 +44,7 @@ const chapterResult = await mejiro.layoutParagraphs({
   ],
   fontFamily: '"Noto Serif JP"',
   fontSize: 16,
-  lineWidth: verticalLineWidth(600, 16),
+  lineWidth: verticalLineWidth({ containerHeight: 600, fontSize: 16 }),
 });
 
 // #endregion doc:chapter

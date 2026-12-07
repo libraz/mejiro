@@ -350,7 +350,7 @@ describe('countPageLines', () => {
   it('packs body lines into a page', () => {
     const { metrics } = buildLineMetrics([makeEntry(100, 4)], baseOpts); // 5 lines
     // Page width = 3 * basePitch → should fit 3 lines
-    const count = countPageLines(metrics, 0, basePitch * 3);
+    const count = countPageLines({ metrics, startIndex: 0, pageWidth: basePitch * 3 });
     expect(count).toBe(3);
   });
 
@@ -361,19 +361,21 @@ describe('countPageLines', () => {
       headingStyles: { 1: { scale: 1.6, gapAfterEm: 1.4 } },
     });
     // First line = h1 pitch (wider), so fewer lines fit
-    const countWithHeading = countPageLines(metrics, 0, basePitch * 5);
-    const countBodyOnly = countPageLines(metrics, 1, basePitch * 5);
+    const countWithHeading = countPageLines({ metrics, startIndex: 0, pageWidth: basePitch * 5 });
+    const countBodyOnly = countPageLines({ metrics, startIndex: 1, pageWidth: basePitch * 5 });
     expect(countWithHeading).toBeLessThan(countBodyOnly);
   });
 
   it('starts from given index', () => {
     const { metrics } = buildLineMetrics([makeEntry(100, 9)], baseOpts); // 10 lines
-    const count = countPageLines(metrics, 5, basePitch * 3);
+    const count = countPageLines({ metrics, startIndex: 5, pageWidth: basePitch * 3 });
     expect(count).toBe(3);
   });
 
   it('returns one line when the first line is wider than the page', () => {
-    expect(countPageLines([{ pitch: 120, gapBefore: 0 }], 0, 80)).toBe(1);
+    expect(
+      countPageLines({ metrics: [{ pitch: 120, gapBefore: 0 }], startIndex: 0, pageWidth: 80 }),
+    ).toBe(1);
   });
 });
 
@@ -517,21 +519,21 @@ describe('adjustExclusionSlots', () => {
 describe('getImageXOffset', () => {
   it('returns 0 for col=0', () => {
     const offsets = new Float32Array([0, 10, 20, 30]);
-    expect(getImageXOffset(offsets, 0, 0)).toBe(0);
+    expect(getImageXOffset({ offsets, spreadStartLine: 0, column: 0 })).toBe(0);
   });
 
   it('returns relative offset', () => {
     const offsets = new Float32Array([0, 10, 25, 30, 50]);
     // Spread starts at line 1: offset 10. Col 2 → line 3: offset 30.
-    expect(getImageXOffset(offsets, 1, 2)).toBe(20); // 30 - 10
+    expect(getImageXOffset({ offsets, spreadStartLine: 1, column: 2 })).toBe(20); // 30 - 10
   });
 
   it('handles out-of-bounds gracefully', () => {
     const offsets = new Float32Array([0, 10, 20]);
     // Col beyond array: keep the last known offset instead of jumping back.
-    expect(getImageXOffset(offsets, 0, 100)).toBe(20);
+    expect(getImageXOffset({ offsets, spreadStartLine: 0, column: 100 })).toBe(20);
     // Spread start beyond array: both fall back to 0
-    expect(getImageXOffset(offsets, 100, 0)).toBe(0);
+    expect(getImageXOffset({ offsets, spreadStartLine: 100, column: 0 })).toBe(0);
   });
 });
 

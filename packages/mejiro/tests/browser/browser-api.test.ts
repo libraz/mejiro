@@ -20,7 +20,7 @@ describe('MejiroBrowser font defaults', () => {
 
     await expect(browser.layout(BASE)).resolves.toBeDefined();
     await expect(browser.preloadFont()).resolves.toBeUndefined();
-    expect(browser.verticalLineWidth(400)).toBe(392);
+    expect(browser.verticalLineWidth({ containerHeight: 400 })).toBe(392);
   });
 
   it('rejects the fixed-prefixed option names at the type level', () => {
@@ -200,7 +200,7 @@ describe('font argument validation', () => {
       TypeError,
     );
     await expect(browser.preloadFont('serif', undefined)).rejects.toBeInstanceOf(TypeError);
-    expect(() => browser.verticalLineWidth(400)).toThrow(TypeError);
+    expect(() => browser.verticalLineWidth({ containerHeight: 400 })).toThrow(TypeError);
   });
 
   it.each([0, -0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
@@ -210,7 +210,9 @@ describe('font argument validation', () => {
         browser.layout({ ...BASE, fontFamily: 'serif', fontSize }),
       ).rejects.toBeInstanceOf(RangeError);
       await expect(browser.preloadFont('serif', fontSize)).rejects.toBeInstanceOf(RangeError);
-      expect(() => browser.verticalLineWidth(400, fontSize)).toThrow(RangeError);
+      expect(() => browser.verticalLineWidth({ containerHeight: 400, fontSize })).toThrow(
+        RangeError,
+      );
       expect(() => new MejiroBrowser({ fontFamily: 'serif', fontSize })).toThrow(RangeError);
     },
   );

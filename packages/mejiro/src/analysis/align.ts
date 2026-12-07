@@ -42,6 +42,16 @@ const SOUND_MARKS = new Set([
   0xff9f, // HALFWIDTH KATAKANA SEMI-VOICED SOUND MARK
 ]);
 
+/** Input of {@link alignMorphemeOffsets}. */
+export interface AlignMorphemeOffsetsInput {
+  /** The original text the layout engine will break. */
+  text: string;
+  /** The text the analyzer's offsets address. */
+  normalizedText: string;
+  /** Morphemes indexed against `normalizedText`. */
+  morphemes: readonly MorphemeLike[];
+}
+
 /**
  * Maps morpheme offsets from an analyzer's normalized text back onto `text`.
  *
@@ -61,19 +71,16 @@ const SOUND_MARKS = new Set([
  * made to prove itself against its own surface, because the walk's totals alone
  * do not pin down *which* characters it decided were deleted.
  *
- * @param text - The original text the layout engine will break.
- * @param normalizedText - The text the analyzer's offsets address.
- * @param morphemes - Morphemes indexed against `normalizedText`.
+ * @param input - The original text, the analyzer's normalized text and the morphemes indexed against it.
  * @returns The morphemes indexed against `text`, together with any diagnostics,
  *   or `null` when the two strings cannot be reconciled. Morphemes whose mapped
  *   span falls outside `text` or fails to describe its own surface are dropped
  *   and reported in `warnings` as one `morphemes-dropped` entry.
  */
 export function alignMorphemeOffsets(
-  text: string,
-  normalizedText: string,
-  morphemes: readonly MorphemeLike[],
+  input: AlignMorphemeOffsetsInput,
 ): Pick<TextAnalysis, 'morphemes' | 'warnings'> | null {
+  const { text, normalizedText, morphemes } = input;
   const textLength = codePointLength(text);
 
   // Equal lengths mean the mapping is the identity, and that is a proof rather

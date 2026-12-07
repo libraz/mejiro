@@ -285,20 +285,25 @@ function resolveLineSpacing(options: MeasureOptions): number {
   return options.lineSpacing ?? DEFAULT_LINE_SPACING;
 }
 
+/** Input of {@link countPageLines}. */
+export interface CountPageLinesInput {
+  /** Per-line metrics from {@link buildLineMetrics}. */
+  metrics: readonly LineMetric[];
+  /** Index of the first line to count from. */
+  startIndex: number;
+  /** Available page width in pixels. */
+  pageWidth: number;
+}
+
 /**
  * Counts how many lines fit within a page width, accounting for per-line pitch
  * and paragraph gaps. The first line on a page uses only its pitch (no gap).
  *
- * @param metrics - Per-line metrics from {@link buildLineMetrics}.
- * @param startIndex - Index of the first line to count from.
- * @param pageWidth - Available page width in pixels.
+ * @param input - The line metrics, the first line and the page width.
  * @returns Number of lines that fit.
  */
-export function countPageLines(
-  metrics: readonly LineMetric[],
-  startIndex: number,
-  pageWidth: number,
-): number {
+export function countPageLines(input: CountPageLinesInput): number {
+  const { metrics, startIndex, pageWidth } = input;
   let count = 0;
   let used = 0;
   while (startIndex + count < metrics.length) {
@@ -462,22 +467,27 @@ export function adjustExclusionSlots(input: AdjustExclusionSlotsInput): ColumnSl
   return adjusted;
 }
 
+/** Input of {@link getImageXOffset}. */
+export interface ImageXOffsetInput {
+  /** Cumulative offsets from {@link LineMetricsResult.offsets}. */
+  offsets: Float32Array;
+  /** Global line index of the spread's first line. */
+  spreadStartLine: number;
+  /** Column index within the spread (0 = rightmost). */
+  column: number;
+}
+
 /**
  * Returns the cumulative x-offset at a given column within a spread.
  * Used to adjust image x-coordinates before passing them to the exclusion engine,
  * compensating for heading pitch differences and paragraph gaps.
  *
- * @param offsets - Cumulative offsets from {@link LineMetricsResult.offsets}.
- * @param spreadStartLine - Global line index of the spread's first line.
- * @param col - Column index within the spread (0 = rightmost).
+ * @param input - The offsets, the spread's first line and the column.
  * @returns Relative x-offset in pixels.
  */
-export function getImageXOffset(
-  offsets: Float32Array,
-  spreadStartLine: number,
-  col: number,
-): number {
-  return relativeOffsetAt(offsets, spreadStartLine, col);
+export function getImageXOffset(input: ImageXOffsetInput): number {
+  const { offsets, spreadStartLine, column } = input;
+  return relativeOffsetAt(offsets, spreadStartLine, column);
 }
 
 /** Input of {@link findPhysicalColumn}. */

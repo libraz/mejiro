@@ -229,9 +229,9 @@ describe('kinsoku predicates', () => {
     expect(isLineEndProhibited(0x42, { kinsoku: rules })).toBe(true);
     expect(isLineEndProhibited(0x300c, { kinsoku: rules })).toBe(false);
     expect(isLineEndProhibited(0x300c)).toBe(true);
-    expect(isUnbreakablePair(0x43, 0x44, { kinsoku: rules })).toBe(true);
-    expect(isUnbreakablePair(0x2026, 0x2026, { kinsoku: rules })).toBe(false);
-    expect(isUnbreakablePair(0x2026, 0x2026)).toBe(true);
+    expect(isUnbreakablePair({ left: 0x43, right: 0x44 }, { kinsoku: rules })).toBe(true);
+    expect(isUnbreakablePair({ left: 0x2026, right: 0x2026 }, { kinsoku: rules })).toBe(false);
+    expect(isUnbreakablePair({ left: 0x2026, right: 0x2026 })).toBe(true);
   });
 
   it('reject an unknown mode with a RangeError and a non-mode value with a TypeError', () => {
@@ -248,7 +248,7 @@ describe('kinsoku predicates', () => {
       `import { canBreakAt, isLineEndProhibited, isLineStartProhibited, isUnbreakablePair } from '@libraz/mejiro';
 export const start = isLineStartProhibited(0x3063, { kinsoku: 'loose' });
 export const end = isLineEndProhibited(0x300c, { kinsoku: 'strict' });
-export const pair = isUnbreakablePair(0x2026, 0x2026, {});
+export const pair = isUnbreakablePair({ left: 0x2026, right: 0x2026 }, {});
 export const can = canBreakAt(new Uint32Array(2), 0, { clusterIds: new Uint32Array(2), kinsoku: 'loose' });
 export const oldStart = isLineStartProhibited(0x3063, 'loose');
 export const oldCan = canBreakAt(new Uint32Array(2), 0, undefined, 'loose');

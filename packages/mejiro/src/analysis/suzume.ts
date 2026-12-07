@@ -107,7 +107,11 @@ export async function createSuzumeAnalyzer(
       }
       const result = instance.analyzeWithNormalizedText(text);
       const raw = result.morphemes.map(toMorphemeLike);
-      const aligned = alignMorphemeOffsets(text, result.normalizedText, raw);
+      const aligned = alignMorphemeOffsets({
+        text,
+        normalizedText: result.normalizedText,
+        morphemes: raw,
+      });
       if (aligned === null) {
         // Offsets that cannot be moved onto the caller's text are worse than no
         // offsets at all, so the analysis comes back empty and the caller falls

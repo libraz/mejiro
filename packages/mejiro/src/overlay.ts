@@ -45,6 +45,15 @@ export function moveImageOverlayRect(
   return { ...rect, x: rect.x + deltaX, y: rect.y + deltaY };
 }
 
+/** Options of {@link resizeImageOverlayRect}. */
+export interface ResizeImageOverlayOptions {
+  /**
+   * Lower bound applied to both width and height (px).
+   * @defaultValue 40
+   */
+  minSize?: number;
+}
+
 /**
  * Returns a resized copy of an image overlay rectangle.
  *
@@ -60,16 +69,16 @@ export function moveImageOverlayRect(
  * @param rect - Rectangle at the start of the gesture.
  * @param deltaX - Horizontal pointer movement (px); negative shrinks the width.
  * @param deltaY - Vertical pointer movement (px); negative shrinks the height.
- * @param minSize - Lower bound applied to both width and height (px).
- *   @defaultValue 40
+ * @param options - Size limits.
  * @returns A new rectangle at the same position with the clamped size.
  */
 export function resizeImageOverlayRect(
   rect: ImageOverlayRect,
   deltaX: number,
   deltaY: number,
-  minSize = 40,
+  options: ResizeImageOverlayOptions = {},
 ): ImageOverlayRect {
+  const { minSize = 40 } = options;
   return {
     ...rect,
     width: Math.max(minSize, rect.width + deltaX),

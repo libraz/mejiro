@@ -137,7 +137,7 @@ export function createOverlayDragSession(options: OverlayDragSessionOptions): Ov
     pending =
       mode === 'move'
         ? moveImageOverlayRect(rect, deltaX, deltaY)
-        : resizeImageOverlayRect(rect, deltaX, deltaY, options.minSize);
+        : resizeImageOverlayRect(rect, deltaX, deltaY, { minSize: options.minSize });
     if (!coalesces) deliver();
     else if (!frame) frame = requestAnimationFrame(deliver);
   };

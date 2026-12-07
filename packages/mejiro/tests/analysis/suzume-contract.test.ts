@@ -206,17 +206,21 @@ describe('analysis warnings', () => {
   });
 
   it('gives alignMorphemeOffsets coded warnings and read-only results', () => {
-    const aligned = alignMorphemeOffsets('abc', 'abc', [
-      { surface: 'c', startIndex: 2, endIndex: 99, pos: 'NOUN', extendedPos: 'NOUN' },
-    ]);
+    const aligned = alignMorphemeOffsets({
+      text: 'abc',
+      normalizedText: 'abc',
+      morphemes: [{ surface: 'c', startIndex: 2, endIndex: 99, pos: 'NOUN', extendedPos: 'NOUN' }],
+    });
 
     expect(aligned?.warnings).toEqual([{ code: 'morphemes-dropped', message: expect.any(String) }]);
     expect(aligned?.morphemes).toEqual([]);
-    expect(alignMorphemeOffsets('abcdef', 'xyz', [])).toBeNull();
+    expect(
+      alignMorphemeOffsets({ text: 'abcdef', normalizedText: 'xyz', morphemes: [] }),
+    ).toBeNull();
 
     const header = `import { alignMorphemeOffsets } from '@libraz/mejiro/analysis';
 import type { MejiroWarning } from '@libraz/mejiro';
-const aligned = alignMorphemeOffsets('abc', 'abc', []);
+const aligned = alignMorphemeOffsets({ text: 'abc', normalizedText: 'abc', morphemes: [] });
 `;
     expectTypeErrors(
       `${header}export const warnings: readonly MejiroWarning[] | undefined = aligned?.warnings;

@@ -23,15 +23,27 @@ import { expectTypeErrors } from './type-probe.js';
 
 describe('computeLineWidths', () => {
   it('covers every line a fractional zone touches', () => {
-    const widths = computeLineWidths(100, 5, [{ blockStart: 0.5, blockEnd: 3, inlineSize: 40 }]);
+    const widths = computeLineWidths({
+      baseLineWidth: 100,
+      lineCount: 5,
+      exclusions: [{ blockStart: 0.5, blockEnd: 3, inlineSize: 40 }],
+    });
     expect([...widths]).toEqual([60, 60, 60, 100, 100]);
-    const tail = computeLineWidths(100, 5, [{ blockStart: 2, blockEnd: 3.2, inlineSize: 40 }]);
+    const tail = computeLineWidths({
+      baseLineWidth: 100,
+      lineCount: 5,
+      exclusions: [{ blockStart: 2, blockEnd: 3.2, inlineSize: 40 }],
+    });
     expect([...tail]).toEqual([100, 100, 60, 60, 100]);
   });
 
   it('rejects a NaN zone bound instead of skipping the zone', () => {
     expect(() =>
-      computeLineWidths(100, 5, [{ blockStart: Number.NaN, blockEnd: 3, inlineSize: 40 }]),
+      computeLineWidths({
+        baseLineWidth: 100,
+        lineCount: 5,
+        exclusions: [{ blockStart: Number.NaN, blockEnd: 3, inlineSize: 40 }],
+      }),
     ).toThrow(RangeError);
   });
 
@@ -44,39 +56,63 @@ describe('computeLineWidths', () => {
       -10,
     ]) {
       expect(
-        () => computeLineWidths(100, 3, [{ ...zone, inlineSize }]),
+        () =>
+          computeLineWidths({
+            baseLineWidth: 100,
+            lineCount: 3,
+            exclusions: [{ ...zone, inlineSize }],
+          }),
         String(inlineSize),
       ).toThrow(RangeError);
     }
     for (const base of [Number.NaN, Number.POSITIVE_INFINITY, 0, -100]) {
-      expect(() => computeLineWidths(base, 3, []), String(base)).toThrow(RangeError);
+      expect(
+        () => computeLineWidths({ baseLineWidth: base, lineCount: 3, exclusions: [] }),
+        String(base),
+      ).toThrow(RangeError);
     }
     // Every accepted call returns finite widths of at least 1px.
-    const widths = computeLineWidths(100, 3, [{ ...zone, inlineSize: 500 }]);
+    const widths = computeLineWidths({
+      baseLineWidth: 100,
+      lineCount: 3,
+      exclusions: [{ ...zone, inlineSize: 500 }],
+    });
     expect([...widths].every((w) => Number.isFinite(w) && w >= 1)).toBe(true);
   });
 
   it('returns uniform widths when no exclusions', () => {
-    const widths = computeLineWidths(100, 5, []);
+    const widths = computeLineWidths({ baseLineWidth: 100, lineCount: 5, exclusions: [] });
     expect([...widths]).toEqual([100, 100, 100, 100, 100]);
   });
 
   it('subtracts exclusion inline size from affected lines', () => {
-    const widths = computeLineWidths(100, 5, [{ blockStart: 1, blockEnd: 3, inlineSize: 30 }]);
+    const widths = computeLineWidths({
+      baseLineWidth: 100,
+      lineCount: 5,
+      exclusions: [{ blockStart: 1, blockEnd: 3, inlineSize: 30 }],
+    });
     expect([...widths]).toEqual([100, 70, 70, 100, 100]);
   });
 
   it('handles multiple overlapping exclusions', () => {
-    const widths = computeLineWidths(100, 5, [
-      { blockStart: 0, blockEnd: 3, inlineSize: 20 },
-      { blockStart: 2, blockEnd: 5, inlineSize: 30 },
-    ]);
+    const widths = computeLineWidths({
+      baseLineWidth: 100,
+      lineCount: 5,
+      exclusions: [
+        { blockStart: 0, blockEnd: 3, inlineSize: 20 },
+        { blockStart: 2, blockEnd: 5, inlineSize: 30 },
+      ],
+    });
     // line 0: 100-20=80, line 1: 100-20=80, line 2: 100-20-30=50, line 3: 100-30=70, line 4: 100-30=70
     expect([...widths]).toEqual([80, 80, 50, 70, 70]);
   });
 
   it('clamps to a positive width when exclusion exceeds line width', () => {
-    const widths = computeLineWidths(50, 3, [{ blockStart: 0, blockEnd: 3, inlineSize: 80 }]);
+    const widths = computeLineWidths({
+      baseLineWidth: 50,
+      lineCount: 3,
+      exclusions: [{ blockStart: 0, blockEnd: 3, inlineSize: 80 }],
+    });
     // computeBreaks rejects non-positive line widths, so a fully covered line
     // keeps a small positive width instead of collapsing to 0.
     for (const w of widths) expect(w).toBeGreaterThan(0);
@@ -84,7 +120,11 @@ describe('computeLineWidths', () => {
 
   it('produces a computeBreaks-safe array for a full-height exclusion', () => {
     const text = toCodepoints('あいうえおかきくけこ');
-    const lineWidths = computeLineWidths(50, 3, [{ blockStart: 0, blockEnd: 3, inlineSize: 50 }]);
+    const lineWidths = computeLineWidths({
+      baseLineWidth: 50,
+      lineCount: 3,
+      exclusions: [{ blockStart: 0, blockEnd: 3, inlineSize: 50 }],
+    });
     for (const w of lineWidths) expect(w).toBeGreaterThan(0);
     expect(() =>
       computeBreaks({
@@ -97,7 +137,11 @@ describe('computeLineWidths', () => {
   });
 
   it('handles out-of-range exclusion zones gracefully', () => {
-    const widths = computeLineWidths(100, 3, [{ blockStart: -2, blockEnd: 10, inlineSize: 25 }]);
+    const widths = computeLineWidths({
+      baseLineWidth: 100,
+      lineCount: 3,
+      exclusions: [{ blockStart: -2, blockEnd: 10, inlineSize: 25 }],
+    });
     expect([...widths]).toEqual([75, 75, 75]);
   });
 });
@@ -184,7 +228,11 @@ describe('computeBreaks with exclusion zones (integration)', () => {
   it('flows text around an exclusion zone', () => {
     // Simulate an image occupying 32px on lines 1-2 (out of 80px base)
     const text = toCodepoints('あいうえおかきくけこさしすせそたちつてと');
-    const lineWidths = computeLineWidths(80, 10, [{ blockStart: 1, blockEnd: 3, inlineSize: 32 }]);
+    const lineWidths = computeLineWidths({
+      baseLineWidth: 80,
+      lineCount: 10,
+      exclusions: [{ blockStart: 1, blockEnd: 3, inlineSize: 32 }],
+    });
     // Line 0: 80px (5 chars), Lines 1-2: 48px (3 chars), Lines 3+: 80px (5 chars)
     expect(lineWidths[0]).toBe(80);
     expect(lineWidths[1]).toBe(48);
@@ -207,10 +255,14 @@ describe('computeBreaks with exclusion zones (integration)', () => {
   it('flows text around multiple exclusion zones', () => {
     // Two images: one on lines 0-1 (48px each), another on lines 3-4 (32px each)
     const text = toCodepoints('あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほ');
-    const lineWidths = computeLineWidths(80, 10, [
-      { blockStart: 0, blockEnd: 2, inlineSize: 32 },
-      { blockStart: 3, blockEnd: 5, inlineSize: 48 },
-    ]);
+    const lineWidths = computeLineWidths({
+      baseLineWidth: 80,
+      lineCount: 10,
+      exclusions: [
+        { blockStart: 0, blockEnd: 2, inlineSize: 32 },
+        { blockStart: 3, blockEnd: 5, inlineSize: 48 },
+      ],
+    });
     expect(lineWidths[0]).toBe(48); // narrowed by 32
     expect(lineWidths[1]).toBe(48);
     expect(lineWidths[2]).toBe(80); // normal

@@ -16,6 +16,14 @@ export function isHangingTarget(codepoint: number): boolean {
   return HANGING_TARGETS.has(codepoint);
 }
 
+/** Input of {@link computeHangingAdjustment}. */
+export interface HangingAdjustmentInput {
+  /** Unicode codepoint of the character. */
+  codepoint: number;
+  /** Advance width of the character in pixels. */
+  advance: number;
+}
+
 /**
  * Computes the largest overhang a character may take when hanging at line end.
  *
@@ -24,10 +32,10 @@ export function isHangingTarget(codepoint: number): boolean {
  * exceeds its available width, which is at most this value and is smaller
  * whenever the preceding characters do not fill the line exactly.
  *
- * @param codepoint - Unicode codepoint of the character.
- * @param advance - Advance width of the character in pixels.
+ * @param input - The character's codepoint and advance width.
  * @returns The maximum overhang amount, or 0 if not a hanging target.
  */
-export function computeHangingAdjustment(codepoint: number, advance: number): number {
+export function computeHangingAdjustment(input: HangingAdjustmentInput): number {
+  const { codepoint, advance } = input;
   return isHangingTarget(codepoint) ? advance : 0;
 }

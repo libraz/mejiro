@@ -27,7 +27,10 @@ function buildLineSegments(
   lineStart: number,
   lineEnd: number,
 ): RenderSegment[] {
-  return buildInlineNodes(chars, annotations, lineStart, lineEnd).flatMap(nodeToSegments);
+  return buildInlineNodes(chars, annotations, {
+    start: lineStart,
+    end: lineEnd,
+  }).flatMap(nodeToSegments);
 }
 
 /**

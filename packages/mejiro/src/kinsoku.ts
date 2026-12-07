@@ -297,21 +297,24 @@ export function isLineEndProhibited(codepoint: number, options?: KinsokuCheckOpt
   return endProhibited(codepoint, resolveKinsoku(options?.kinsoku));
 }
 
+/** Input of {@link isUnbreakablePair}. */
+export interface CodepointPair {
+  /** Codepoint before the proposed line break. */
+  left: number;
+  /** Codepoint after the proposed line break. */
+  right: number;
+}
+
 /**
  * Returns whether a break between adjacent codepoints is prohibited by pair rules.
  *
- * @param left - Codepoint before the proposed line break.
- * @param right - Codepoint after the proposed line break.
+ * @param pair - The codepoints on either side of the proposed line break.
  * @param options - Kinsoku rules to apply. @defaultValue strict mode
  * @throws RangeError when `options.kinsoku` is a string that is not a known mode.
  * @throws TypeError when `options.kinsoku` is neither a mode string nor rules.
  */
-export function isUnbreakablePair(
-  left: number,
-  right: number,
-  options?: KinsokuCheckOptions,
-): boolean {
-  return pairUnbreakable(left, right, resolveKinsoku(options?.kinsoku));
+export function isUnbreakablePair(pair: CodepointPair, options?: KinsokuCheckOptions): boolean {
+  return pairUnbreakable(pair.left, pair.right, resolveKinsoku(options?.kinsoku));
 }
 
 const DEFAULT_UNBREAKABLE_PAIR_SET = new Set(

@@ -28,11 +28,11 @@ describe('isHangingTarget', () => {
 
 describe('computeHangingAdjustment', () => {
   it('returns advance for hanging targets', () => {
-    expect(computeHangingAdjustment(0x3001, 16)).toBe(16);
+    expect(computeHangingAdjustment({ codepoint: 0x3001, advance: 16 })).toBe(16);
   });
 
   it('returns 0 for non-hanging characters', () => {
-    expect(computeHangingAdjustment(0x3042, 16)).toBe(0);
+    expect(computeHangingAdjustment({ codepoint: 0x3042, advance: 16 })).toBe(0);
   });
 
   it('reports the maximum overhang, not the overhang of a line that is not full', () => {
@@ -46,7 +46,7 @@ describe('computeHangingAdjustment', () => {
     });
 
     expect(result.hangingAdjustments[0]).toBeCloseTo(8);
-    expect(computeHangingAdjustment(0x3001, 16)).toBe(16);
+    expect(computeHangingAdjustment({ codepoint: 0x3001, advance: 16 })).toBe(16);
   });
 });
 

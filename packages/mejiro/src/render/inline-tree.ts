@@ -37,6 +37,20 @@ export type InlineNode =
   | { type: 'link'; text: string; href: string; title?: string; children: readonly InlineNode[] }
   | { type: 'footnote-ref'; text: string; noteId: string; children: readonly InlineNode[] };
 
+/** Options of {@link buildInlineNodes}. */
+export interface BuildInlineNodesOptions {
+  /**
+   * Start index of the slice (inclusive).
+   * @defaultValue 0
+   */
+  start?: number;
+  /**
+   * End index of the slice (exclusive).
+   * @defaultValue chars.length
+   */
+  end?: number;
+}
+
 /**
  * Builds the inline node tree for the `[start, end)` slice of a paragraph.
  *
@@ -56,16 +70,15 @@ export type InlineNode =
  *
  * @param chars - Character array of the whole paragraph.
  * @param annotations - Inline annotations addressed in paragraph coordinates.
- * @param start - Start index of the slice (inclusive).
- * @param end - End index of the slice (exclusive).
+ * @param options - The `[start, end)` slice; the whole paragraph by default.
  * @returns Inline nodes covering exactly `chars[start..end)`.
  */
 export function buildInlineNodes(
   chars: readonly string[],
   annotations: readonly InlineAnnotation[],
-  start = 0,
-  end = chars.length,
+  options: BuildInlineNodesOptions = {},
 ): InlineNode[] {
+  const { start = 0, end = chars.length } = options;
   const prepared = prepareAnnotations(annotations, chars.length);
   const slice = sliceAnnotations(prepared, start, end);
   return buildRange(chars, start, end, slice, 0, slice.length, prepared.continuations);

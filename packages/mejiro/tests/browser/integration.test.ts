@@ -38,7 +38,7 @@ describe('MejiroBrowser argument validation', () => {
 
   it('verticalLineWidth() throws when no fontSize is configured', () => {
     const browser = new MejiroBrowser();
-    expect(() => browser.verticalLineWidth(400)).toThrow(TypeError);
+    expect(() => browser.verticalLineWidth({ containerHeight: 400 })).toThrow(TypeError);
   });
 
   it('strictFontCheck=true rejects a layout whose family measures as the default font', async () => {
@@ -189,7 +189,7 @@ describe('MejiroBrowser argument validation', () => {
 
   it('honours fontFamily / fontSize defaults', async () => {
     const browser = new MejiroBrowser({ fontFamily: 'serif', fontSize: 16 });
-    expect(browser.verticalLineWidth(400)).toBeGreaterThan(0);
+    expect(browser.verticalLineWidth({ containerHeight: 400 })).toBeGreaterThan(0);
     await expect(browser.preloadFont()).resolves.toBeUndefined();
   });
 

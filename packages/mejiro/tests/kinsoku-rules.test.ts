@@ -24,7 +24,7 @@ describe('custom kinsoku rules', () => {
 
       expect(isLineStartProhibited(0x41, { kinsoku: rules })).toBe(true);
       expect(isLineEndProhibited(0x42, { kinsoku: rules })).toBe(true);
-      expect(isUnbreakablePair(0x43, 0x44, { kinsoku: rules })).toBe(true);
+      expect(isUnbreakablePair({ left: 0x43, right: 0x44 }, { kinsoku: rules })).toBe(true);
     });
 
     it('exposes only the rule lists, as read-only copies', () => {
@@ -68,7 +68,7 @@ export const push = rules.lineStartProhibited.push(5);
       expect(isLineStartProhibited(PERCENT, { kinsoku: extended })).toBe(true);
       expect(isLineStartProhibited(0x3001, { kinsoku: extended })).toBe(true);
       expect(isLineEndProhibited(0x300c, { kinsoku: extended })).toBe(true);
-      expect(isUnbreakablePair(0x2026, 0x2026, { kinsoku: extended })).toBe(true);
+      expect(isUnbreakablePair({ left: 0x2026, right: 0x2026 }, { kinsoku: extended })).toBe(true);
       expect(isLineStartProhibited(PERCENT, { kinsoku: base })).toBe(false);
     });
 

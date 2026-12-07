@@ -82,9 +82,9 @@ describe('isLineEndProhibited', () => {
 
 describe('isUnbreakablePair', () => {
   it('keeps repeated leader and dash marks together by default', () => {
-    expect(isUnbreakablePair(0x2026, 0x2026)).toBe(true); // ……
-    expect(isUnbreakablePair(0x2025, 0x2025)).toBe(true); // ‥‥
-    expect(isUnbreakablePair(0x2015, 0x2015)).toBe(true); // ――
+    expect(isUnbreakablePair({ left: 0x2026, right: 0x2026 })).toBe(true); // ……
+    expect(isUnbreakablePair({ left: 0x2025, right: 0x2025 })).toBe(true); // ‥‥
+    expect(isUnbreakablePair({ left: 0x2015, right: 0x2015 })).toBe(true); // ――
   });
 
   it('uses custom pair rules when provided', () => {
@@ -93,8 +93,8 @@ describe('isUnbreakablePair', () => {
       lineEndProhibited: [],
       unbreakablePairs: [[0x0041, 0x0042]],
     });
-    expect(isUnbreakablePair(0x0041, 0x0042, { kinsoku: rules })).toBe(true);
-    expect(isUnbreakablePair(0x2026, 0x2026, { kinsoku: rules })).toBe(false);
+    expect(isUnbreakablePair({ left: 0x0041, right: 0x0042 }, { kinsoku: rules })).toBe(true);
+    expect(isUnbreakablePair({ left: 0x2026, right: 0x2026 }, { kinsoku: rules })).toBe(false);
   });
 });
 
@@ -106,7 +106,7 @@ describe('getDefaultKinsokuRules / buildKinsokuRules', () => {
     expect(rules.unbreakablePairs).toContainEqual([0x2026, 0x2026]);
     expect(isLineStartProhibited(0x3001, { kinsoku: rules })).toBe(true);
     expect(isLineEndProhibited(0x300c, { kinsoku: rules })).toBe(true);
-    expect(isUnbreakablePair(0x2026, 0x2026, { kinsoku: rules })).toBe(true);
+    expect(isUnbreakablePair({ left: 0x2026, right: 0x2026 }, { kinsoku: rules })).toBe(true);
   });
 
   it('buildKinsokuRules creates rules that answer through the predicates', () => {

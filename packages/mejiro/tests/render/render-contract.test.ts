@@ -166,7 +166,7 @@ describe('exclusion layout helpers', () => {
   });
 
   it('counts the lines that fit a page from a start index', () => {
-    expect(countPageLines(metrics, 0, 16 * 1.8 * 3)).toBe(3);
+    expect(countPageLines({ metrics, startIndex: 0, pageWidth: 16 * 1.8 * 3 })).toBe(3);
     expect(render).not.toHaveProperty('packPageLines');
   });
 

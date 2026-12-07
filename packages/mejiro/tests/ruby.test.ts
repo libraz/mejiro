@@ -431,7 +431,7 @@ describe('jukugo aggregate classification', () => {
           }),
       );
       reads = 0;
-      buildInlineNodes(chars, inline, 0, 2);
+      buildInlineNodes(chars, inline, { start: 0, end: 2 });
       return { ruby, inline: reads };
     };
 

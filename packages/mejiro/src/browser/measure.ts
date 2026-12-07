@@ -2,15 +2,36 @@ import { MejiroError } from '../errors.js';
 import { type FontFamily, normalizeFontFamily } from './types.js';
 import { WidthCache } from './width-cache.js';
 
+/** Input of {@link deriveRubyFont}. */
+export interface DeriveRubyFontInput {
+  /** CSS font family (string or array). */
+  fontFamily: FontFamily;
+  /** Base font size in pixels. */
+  fontSize: number;
+}
+
+/** Options of {@link deriveRubyFont}. */
+export interface DeriveRubyFontOptions {
+  /**
+   * Size ratio for ruby text.
+   * @defaultValue 0.5
+   */
+  ratio?: number;
+}
+
 /**
  * Derives a ruby font spec from a base font family and size by scaling the size.
  *
- * @param fontFamily - CSS font family (string or array).
- * @param fontSize - Base font size in pixels.
- * @param ratio - Size ratio for ruby text. @defaultValue 0.5
+ * @param input - The base font family and size.
+ * @param options - Ruby size ratio.
  * @returns CSS font specification for ruby text.
  */
-export function deriveRubyFont(fontFamily: FontFamily, fontSize: number, ratio = 0.5): string {
+export function deriveRubyFont(
+  input: DeriveRubyFontInput,
+  options: DeriveRubyFontOptions = {},
+): string {
+  const { fontFamily, fontSize } = input;
+  const { ratio = 0.5 } = options;
   return `${fontSize * ratio}px ${normalizeFontFamily(fontFamily)}`;
 }
 

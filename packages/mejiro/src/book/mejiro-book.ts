@@ -515,7 +515,7 @@ export class MejiroBook {
       // initial layout path and the shipped `rt { font-size: 0.5em }` rule.
       layoutRubyAnnotations: buildLayoutRubyAnnotations(
         visible,
-        deriveRubyFont(cfg.fontFamily, pFontSize),
+        deriveRubyFont({ fontFamily: cfg.fontFamily, fontSize: pFontSize }),
         this.measurer,
       ),
       layoutTcyAnnotations: spaced.tcyAnnotations,
@@ -745,7 +745,7 @@ export class MejiroBook {
     const contentHeight = h - paddingY - paddingBottom;
     const geometry: PageGeometry = {
       pageWidth: w,
-      lineWidth: verticalLineWidth(contentHeight, fontSize),
+      lineWidth: verticalLineWidth({ containerHeight: contentHeight, fontSize }),
       paddingX,
       paddingY,
       pageHeight: h,

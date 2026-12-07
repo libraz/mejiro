@@ -22,7 +22,7 @@ function morpheme(surface: string, start: number, end: number): MorphemeLike {
 
 /** Aligns and fails the test rather than returning null, for the success cases. */
 function align(text: string, normalizedText: string, morphemes: readonly MorphemeLike[]) {
-  const aligned = alignMorphemeOffsets(text, normalizedText, morphemes);
+  const aligned = alignMorphemeOffsets({ text, normalizedText, morphemes });
   if (aligned === null) throw new Error('expected the offsets to align');
   return aligned;
 }
@@ -203,8 +203,20 @@ describe('alignMorphemeOffsets', () => {
   });
 
   it('returns null when the two strings cannot be reconciled', () => {
-    expect(alignMorphemeOffsets('あいう', 'あ', [morpheme('あ', 0, 1)])).toBeNull();
-    expect(alignMorphemeOffsets('あ', 'あいうえお', [morpheme('あ', 0, 1)])).toBeNull();
+    expect(
+      alignMorphemeOffsets({
+        text: 'あいう',
+        normalizedText: 'あ',
+        morphemes: [morpheme('あ', 0, 1)],
+      }),
+    ).toBeNull();
+    expect(
+      alignMorphemeOffsets({
+        text: 'あ',
+        normalizedText: 'あいうえお',
+        morphemes: [morpheme('あ', 0, 1)],
+      }),
+    ).toBeNull();
   });
 
   it('drops morphemes whose offsets fall outside the text and says so', () => {

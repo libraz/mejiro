@@ -4,6 +4,7 @@ export { MejiroError } from './errors.js';
 export type {
   ColumnSlot,
   ComputeExclusionSlotsInput,
+  ComputeLineWidthsInput,
   ExclusionPageGeometry,
   ExclusionResult,
   ExclusionZone,
@@ -18,6 +19,7 @@ export {
   ExclusionEngine,
   SpreadExclusionEngine,
 } from './exclusion.js';
+export type { HangingAdjustmentInput } from './hanging.js';
 export { computeHangingAdjustment, isHangingTarget } from './hanging.js';
 export type { MejiroLocale, MejiroMessages } from './i18n.js';
 export {
@@ -27,7 +29,7 @@ export {
   messageCatalogs,
   resolveMessages,
 } from './i18n.js';
-export type { KinsokuCheckOptions, KinsokuRuleSource } from './kinsoku.js';
+export type { CodepointPair, KinsokuCheckOptions, KinsokuRuleSource } from './kinsoku.js';
 export {
   buildKinsokuRules,
   extendKinsokuRules,
@@ -47,7 +49,7 @@ export type {
 export { parseManuscript } from './manuscript.js';
 export type { ManuscriptToken, ManuscriptTokenKind } from './manuscript-tokens.js';
 export { tokenizeManuscriptSource } from './manuscript-tokens.js';
-export type { ImageOverlayRect } from './overlay.js';
+export type { ImageOverlayRect, ResizeImageOverlayOptions } from './overlay.js';
 export { moveImageOverlayRect, resizeImageOverlayRect } from './overlay.js';
 export type { PageSlice, ParagraphMeasure } from './paginate.js';
 export { getLineRanges, paginate } from './paginate.js';

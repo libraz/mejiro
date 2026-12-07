@@ -27,13 +27,15 @@ export {
   springOffset,
   VELOCITY_WINDOW_MS,
 } from './gesture.js';
-export type { InlineNode } from './inline-tree.js';
+export type { BuildInlineNodesOptions, InlineNode } from './inline-tree.js';
 export { buildInlineNodes } from './inline-tree.js';
 export type {
   AdjustExclusionSlotsInput,
   BuildColumnSlotsInput,
+  CountPageLinesInput,
   FindPhysicalColumnInput,
   HeadingStyle,
+  ImageXOffsetInput,
   MeasureOptions,
 } from './measures.js';
 export {
