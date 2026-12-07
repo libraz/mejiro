@@ -87,7 +87,7 @@ reader.current?.goToSpread(12);
 
 | Method | Signature | Purpose |
 |--------|-----------|---------|
-| `goToSpread` | `(index: number) => void` | Jump to a navigation index (clamped to range). |
+| `goToSpread` | `(spreadIndex: number) => void` | Jump to a layout spread (0-based, clamped to the chapter's spreads; in single-page mode it opens on the spread's right page). Throws `RangeError` for a non-integer. |
 | `next` | `() => void` | Advance one spread. |
 | `prev` | `() => void` | Go back one spread. |
 | `goToChapter` | `(index: number) => void` | Switch chapter (clamped to the book's chapters); resets the spread index to 0. |
@@ -111,7 +111,7 @@ Lifecycle events available via `subscribe`:
 
 The first position the reader settles on after loading is the baseline and fires nothing. After that, each change of chapter or spread index fires `spreadIndexChange` once, then `chapterFinished` if the new index is the last one in the chapter, and a re-layout that keeps the index fires nothing. The `onPageRead(anchor, dwellMs)` prop fires on the same transitions, for the spread that was left; a book swap and unmount do not fire it. When an uncontrolled reader on another chapter resets to chapter 0 on a book swap, `onChapterIndexChange` fires with `0`. React and Vue emit the same sequence.
 
-In single-page mode (`spreadMode="single"`, or `"auto"` on a portrait surface) the reader shows one page at a time. `goToSpread`, `next` and `prev` then move by page, while `spreadIndex`, `onSpreadIndexChange`, the `spreadIndexChange` event and `SpreadPosition` keep counting layout spreads. `getAnchor` and `getVisibleRange` cover the current page. When `"auto"` switches mode, the index is converted so the page on screen stays visible.
+In single-page mode (`spreadMode="single"`, or `"auto"` on a portrait surface) the reader shows one page at a time. `next` and `prev` then move by page and `goToSpread` takes a layout spread, while `spreadIndex`, `onSpreadIndexChange`, the `spreadIndexChange` event and `SpreadPosition` keep counting layout spreads. `getAnchor` and `getVisibleRange` cover the current page. When `"auto"` switches mode, the index is converted so the page on screen stays visible.
 
 #### Persisting the reading position
 
@@ -176,7 +176,7 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({ turnEf
   onPreferencesChange={setPreferences}
   pageFurniture={{
     header: { left: ['chapterTitle'], right: ['bookTitle'] },
-    footer: { left: ['pagesLeft'], right: ['pageNumber', 'percent'] },
+    footer: { left: ['remainingPageCount'], right: ['pageNumber', 'percent'] },
   }}
   showPageSlider
   enableChapterAdvance
@@ -236,7 +236,7 @@ const compact = window.matchMedia(COMPACT_VIEWPORT_QUERY).matches;
 
 #### Page furniture
 
-`pageFurniture` declares the items printed in the top and bottom margins of each page, by line and by side: `bookTitle`, `chapterTitle`, `pageNumber`, `pagesLeft` (pages left in the chapter), `percent` (position in the whole book) and `clock`. Items on one side are joined with an ideographic space. A declared `header` replaces the default running head; a `footer` is drawn in the bottom margin, independently of `pageNumbers`. `percent` counts characters over the whole book, so it does not wait for other chapters to be laid out. `clock` updates on the minute and is empty in server rendering. Without `pageFurniture` the default running head is drawn.
+`pageFurniture` declares the items printed in the top and bottom margins of each page, by line and by side: `bookTitle`, `chapterTitle`, `pageNumber`, `remainingPageCount` (pages left in the chapter), `percent` (position in the whole book) and `clock`. Items on one side are joined with an ideographic space. A declared `header` replaces the default running head; a `footer` is drawn in the bottom margin, independently of `pageNumbers`. `percent` counts characters over the whole book, so it does not wait for other chapters to be laid out. `clock` updates on the minute and is empty in server rendering. Without `pageFurniture` the default running head is drawn.
 
 #### Page slider
 
@@ -289,7 +289,7 @@ function Reader({ bookId, epub }) {
 }
 ```
 
-`showBookmarks`, `showSearch` and `showAnnotationList` each add a header button, and the header is drawn for them even without a `title`. The three open one sheet, `aside.mejiro-reader-sheet`, one at a time: beside the page, or over the whole reader on a phone-sized viewport. Its close button and Escape close it.
+`showBookmarks`, `showSearch` and `showAnnotationList` each add a header button (`showAnnotationList` is named `…List` because `annotations` already names the highlights being drawn), and the header is drawn for them even without a `title`. The three open one sheet, `aside.mejiro-reader-sheet`, one at a time: beside the page, or over the whole reader on a phone-sized viewport. Its close button and Escape close it.
 
 #### Bookmarks
 
@@ -325,7 +325,7 @@ The labels come from these `MejiroMessages` keys, which `messages` overrides: `b
 
 #### Building the panels yourself
 
-The sheets and the menu are components a custom reader can use: `MejiroBookmarkList`, `MejiroSearchPanel` and `MejiroAnnotationList` for the lists, `MejiroSelectionMenu` placed with `placeMenu` from `@libraz/mejiro/render`, and `MejiroNoteEditor`. `searchBook`, `textOfRange` and `excerptAt` from `@libraz/mejiro/book` read the chapter sources without laying them out. On `MejiroSpread`, `selectionTrigger="long-press"`, `selection`, `onSelectionStart`, `onSelectionEnd` and `onHighlightSelect` give the same selection behaviour as the reader. See the [API reference](./10-api-reference.md) for their props.
+The sheets and the menu are components a custom reader can use: `MejiroBookmarkList`, `MejiroSearchPanel` and `MejiroAnnotationList` for the lists, `MejiroSelectionMenu`, which positions itself inside its parent from an `anchorRect` in that parent's coordinates (it uses `placeMenu`), and `MejiroNoteEditor`. `searchBook`, `textOfRange` and `excerptAt` from `@libraz/mejiro/book` read the chapter sources without laying them out. On `MejiroSpread`, `selectionTrigger="long-press"`, `selection`, `onSelectionStart`, `onSelectionEnd` and `onHighlightSelect` give the same selection behaviour as the reader. See the [API reference](./10-api-reference.md) for their props.
 
 ### Typesetting settings and reading aids
 
@@ -349,13 +349,13 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({});
 
 #### Letter spacing and ruby
 
-`letterSpacing` and `showRuby` are book options, passed in `options` like the font size, because both change where lines break. `letterSpacing` is extra space after every character in em, from 0 to 0.5 (default `0`); `showRuby: false` lays the text out as if it had no ruby, so the lines close up instead of keeping an empty ruby column (default `true`). The settings panel shows both in its layout group: a letter spacing input from 0 to 0.5 in steps of 0.02, and an on/off choice for ruby. Each change lays the chapter out again. Like the other typography fields, they are `EditableSettings` fields, so a custom `renderSettings` form edits them through `update`. The reader does not clamp an `options.letterSpacing` outside 0 to 0.5. A change to such a value is reported through `onError` as a `RangeError` and the previous options stay in place; passed at mount, it makes the `MejiroBook` constructor throw. Check a stored value before passing it back.
+`letterSpacing` and `showRuby` are book options, passed in `options` like the font size, because both change where lines break. `letterSpacing` is extra space after every character in em, from 0 to 0.5 (default `0`); `showRuby: false` lays the text out as if it had no ruby, so the lines close up instead of keeping an empty ruby column (default `true`). The settings panel shows both in its layout group: a letter spacing input from 0 to 0.5 in steps of 0.02, and an on/off choice for ruby. Each change lays the chapter out again. Like the other typography fields, they are `EditableSettings` fields, so a custom `renderSettings` form edits them through `update`. The reader does not clamp an `options.letterSpacing` outside 0 to 0.5. A change to such a value is reported through `onError` as a `RangeError` and the previous options stay in place; passed at mount, it makes the `MejiroBook` constructor throw. Check a stored value against `LETTER_SPACING_MAX_EM` (0.5) before passing it back; a custom form can use the same constant as the `max` of its input.
 
 `MejiroPageView`, `MejiroSpread` and `MejiroScrollView` draw the spacing through the `--mejiro-letter-spacing` custom property, taking the value from `layout.typography.letterSpacing`. Their `letterSpacing` prop (em) overrides it; leave it unset unless the page is drawn from a layout measured with a different value. See [Browser Integration](./05-browser-integration.md#letter-spacing) for how the stylesheet applies it.
 
 #### Automatic page turning
 
-`preferences.autoTurnSeconds` turns the page every that many seconds. Values from `AUTO_TURN_MIN_SECONDS` (3) to `AUTO_TURN_MAX_SECONDS` (120) are used, a larger value counts as 120, and `null`, an absent field or a value below 3 leaves it off (the default). The settings panel offers Off and 5, 10, 15, 20, 30, 45 and 60 seconds in its page turn group; a saved value that is not in the list is added to it.
+`preferences.autoTurnSeconds` turns the page every that many seconds. Values from `AUTO_TURN_MIN_SECONDS` (3) to `AUTO_TURN_MAX_SECONDS` (120) are used, a larger finite value counts as 120, and `null`, an absent field, a non-finite value or a value below 3 leaves it off (the default). The settings panel offers Off and 5, 10, 15, 20, 30, 45 and 60 seconds in its page turn group; a saved value that is not in the list is added to it.
 
 At the last page of a chapter, the next turn opens the following chapter at its start, whether or not `enableChapterAdvance` is set. The count waits while a pointer is pressed on the page, while the settings panel, a sheet, a menu or the note editor is open, while the document is hidden, while reading aloud is speaking or paused, and on the last page of the book. When the wait ends, the interval starts over.
 
@@ -377,7 +377,7 @@ Read aloud depends on the Web Speech API (`speechSynthesis`). Where the browser 
 
 The bar under the pages is drawn when any of `showPageSlider`, `showReadAloud`, an active auto turn or a non-empty back stack calls for it. The buttons share the `mejiro-reader-aid` class: at least 44 px square, dimmed when disabled.
 
-The labels come from these `MejiroMessages` keys: `settingsLetterSpacing`, `settingsRuby`, `settingsAutoTurn`, `autoTurnOff`, `autoTurnSeconds` (`{seconds}`), `autoTurnStop`, `readAloudStart`, `readAloudPause`, `readAloudStop` and `readAloudUnsupported`.
+The labels come from these `MejiroMessages` keys: `settingsLetterSpacing`, `settingsRuby`, `settingsAutoTurn`, `autoTurnOff`, `autoTurnInterval` (`{seconds}`), `autoTurnStop`, `readAloudStart`, `readAloudPause`, `readAloudStop` and `readAloudUnsupported`.
 
 #### Building the aids yourself
 
@@ -723,7 +723,7 @@ const { position, save } = useReadingPosition({ key: `mejiro:position:${props.bo
 </template>
 ```
 
-The [reader features](#reader-features) are the same props in Vue. `preferences` binds with `v-model:preferences`, the React `onPageGeometryChange` is the `update:pageGeometry` event, and `MejiroPageTurn` takes the destination and the flap in its `destination` and `flap` slots, with the rest bound from `usePageTurn` as `v-bind="pageTurn.layerProps.value"`. Without an `update:preferences` listener, `preferences` is read once, at mount:
+The [reader features](#reader-features) are the same props in Vue. `preferences` binds with `v-model:preferences`, the React `onPageGeometryChange` is the `update:pageGeometry` event, and `MejiroPageTurn` takes the destination and the flap in its `destination` and `flap` slots, with the rest bound from `usePageTurn` as `v-bind="pageTurn.layerProps.value"`. The slots that receive a context are typed, so a template sees the shape of what it is given. Without an `update:preferences` listener, `preferences` is read once, at mount:
 
 ```vue
 <script setup lang="ts">

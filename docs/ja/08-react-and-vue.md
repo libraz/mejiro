@@ -85,7 +85,7 @@ reader.current?.goToSpread(12);
 
 | メソッド | シグネチャ | 用途 |
 |----------|-----------|------|
-| `goToSpread` | `(index: number) => void` | ナビゲーション位置へジャンプ（範囲外はクランプ）。 |
+| `goToSpread` | `(spreadIndex: number) => void` | レイアウト上の見開きへジャンプ（0 始まり、章の見開きの範囲にクランプ。単ページ表示ではその見開きの右ページを開く）。整数でなければ `RangeError`。 |
 | `next` | `() => void` | 1 見開き進める。 |
 | `prev` | `() => void` | 1 見開き戻す。 |
 | `goToChapter` | `(index: number) => void` | 章へ移動し（インデックスは書籍の章の範囲に丸める）、見開きを 0 にリセット。 |
@@ -109,7 +109,7 @@ reader.current?.goToSpread(12);
 
 読み込み後に最初に落ち着いた位置は基準点として扱い、イベントは発火しません。以降は章か見開きインデックスが変わるたびに `spreadIndexChange` が 1 回発火し、新しいインデックスが章の最後であれば続けて `chapterFinished` が発火します。インデックスが変わらない再レイアウトでは何も発火しません。`onPageRead(anchor, dwellMs)` プロップも同じ遷移で呼ばれ、離れた側の見開きを受け取ります。書籍の差し替えとアンマウントでは呼ばれません。非制御のリーダーが別の章にいるときに書籍を差し替えると、章 0 へリセットされ、`onChapterIndexChange` が `0` で発火します。React と Vue は同じ順序でイベントを発火します。
 
-単ページ表示（`spreadMode="single"`、または縦長の表示面での `"auto"`）では 1 ページずつ表示します。`goToSpread`・`next`・`prev` はページ単位で動き、`spreadIndex`・`onSpreadIndexChange`・`spreadIndexChange` イベント・`SpreadPosition` は引き続きレイアウト上の見開きを数えます。`getAnchor` と `getVisibleRange` は現在のページを対象にします。`"auto"` がモードを切り替えるときは、表示中のページが見えたままになるようインデックスを換算します。
+単ページ表示（`spreadMode="single"`、または縦長の表示面での `"auto"`）では 1 ページずつ表示します。`next`・`prev` はページ単位で動き、`goToSpread` はレイアウト上の見開きを取り、`spreadIndex`・`onSpreadIndexChange`・`spreadIndexChange` イベント・`SpreadPosition` は引き続きレイアウト上の見開きを数えます。`getAnchor` と `getVisibleRange` は現在のページを対象にします。`"auto"` がモードを切り替えるときは、表示中のページが見えたままになるようインデックスを換算します。
 
 #### 読書位置の永続化
 
@@ -174,7 +174,7 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({ turnEf
   onPreferencesChange={setPreferences}
   pageFurniture={{
     header: { left: ['chapterTitle'], right: ['bookTitle'] },
-    footer: { left: ['pagesLeft'], right: ['pageNumber', 'percent'] },
+    footer: { left: ['remainingPageCount'], right: ['pageNumber', 'percent'] },
   }}
   showPageSlider
   enableChapterAdvance
@@ -234,7 +234,7 @@ const compact = window.matchMedia(COMPACT_VIEWPORT_QUERY).matches;
 
 #### 柱
 
-`pageFurniture` は、各ページの上下の余白に出す項目を、行と左右ごとに宣言します。項目は `bookTitle`、`chapterTitle`、`pageNumber`、`pagesLeft`（章の残りページ数）、`percent`（本全体での位置）、`clock` です。同じ側の項目は全角空白でつなぎます。`header` を宣言すると既定の柱を置き換え、`footer` は `pageNumbers` とは別に下の余白に描きます。`percent` は本全体の文字数で数えるので、ほかの章のレイアウトを待ちません。`clock` は分が変わるたびに更新し、サーバレンダリングでは空です。`pageFurniture` を渡さなければ既定の柱を描きます。
+`pageFurniture` は、各ページの上下の余白に出す項目を、行と左右ごとに宣言します。項目は `bookTitle`、`chapterTitle`、`pageNumber`、`remainingPageCount`（章の残りページ数）、`percent`（本全体での位置）、`clock` です。同じ側の項目は全角空白でつなぎます。`header` を宣言すると既定の柱を置き換え、`footer` は `pageNumbers` とは別に下の余白に描きます。`percent` は本全体の文字数で数えるので、ほかの章のレイアウトを待ちません。`clock` は分が変わるたびに更新し、サーバレンダリングでは空です。`pageFurniture` を渡さなければ既定の柱を描きます。
 
 #### ページスライダー
 
@@ -287,7 +287,7 @@ function Reader({ bookId, epub }) {
 }
 ```
 
-`showBookmarks`、`showSearch`、`showAnnotationList` はそれぞれヘッダにボタンを 1 つ足し、`title` がなくてもヘッダを描きます。3 つのボタンは 1 つのシート `aside.mejiro-reader-sheet` を切り替えて開きます。シートは紙面の横に出し、スマートフォン大のビューポートではリーダー全体に重ねます。閉じるボタンか Escape で閉じます。
+`showBookmarks`、`showSearch`、`showAnnotationList` はそれぞれヘッダにボタンを 1 つ足し（`showAnnotationList` が `…List` という名前なのは、`annotations` がすでに描画するマーカーを指しているためです）、`title` がなくてもヘッダを描きます。3 つのボタンは 1 つのシート `aside.mejiro-reader-sheet` を切り替えて開きます。シートは紙面の横に出し、スマートフォン大のビューポートではリーダー全体に重ねます。閉じるボタンか Escape で閉じます。
 
 #### しおり
 
@@ -323,7 +323,7 @@ function Reader({ bookId, epub }) {
 
 #### パネルを自分で組む
 
-シートとメニューは、独自のリーダーでも使えるコンポーネントです。一覧には `MejiroBookmarkList`、`MejiroSearchPanel`、`MejiroAnnotationList` を、メニューには `@libraz/mejiro/render` の `placeMenu` で位置を決める `MejiroSelectionMenu` を、メモには `MejiroNoteEditor` を使います。`@libraz/mejiro/book` の `searchBook`、`textOfRange`、`excerptAt` は、章を組まずにソースを読みます。`MejiroSpread` に `selectionTrigger="long-press"`、`selection`、`onSelectionStart`、`onSelectionEnd`、`onHighlightSelect` を渡すと、リーダーと同じ選択の動きになります。props は [API リファレンス](./10-api-reference.md) を参照してください。
+シートとメニューは、独自のリーダーでも使えるコンポーネントです。一覧には `MejiroBookmarkList`、`MejiroSearchPanel`、`MejiroAnnotationList` を、メニューには、親の座標での `anchorRect` から親の中に自分で位置を決める（`placeMenu` を使う）`MejiroSelectionMenu` を、メモには `MejiroNoteEditor` を使います。`@libraz/mejiro/book` の `searchBook`、`textOfRange`、`excerptAt` は、章を組まずにソースを読みます。`MejiroSpread` に `selectionTrigger="long-press"`、`selection`、`onSelectionStart`、`onSelectionEnd`、`onHighlightSelect` を渡すと、リーダーと同じ選択の動きになります。props は [API リファレンス](./10-api-reference.md) を参照してください。
 
 ### 組版の設定と読書補助
 
@@ -347,13 +347,13 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({});
 
 #### 字間とルビ
 
-`letterSpacing` と `showRuby` は本の設定で、文字サイズと同じく `options` に渡します。どちらも改行位置を変えるためです。`letterSpacing` は各文字の後ろに足す字間で、単位は em、範囲は 0〜0.5（既定 `0`）です。`showRuby: false` にすると、ルビが無いものとして組むので、空のルビ欄を残さずに行が詰まります（既定 `true`）。設定パネルのレイアウトの欄には、字間の入力（0〜0.5、0.02 刻み）とルビ表示のオン・オフが並びます。変更するたびに章を組み直します。ほかの組版の項目と同じく `EditableSettings` のフィールドなので、独自の `renderSettings` のフォームからは `update` で変更できます。0〜0.5 の外にある `options.letterSpacing` をリーダーは丸めません。そのような値への変更は `RangeError` として `onError` に届き、以前の設定が残ります。マウント時に渡した場合は `MejiroBook` のコンストラクタが例外を投げます。保存しておいた値は渡す前に確かめてください。
+`letterSpacing` と `showRuby` は本の設定で、文字サイズと同じく `options` に渡します。どちらも改行位置を変えるためです。`letterSpacing` は各文字の後ろに足す字間で、単位は em、範囲は 0〜0.5（既定 `0`）です。`showRuby: false` にすると、ルビが無いものとして組むので、空のルビ欄を残さずに行が詰まります（既定 `true`）。設定パネルのレイアウトの欄には、字間の入力（0〜0.5、0.02 刻み）とルビ表示のオン・オフが並びます。変更するたびに章を組み直します。ほかの組版の項目と同じく `EditableSettings` のフィールドなので、独自の `renderSettings` のフォームからは `update` で変更できます。0〜0.5 の外にある `options.letterSpacing` をリーダーは丸めません。そのような値への変更は `RangeError` として `onError` に届き、以前の設定が残ります。マウント時に渡した場合は `MejiroBook` のコンストラクタが例外を投げます。保存しておいた値は、渡す前に `LETTER_SPACING_MAX_EM`（0.5）と照らして確かめてください。独自のフォームでも、この定数を入力の `max` に使えます。
 
 `MejiroPageView`・`MejiroSpread`・`MejiroScrollView` は、`layout.typography.letterSpacing` の値を `--mejiro-letter-spacing` カスタムプロパティとして描画に反映します。`letterSpacing` prop（em）を渡すとそちらが優先されます。レイアウトを測ったときと違う値で描く理由がない限り、指定しないでください。スタイルシートでの扱いは [ブラウザ統合](./05-browser-integration.md#字間) を参照してください。
 
 #### 自動ページめくり
 
-`preferences.autoTurnSeconds` を指定すると、その秒数ごとにページをめくります。使われるのは `AUTO_TURN_MIN_SECONDS`（3）〜`AUTO_TURN_MAX_SECONDS`（120）の値で、120 を超える値は 120 として扱います。`null`、未指定、3 未満の値では自動めくりは止まったままです（既定）。設定パネルのページめくりの欄では、なし・5・10・15・20・30・45・60 秒から選べます。保存した値が選択肢に無い場合は、その値も選択肢に加わります。
+`preferences.autoTurnSeconds` を指定すると、その秒数ごとにページをめくります。使われるのは `AUTO_TURN_MIN_SECONDS`（3）〜`AUTO_TURN_MAX_SECONDS`（120）の値で、120 を超える有限の値は 120 として扱います。`null`、未指定、有限でない値、3 未満の値では自動めくりは止まったままです（既定）。設定パネルのページめくりの欄では、なし・5・10・15・20・30・45・60 秒から選べます。保存した値が選択肢に無い場合は、その値も選択肢に加わります。
 
 章の最後のページでは、`enableChapterAdvance` の有無にかかわらず、次の周期で次の章を先頭から開きます。ページを指やマウスで押している間、設定パネル・シート・メニュー・メモ編集のいずれかが開いている間、文書が非表示の間、読み上げ中または読み上げの一時停止中、本の最後のページにいる間は、めくりを待ちます。待つ状態が終わると、間隔を最初から数え直します。
 
@@ -375,7 +375,7 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({});
 
 ページの下のバーは、`showPageSlider`、`showReadAloud`、動いている自動めくり、空でない戻るスタックのいずれかがあると描かれます。ボタンは共通の `mejiro-reader-aid` クラスを持ち、縦横 44 px 以上で、押せないときは薄く表示されます。
 
-表示する文字列は次の `MejiroMessages` のキーから取ります: `settingsLetterSpacing`、`settingsRuby`、`settingsAutoTurn`、`autoTurnOff`、`autoTurnSeconds`（`{seconds}`）、`autoTurnStop`、`readAloudStart`、`readAloudPause`、`readAloudStop`、`readAloudUnsupported`。
+表示する文字列は次の `MejiroMessages` のキーから取ります: `settingsLetterSpacing`、`settingsRuby`、`settingsAutoTurn`、`autoTurnOff`、`autoTurnInterval`（`{seconds}`）、`autoTurnStop`、`readAloudStart`、`readAloudPause`、`readAloudStop`、`readAloudUnsupported`。
 
 #### 読書補助を自分で組む
 
@@ -721,7 +721,7 @@ const { position, save } = useReadingPosition({ key: `mejiro:position:${props.bo
 </template>
 ```
 
-[リーダーの機能](#リーダーの機能) は Vue でも同じ props です。`preferences` は `v-model:preferences` で結び、React の `onPageGeometryChange` は `update:pageGeometry` イベントになります。`MejiroPageTurn` は行き先とめくれ面を `destination` と `flap` スロットで受け取り、残りは `usePageTurn` から `v-bind="pageTurn.layerProps.value"` で渡します。`update:preferences` を購読しなければ、`preferences` はマウント時に 1 回だけ読みます:
+[リーダーの機能](#リーダーの機能) は Vue でも同じ props です。`preferences` は `v-model:preferences` で結び、React の `onPageGeometryChange` は `update:pageGeometry` イベントになります。`MejiroPageTurn` は行き先とめくれ面を `destination` と `flap` スロットで受け取り、残りは `usePageTurn` から `v-bind="pageTurn.layerProps.value"` で渡します。文脈を受け取るスロットは型付きなので、テンプレートから渡される値の形が分かります。`update:preferences` を購読しなければ、`preferences` はマウント時に 1 回だけ読みます:
 
 ```vue
 <script setup lang="ts">
