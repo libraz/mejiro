@@ -54,7 +54,7 @@ const ENTRIES = [
   'packages/mejiro-react/src/index.ts',
   'packages/mejiro-vue/src/index.ts',
 ];
-const CORE_ENTRIES = ENTRIES.slice(0, 7);
+const CORE_ENTRIES = ENTRIES.filter((entry) => entry.startsWith('packages/mejiro/'));
 const REACT_ENTRY = 'packages/mejiro-react/src/index.ts';
 const VUE_ENTRY = 'packages/mejiro-vue/src/index.ts';
 const PACKAGE_TSCONFIGS = [
@@ -69,11 +69,9 @@ const PROBE = (() => {
     ? path.relative(ROOT, path.resolve(ROOT, process.argv[index + 1]))
     : null;
 })();
-const SOURCE_DIRS = [
-  'packages/mejiro/src/',
-  'packages/mejiro-react/src/',
-  'packages/mejiro-vue/src/',
-];
+const CORE_SOURCE_DIR = 'packages/mejiro/src/';
+const ADAPTER_SOURCE_DIRS = ['packages/mejiro-react/src/', 'packages/mejiro-vue/src/'];
+const SOURCE_DIRS = [CORE_SOURCE_DIR, ...ADAPTER_SOURCE_DIRS];
 
 // ---------------------------------------------------------------- arguments
 
@@ -209,6 +207,14 @@ function report(rule, node, name, message) {
 
 // ---------------------------------------------------------------- type predicates
 
+/** Depth-first AST walk; `visit` returning `false` skips that node's children. */
+function walk(root, visit) {
+  const step = (node) => {
+    if (visit(node) !== false) ts.forEachChild(node, step);
+  };
+  step(root);
+}
+
 function nonNullable(type) {
   return type.isUnion()
     ? type.types.filter((t) => !(t.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)))
@@ -219,6 +225,12 @@ function isNumberType(type) {
   if (!type) return false;
   const parts = nonNullable(type);
   return parts.length > 0 && parts.every((t) => t.flags & ts.TypeFlags.NumberLike);
+}
+
+function isStringType(type) {
+  if (!type) return false;
+  const parts = nonNullable(type);
+  return parts.length > 0 && parts.every((t) => t.flags & ts.TypeFlags.StringLike);
 }
 
 function isBooleanType(type) {
@@ -754,9 +766,8 @@ function checkVueSlots(declaration, exportName) {
         entry.payload ||= call && node.parent.arguments.length > 0;
         used.set(node.name.text, entry);
       }
-      ts.forEachChild(node, visit);
     };
-    if (setup) visit(setup.node);
+    if (setup) walk(setup.node, visit);
     for (const [slot, { node, payload }] of used) {
       // A default slot called without arguments has no payload to type.
       if (slot === 'default' && !payload) continue;
@@ -789,11 +800,10 @@ function checkVueSlots(declaration, exportName) {
             `${exportName}.slots.${memberName(member)}`,
             'slot payload is an inline object type; declare and export a named type',
           );
-          return;
+          return false;
         }
-        ts.forEachChild(node, visit);
       };
-      visit(parameter.type);
+      walk(parameter.type, visit);
     }
   }
 }
@@ -923,9 +933,8 @@ function checkDeprecated(files) {
           }
         }
       }
-      ts.forEachChild(node, visit);
     };
-    visit(sf);
+    walk(sf, visit);
   }
 }
 
@@ -947,17 +956,9 @@ function checkTsconfigs() {
 
 // ---------------------------------------------------------------- adapter rules
 
-function isCoreSource(fileName) {
-  return rel(fileName).startsWith('packages/mejiro/src/');
-}
-
 function isAdapterSource(fileName) {
   const file = rel(fileName);
-  return (
-    file === PROBE ||
-    file.startsWith('packages/mejiro-react/src/') ||
-    file.startsWith('packages/mejiro-vue/src/')
-  );
+  return file === PROBE || ADAPTER_SOURCE_DIRS.some((dir) => file.startsWith(dir));
 }
 
 /** The parts of one adapter declaration whose written types a consumer sees. */
@@ -1001,7 +1002,8 @@ function checkAdapterReexports(files) {
     for (const exported of exportsOf(entry)) {
       for (const declaration of resolveAlias(exported).declarations ?? []) {
         const file = declaration.getSourceFile().fileName;
-        if (!isAdapterSource(file) || (files && !files.includes(rel(file)))) continue;
+        if (!isAdapterSource(file) || (files && !files.includes(declarationFile(declaration))))
+          continue;
         if (hasJsDocTag(declaration, 'internal')) continue;
         const visit = (node) => {
           const typeName =
@@ -1014,13 +1016,7 @@ function checkAdapterReexports(files) {
               ? checker.getSymbolAtLocation(identifier)
               : undefined;
           const target = symbol && resolveAlias(symbol);
-          if (
-            target &&
-            core.has(target) &&
-            !provided.has(target) &&
-            (target.declarations ?? []).every((d) => isCoreSource(d.getSourceFile().fileName)) &&
-            !reported.has(target)
-          ) {
+          if (target && core.has(target) && !provided.has(target) && !reported.has(target)) {
             reported.add(target);
             report(
               'adapter/type-reexport',
@@ -1029,9 +1025,8 @@ function checkAdapterReexports(files) {
               `core type '${target.name}' is used by '${exported.getName()}' but not exported from ${entry}`,
             );
           }
-          ts.forEachChild(node, visit);
         };
-        for (const root of publicTypeRoots(declaration)) visit(root);
+        for (const root of publicTypeRoots(declaration)) walk(root, visit);
       }
     }
   }
@@ -1064,9 +1059,7 @@ function checkMessageKeyCollisions(files) {
     for (const property of checker.getPropertiesOfType(type)) {
       const key = keys.get(property.name);
       const memberType = checker.getTypeOfSymbolAtLocation(property, declaration);
-      const parts = nonNullable(memberType);
-      if (!key || parts.length === 0 || parts.every((t) => t.flags & ts.TypeFlags.StringLike))
-        continue;
+      if (!key || nonNullable(memberType).length === 0 || isStringType(memberType)) continue;
       const node = key.declarations?.[0];
       if (!node || (files && !files.includes(declarationFile(node)))) continue;
       report(
