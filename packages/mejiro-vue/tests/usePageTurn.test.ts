@@ -91,7 +91,7 @@ async function mountTurn(config: MountConfig) {
     return d === 'next' ? position.index < position.count - 1 : position.index > 0;
   };
   const effect = ref<PageTurnEffect>(config.effect);
-  const span = ref(SPAN);
+  const pageWidth = ref(SPAN);
   const latest = { current: undefined as unknown as UsePageTurnReturn };
   const progression = config.pageProgressionDirection ?? 'rtl';
 
@@ -99,7 +99,7 @@ async function mountTurn(config: MountConfig) {
     setup() {
       const pageTurn = usePageTurn({
         effect,
-        span,
+        pageWidth,
         pageProgressionDirection: progression,
         canTurn,
         onTurn,
@@ -112,14 +112,7 @@ async function mountTurn(config: MountConfig) {
       return () =>
         h(
           MejiroPageTurn,
-          {
-            effect: effect.value,
-            turn: pageTurn.turn.value,
-            pageProgressionDirection: progression,
-            span: span.value,
-            layerRef: pageTurn.layerRef,
-            ...pageTurn.handlers,
-          },
+          { ...pageTurn.layerProps.value },
           {
             default: () =>
               h('button', { type: 'button', class: 'live-page', onClick: onLiveClick }),
@@ -169,7 +162,7 @@ async function mountTurn(config: MountConfig) {
     width,
     pointer,
     effect,
-    span,
+    pageWidth,
     unmount: () => {
       mounted.splice(mounted.indexOf(wrapper), 1);
       wrapper.unmount();
@@ -517,9 +510,9 @@ describe('usePageTurn (Vue)', () => {
   });
 
   it.each([
-    ['span', 'curl' as const, SPAN + 20],
+    ['page width', 'curl' as const, SPAN + 20],
     ['effect', 'slide' as const, SPAN],
-  ])('ends the turn in flight when the %s changes', async (_name, effect, span) => {
+  ])('ends the turn in flight when the %s changes', async (_name, effect, pageWidth) => {
     const m = await mountTurn({ effect: 'curl', spreadMode: 'single' });
     m.latest.current.start('next');
     await nextTick();
@@ -528,7 +521,7 @@ describe('usePageTurn (Vue)', () => {
     expect(current.style.transform).not.toBe('');
 
     m.effect.value = effect;
-    m.span.value = span;
+    m.pageWidth.value = pageWidth;
     await nextTick();
 
     expect(m.onTurn).not.toHaveBeenCalled();

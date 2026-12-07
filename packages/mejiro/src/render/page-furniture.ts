@@ -9,7 +9,10 @@ export type PageFurnitureItem =
   | 'percent'
   | 'clock';
 
-/** Items of one header or footer line, by side. */
+/**
+ * Items of one header or footer line, by physical side. Both pages of a spread draw the same line; it is not
+ * mirrored.
+ */
 export interface PageFurnitureLine {
   /** Items on the left side, in order. */
   left?: readonly PageFurnitureItem[];
@@ -17,7 +20,10 @@ export interface PageFurnitureLine {
   right?: readonly PageFurnitureItem[];
 }
 
-/** Declares the header and footer content of a page. A line left undefined is not drawn. */
+/**
+ * Declares the header and footer content of a page. An undefined header keeps the default running head; an
+ * undefined footer draws nothing. Pass `header: {}` for an empty header.
+ */
 export interface MejiroPageFurniture {
   /** Header line. */
   header?: PageFurnitureLine;
@@ -35,7 +41,7 @@ export interface PageFurnitureText {
 
 /** Resolved header and footer; a line is `null` when it was not declared. */
 export interface ResolvedPageFurniture {
-  /** Header text. */
+  /** Header text; `null` means the default running head is used. */
   header: PageFurnitureText | null;
   /** Footer text. */
   footer: PageFurnitureText | null;
@@ -47,7 +53,7 @@ export interface PageFurnitureContext {
   bookTitle: string;
   /** Title of the current chapter. */
   chapterTitle: string;
-  /** One-based page number. */
+  /** Page number within the current chapter, one-based. */
   pageNumber: number;
   /** Pages remaining in the current chapter. */
   pagesLeft: number;

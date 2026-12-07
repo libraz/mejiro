@@ -55,17 +55,19 @@ export interface SearchBookOptions {
    */
   foldWidthAndKana?: boolean;
   /**
-   * Cap on the number of matches returned, rounded down and at least `1`;
-   * non-finite is the default.
+   * Cap on the number of matches returned, rounded down; it must be at least
+   * `1`, and `Infinity` means no cap. A whole-book scan can return thousands of
+   * hits, so unlike {@link ChapterLayout.findText}, which is unlimited, the
+   * default is capped.
    * @defaultValue 200
    */
   maxResults?: number;
   /**
-   * Code points of context kept on each side of a match, rounded down and at
-   * least `0`; non-finite is the default.
+   * Code points of context kept on each side of a match, rounded down; it must
+   * be at least `0`, and `Infinity` reaches the paragraph edge.
    * @defaultValue 24
    */
-  excerptLength?: number;
+  contextLength?: number;
 }
 
 /**
@@ -82,20 +84,30 @@ export interface BookSearchMatch {
   endIndex: number;
   /** The matched text as it appears in the book, before any folding. */
   match: string;
-  /** Up to `excerptLength` code points before the match, within its paragraph. */
+  /** Up to `contextLength` code points before the match, within its paragraph. */
   before: string;
-  /** Up to `excerptLength` code points after the match, within its paragraph. */
+  /** Up to `contextLength` code points after the match, within its paragraph. */
   after: string;
 }
 
 const DEFAULT_MAX_RESULTS = 200;
-const DEFAULT_EXCERPT_LENGTH = 24;
+const DEFAULT_CONTEXT_LENGTH = 24;
 
-/** Rounds `value` down to an integer of at least `min`; non-finite becomes `fallback`. */
-function toBoundedInteger(value: number | undefined, min: number, fallback: number): number {
-  return value === undefined || !Number.isFinite(value)
-    ? fallback
-    : Math.max(min, Math.floor(value));
+/**
+ * Reads a count option: `undefined` is `fallback`, anything not at least `min`
+ * throws, and the rest is rounded down (`Infinity` stays unbounded).
+ *
+ * @throws RangeError `${label} must be at least ${min}` when the value is NaN or below `min`.
+ */
+export function countOption(
+  value: number | undefined,
+  min: number,
+  fallback: number,
+  label: string,
+): number {
+  if (value === undefined) return fallback;
+  if (!(value >= min)) throw new RangeError(`${label} must be at least ${min}`);
+  return Math.floor(value);
 }
 
 /** Maps one code point to one code point; never changes the length of the text. */
@@ -132,6 +144,7 @@ function foldCodePoint(char: string, caseSensitive: boolean, foldWidthAndKana: b
  * @param query - Text to find; normalized to NFC. An empty query finds nothing.
  * @param options - See {@link SearchBookOptions}.
  * @returns At most `maxResults` matches.
+ * @throws RangeError If `maxResults` is below 1 or `contextLength` is below 0, or either is NaN.
  */
 export function searchBook(
   chapters: readonly ChapterSource[],
@@ -139,8 +152,13 @@ export function searchBook(
   options: SearchBookOptions = {},
 ): BookSearchMatch[] {
   const { caseSensitive = false, foldWidthAndKana = true } = options;
-  const limit = toBoundedInteger(options.maxResults, 1, DEFAULT_MAX_RESULTS);
-  const contextLength = toBoundedInteger(options.excerptLength, 0, DEFAULT_EXCERPT_LENGTH);
+  const limit = countOption(options.maxResults, 1, DEFAULT_MAX_RESULTS, 'searchBook: maxResults');
+  const contextLength = countOption(
+    options.contextLength,
+    0,
+    DEFAULT_CONTEXT_LENGTH,
+    'searchBook: contextLength',
+  );
   const fold = (chars: readonly string[]): string =>
     chars.map((c) => foldCodePoint(c, caseSensitive, foldWidthAndKana)).join('');
 

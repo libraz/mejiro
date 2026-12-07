@@ -37,7 +37,7 @@ describe('MejiroAnnotationList (React)', () => {
       <MejiroAnnotationList annotations={[]} epub={epub()} onAnnotationSelect={() => {}} />,
     );
     expect(container.querySelector('.mejiro-reader-list-empty')?.textContent).toBe(
-      enMessages.notesEmpty,
+      enMessages.annotationsEmpty,
     );
     expect(container.querySelector('.mejiro-reader-list-item')).toBeNull();
   });
@@ -137,7 +137,7 @@ describe('MejiroAnnotationList (React)', () => {
       </MejiroI18nProvider>,
     );
     expect(container.querySelector('.mejiro-reader-list-empty')?.textContent).toBe(
-      jaMessages.notesEmpty,
+      jaMessages.annotationsEmpty,
     );
     expect(getByRole('button', { name: jaMessages.annotationRemove })).toBeTruthy();
   });

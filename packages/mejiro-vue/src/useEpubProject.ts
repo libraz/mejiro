@@ -22,7 +22,7 @@ import {
   watch,
 } from 'vue';
 import { toError } from './errors.js';
-import { mergeDefined, uniqueChapterId } from './persistence.js';
+import { mergeDefined, resolveDebounceMs, uniqueChapterId } from './persistence.js';
 import { createRequestToken } from './useRequestToken.js';
 
 /** Options for {@link useEpubProject}. */
@@ -31,7 +31,10 @@ export interface UseEpubProjectOptions {
   initialMetadata?: Partial<EpubProjectMetadata>;
   /** Initial chapters. A single generated chapter is used when empty. */
   initialChapters?: readonly ManuscriptChapter[];
-  /** Preview rebuild debounce in milliseconds. @defaultValue 250 */
+  /**
+   * Preview rebuild debounce in milliseconds. Negative and non-finite values fall back to the default.
+   * @defaultValue 250
+   */
   debounceMs?: number;
   /**
    * Initial cover image. Pass `{ url, mediaType }` to keep the bytes remote
@@ -189,6 +192,7 @@ export function useEpubProject(options: UseEpubProjectOptions = {}): UseEpubProj
         const token = previewRequest.begin();
         const controller = new AbortController();
         previewing.value = true;
+        const delayMs = resolveDebounceMs(options.debounceMs, 250);
         const timer = setTimeout(() => {
           void (async () => {
             try {
@@ -206,7 +210,7 @@ export function useEpubProject(options: UseEpubProjectOptions = {}): UseEpubProj
               if (previewRequest.isCurrent(token)) previewing.value = false;
             }
           })();
-        }, options.debounceMs ?? 250);
+        }, delayMs);
         onCleanup(() => {
           previewRequest.invalidate();
           clearTimeout(timer);

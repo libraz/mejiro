@@ -13,6 +13,7 @@ import {
   watch,
 } from 'vue';
 import { toError } from './errors.js';
+import { resolveDebounceMs } from './persistence.js';
 import { type ChapterLayoutRecomputeOptions, hasMeasurableBox } from './useChapterLayout.js';
 import { createRequestToken } from './useRequestToken.js';
 
@@ -39,8 +40,9 @@ export interface UseManuscriptLayoutOptions {
    */
   enableResize?: boolean;
   /**
-   * Debounce window (ms) applied to size-triggered re-flows. Read once during
-   * setup — later changes are not picked up. @defaultValue 120
+   * Debounce window (ms) applied to size-triggered re-flows. Negative and non-finite values fall back to the
+   * default. Read once during setup — later changes are not picked up.
+   * @defaultValue 120
    */
   resizeDebounceMs?: number;
   /**
@@ -141,7 +143,7 @@ export function useManuscriptLayout(
   options: UseManuscriptLayoutOptions,
 ): UseManuscriptLayoutReturn {
   const enableResize = options.enableResize ?? true;
-  const resizeDebounceMs = options.resizeDebounceMs ?? 120;
+  const resizeDebounceMs = resolveDebounceMs(options.resizeDebounceMs, 120);
 
   const layout = shallowRef<ChapterLayout | null>(null);
   const pageWidth = shallowRef(0);

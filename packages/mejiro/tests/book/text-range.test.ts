@@ -65,35 +65,43 @@ describe('excerptAt', () => {
   it.each([
     [3, 'いうえ'],
     [0, ''],
-    [-2, ''],
+    [0.5, ''],
     [2.9, 'いう'],
     [1, 'い'],
     [99, 'いうえお'],
-    [Number.NaN, 'いうえお'],
     [Number.POSITIVE_INFINITY, 'いうえお'],
   ])('length %s', (length, expected) => {
-    expect(excerptAt(BOOK, at(0, 1), length)).toBe(expected);
+    expect(excerptAt(BOOK, at(0, 1), { length })).toBe(expected);
   });
 
+  it.each([[-2], [Number.NaN], [Number.NEGATIVE_INFINITY]])(
+    'throws RangeError for length %s',
+    (length) => {
+      expect(() => excerptAt(BOOK, at(0, 1), { length })).toThrow(
+        new RangeError('excerptAt: length must be at least 0'),
+      );
+    },
+  );
+
   it('stops at the end of the paragraph', () => {
-    expect(excerptAt(BOOK, at(1, 1), 10)).toBe('きく');
+    expect(excerptAt(BOOK, at(1, 1), { length: 10 })).toBe('きく');
   });
 
   it('is empty at the end of a paragraph, on an empty paragraph and in an empty chapter', () => {
-    expect(excerptAt(BOOK, at(0, 5), 5)).toBe('');
-    expect(excerptAt(BOOK, at(2, 0), 5)).toBe('');
-    expect(excerptAt(chapter(), at(0, 0), 5)).toBe('');
+    expect(excerptAt(BOOK, at(0, 5), { length: 5 })).toBe('');
+    expect(excerptAt(BOOK, at(2, 0), { length: 5 })).toBe('');
+    expect(excerptAt(chapter(), at(0, 0), { length: 5 })).toBe('');
   });
 
   it('snaps out-of-range anchors', () => {
-    expect(excerptAt(BOOK, at(0, -3), 2)).toBe('あい');
-    expect(excerptAt(BOOK, at(0, 99), 2)).toBe('');
-    expect(excerptAt(BOOK, at(-1, 4), 2)).toBe('あい');
-    expect(excerptAt(BOOK, at(9, 0), 2)).toBe('');
-    expect(excerptAt(BOOK, at(0, 1.9), 2)).toBe('いう');
+    expect(excerptAt(BOOK, at(0, -3), { length: 2 })).toBe('あい');
+    expect(excerptAt(BOOK, at(0, 99), { length: 2 })).toBe('');
+    expect(excerptAt(BOOK, at(-1, 4), { length: 2 })).toBe('あい');
+    expect(excerptAt(BOOK, at(9, 0), { length: 2 })).toBe('');
+    expect(excerptAt(BOOK, at(0, 1.9), { length: 2 })).toBe('いう');
   });
 
   it('counts code points on NFC text', () => {
-    expect(excerptAt(chapter('a𠮷b'), at(0, 1), 2)).toBe('𠮷b');
+    expect(excerptAt(chapter('a𠮷b'), at(0, 1), { length: 2 })).toBe('𠮷b');
   });
 });

@@ -9,6 +9,7 @@ import {
   serializeAnnotations,
   toSortedAnnotations,
 } from '@libraz/mejiro';
+import { orderAnchorRange } from '@libraz/mejiro/book';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   createPendingWrite,
@@ -18,6 +19,7 @@ import {
   mergeDefined,
   removeStorage,
   reportStorageError,
+  resolveDebounceMs,
   resolveDefaultStorage,
   storageWriteError,
 } from './persistence.js';
@@ -44,6 +46,7 @@ export interface UseAnnotationsOptions {
   /**
    * Debounce delay (ms): the latest value is written this long after the last
    * change. A pending write is flushed on page hide, key change and unmount.
+   * Negative and non-finite values fall back to the default.
    * @defaultValue 250
    */
   debounceMs?: number;
@@ -67,7 +70,11 @@ export interface UseAnnotationsOptions {
 export interface UseAnnotationsReturn {
   /** Currently saved annotations, sorted by chapter / paragraph / charIndex. */
   annotations: readonly Annotation[];
-  /** Add a new annotation. `id` and `createdAt` are auto-filled when omitted. */
+  /**
+   * Add an annotation. `start` and `end` may come in either order; they are
+   * stored in reading order. `id` and `createdAt` are auto-filled when omitted;
+   * an existing annotation with the same `id` is replaced.
+   */
   add(input: AnnotationInput): Annotation;
   /** Remove an annotation by id. */
   remove(id: string): void;
@@ -94,13 +101,14 @@ function parseSorted(raw: string | null): readonly Annotation[] | null {
  *
  * // Save a highlight at the current visible range:
  * const range = handle.current?.getVisibleRange();
- * if (range) add({ chapterIndex: 0, start: range.start, end: range.end, color: 'yellow' });
+ * if (range) add({ chapterIndex: range.start.chapterIndex, start: range.start, end: range.end, color: 'yellow' });
  *
  * <MejiroReader epub={book} annotations={annotations} ref={handle} />
  * ```
  */
 export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsReturn {
-  const { key, debounceMs = 250 } = options;
+  const { key } = options;
+  const debounceMs = resolveDebounceMs(options.debounceMs, 250);
   const storage = options.storage ?? resolveDefaultStorage();
 
   const storageRef = useRef(storage);
@@ -183,12 +191,16 @@ export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsRe
 
   const add = useCallback<UseAnnotationsReturn['add']>(
     (input) => {
+      const { start, end } = orderAnchorRange(input);
       const annotation: Annotation = {
         ...input,
+        start,
+        end,
         id: input.id ?? createAnnotationId(),
         createdAt: input.createdAt ?? Date.now(),
       };
-      const next = toSortedAnnotations([...annotationsRef.current, annotation]);
+      const others = annotationsRef.current.filter((existing) => existing.id !== annotation.id);
+      const next = toSortedAnnotations([...others, annotation]);
       applyNext(next);
       commit(next);
       return annotation;

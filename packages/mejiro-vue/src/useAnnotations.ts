@@ -9,6 +9,7 @@ import {
   serializeAnnotations,
   toSortedAnnotations,
 } from '@libraz/mejiro';
+import { orderAnchorRange } from '@libraz/mejiro/book';
 import {
   type MaybeRefOrGetter,
   onScopeDispose,
@@ -25,6 +26,7 @@ import {
   mergeDefined,
   readStorage,
   removeStorage,
+  resolveDebounceMs,
   resolveDefaultStorage,
   writeStorage,
 } from './persistence.js';
@@ -49,7 +51,8 @@ export interface UseAnnotationsOptions {
   /**
    * Debounce delay (ms): the latest value is written this long after the last
    * change. A pending write is flushed on page hide, key change and scope
-   * dispose. @defaultValue 250
+   * dispose. Negative and non-finite values fall back to the default.
+   * @defaultValue 250
    */
   debounceMs?: number;
   /**
@@ -73,7 +76,11 @@ export interface UseAnnotationsOptions {
 export interface UseAnnotationsReturn {
   /** Currently saved annotations. Change them through the methods below. */
   annotations: Readonly<Ref<readonly Annotation[]>>;
-  /** Add a new annotation. `id` and `createdAt` are auto-filled when omitted. */
+  /**
+   * Add an annotation. `start` and `end` may come in either order; they are
+   * stored in reading order. `id` and `createdAt` are auto-filled when omitted;
+   * an existing annotation with the same `id` is replaced.
+   */
   add(input: AnnotationInput): Annotation;
   /** Remove an annotation by id. */
   remove(id: string): void;
@@ -90,11 +97,23 @@ function parseSorted(raw: string | null): readonly Annotation[] | null {
 }
 
 /**
- * Persistence helper for reader annotations. Vue equivalent of the React hook
- * of the same name.
+ * Persistence helper for reader annotations. Returns the saved annotation list
+ * plus add / update / remove helpers. Pair with the `annotations` prop on
+ * {@link MejiroReader} to render the corresponding highlight rectangles.
+ *
+ * ```ts
+ * const { annotations, add } = useAnnotations({ key: () => `mejiro:ann:${bookId.value}` });
+ * const reader = ref<MejiroReaderHandle | null>(null);
+ *
+ * // Save a highlight at the current visible range:
+ * const range = reader.value?.getVisibleRange();
+ * if (range) add({ chapterIndex: range.start.chapterIndex, start: range.start, end: range.end, color: 'yellow' });
+ *
+ * // <MejiroReader :epub="book" :annotations="annotations" ref="reader" />
+ * ```
  */
 export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsReturn {
-  const { debounceMs = 250 } = options;
+  const debounceMs = resolveDebounceMs(options.debounceMs, 250);
   const storage = options.storage ?? resolveDefaultStorage();
   const report = nonFatalReporter(options.onError);
 
@@ -132,12 +151,16 @@ export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsRe
   }
 
   function add(input: AnnotationInput): Annotation {
+    const { start, end } = orderAnchorRange(input);
     const annotation: Annotation = {
       ...input,
+      start,
+      end,
       id: input.id ?? createAnnotationId(),
       createdAt: input.createdAt ?? Date.now(),
     };
-    const next = toSortedAnnotations([...annotations.value, annotation]);
+    const others = annotations.value.filter((existing) => existing.id !== annotation.id);
+    const next = toSortedAnnotations([...others, annotation]);
     annotations.value = next;
     commit(next);
     return annotation;

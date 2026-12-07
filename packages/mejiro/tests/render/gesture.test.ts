@@ -6,13 +6,13 @@ import {
   FLING_MIN_PX,
   FLING_SPEED,
   HORIZONTAL_BIAS,
+  isSpringSettled,
   LONG_PRESS_MS,
   lockAxis,
   SETTLE_OMEGA,
   SETTLE_REST_PX,
   SETTLE_TIMEOUT_MS,
   springOffset,
-  springSettled,
   VELOCITY_WINDOW_MS,
 } from '../../src/render/gesture.js';
 
@@ -66,29 +66,37 @@ describe('lockAxis', () => {
 
 describe('springOffset', () => {
   it('starts where it was let go', () => {
-    expect(springOffset(SIZE, 2, 0)).toBe(SIZE);
-    expect(springOffset(SIZE, 2, -10)).toBe(SIZE);
+    expect(springOffset({ offset: SIZE, velocity: 2, elapsedMs: 0 })).toBe(SIZE);
+    expect(springOffset({ offset: SIZE, velocity: 2, elapsedMs: -10 })).toBe(SIZE);
   });
 
   it('comes to the target in time', () => {
-    expect(Math.abs(springOffset(SIZE, 0, SETTLE_TIMEOUT_MS))).toBeLessThan(0.001);
-    expect(Math.abs(springOffset(-SIZE, -5, SETTLE_TIMEOUT_MS))).toBeLessThan(0.001);
+    expect(
+      Math.abs(springOffset({ offset: SIZE, velocity: 0, elapsedMs: SETTLE_TIMEOUT_MS })),
+    ).toBeLessThan(0.001);
+    expect(
+      Math.abs(springOffset({ offset: -SIZE, velocity: -5, elapsedMs: SETTLE_TIMEOUT_MS })),
+    ).toBeLessThan(0.001);
   });
 
   it('never crosses the target, however fast it starts', () => {
     for (const x0 of [10, -10, SIZE, -SIZE]) {
       for (const v0 of [0, 1, -1, 5, -5]) {
         for (let t = 0; t <= SETTLE_TIMEOUT_MS; t += 4) {
-          expect(springOffset(x0, v0, t) * Math.sign(x0)).toBeGreaterThanOrEqual(0);
+          expect(
+            springOffset({ offset: x0, velocity: v0, elapsedMs: t }) * Math.sign(x0),
+          ).toBeGreaterThanOrEqual(0);
         }
       }
     }
   });
 
   it('moves away first when it starts away from the target, then comes back', () => {
-    expect(springOffset(10, 5, 16)).toBeGreaterThan(10);
-    expect(springOffset(-10, -5, 16)).toBeLessThan(-10);
-    expect(Math.abs(springOffset(10, 5, SETTLE_TIMEOUT_MS))).toBeLessThan(0.5);
+    expect(springOffset({ offset: 10, velocity: 5, elapsedMs: 16 })).toBeGreaterThan(10);
+    expect(springOffset({ offset: -10, velocity: -5, elapsedMs: 16 })).toBeLessThan(-10);
+    expect(
+      Math.abs(springOffset({ offset: 10, velocity: 5, elapsedMs: SETTLE_TIMEOUT_MS })),
+    ).toBeLessThan(0.5);
   });
 
   it.each([
@@ -99,24 +107,26 @@ describe('springOffset', () => {
     [100, Number.NEGATIVE_INFINITY, 10],
     [100, 0, Number.POSITIVE_INFINITY],
   ])('is 0 for non-finite input (%s, %s, %s)', (x0, v0, t) => {
-    expect(springOffset(x0, v0, t)).toBe(0);
+    expect(springOffset({ offset: x0, velocity: v0, elapsedMs: t })).toBe(0);
   });
 });
 
-describe('springSettled', () => {
+describe('isSpringSettled', () => {
   it('is at rest in time', () => {
-    expect(springSettled(SIZE, 0, 450)).toBe(true);
-    expect(springSettled(-SIZE, 5, SETTLE_TIMEOUT_MS)).toBe(true);
+    expect(isSpringSettled({ offset: SIZE, velocity: 0, elapsedMs: 450 })).toBe(true);
+    expect(isSpringSettled({ offset: -SIZE, velocity: 5, elapsedMs: SETTLE_TIMEOUT_MS })).toBe(
+      true,
+    );
   });
 
   it('is not at rest while it moves', () => {
-    expect(springSettled(SIZE, 0, 0)).toBe(false);
-    expect(springSettled(SIZE, 0, 300)).toBe(false);
+    expect(isSpringSettled({ offset: SIZE, velocity: 0, elapsedMs: 0 })).toBe(false);
+    expect(isSpringSettled({ offset: SIZE, velocity: 0, elapsedMs: 300 })).toBe(false);
   });
 
   it('is not at rest at the instant a start away from the target passes it', () => {
-    expect(Math.abs(springOffset(0, 1, 0))).toBeLessThan(0.5);
-    expect(springSettled(0, 1, 0)).toBe(false);
+    expect(Math.abs(springOffset({ offset: 0, velocity: 1, elapsedMs: 0 }))).toBeLessThan(0.5);
+    expect(isSpringSettled({ offset: 0, velocity: 1, elapsedMs: 0 })).toBe(false);
   });
 
   it.each([
@@ -125,7 +135,7 @@ describe('springSettled', () => {
     [100, 0, Number.NaN],
     [100, 0, Number.POSITIVE_INFINITY],
   ])('is true for non-finite input (%s, %s, %s)', (x0, v0, t) => {
-    expect(springSettled(x0, v0, t)).toBe(true);
+    expect(isSpringSettled({ offset: x0, velocity: v0, elapsedMs: t })).toBe(true);
   });
 });
 
@@ -300,6 +310,24 @@ describe('createLongPress', () => {
     press.dispose();
     vi.advanceTimersByTime(LONG_PRESS_MS);
     expect(fire).not.toHaveBeenCalled();
+  });
+
+  it('stays ended after dispose, however often it is called', () => {
+    const fire = vi.fn();
+    const press = createLongPress(fire);
+    press.down(0, 0);
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    expect(fire).toHaveBeenCalledTimes(1);
+    press.dispose();
+    press.dispose();
+    expect(press.takeClick()).toBe(false);
+    press.down(0, 0);
+    press.move(1, 1);
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    expect(press.menu()).toBe(false);
+    press.end();
+    expect(press.takeClick()).toBe(false);
+    expect(fire).toHaveBeenCalledTimes(1);
   });
 
   it('ignores non-finite moves', () => {

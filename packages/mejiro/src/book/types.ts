@@ -57,8 +57,8 @@ export interface BookOptions {
    * Extra space after every character, in em of each paragraph's own font
    * size, as CSS `letter-spacing` adds it. A tate-chu-yoko box takes it once.
    * The spacing after a line's last character is not counted against the
-   * line width. Range [0, 0.5]: a value outside it is clamped, a non-finite or
-   * non-number value is 0.
+   * line width. Range [0, 0.5]: a value outside it or a non-finite value throws
+   * `RangeError`, and a non-number throws `TypeError`.
    * @defaultValue 0
    */
   letterSpacing?: number;
@@ -270,26 +270,27 @@ export interface FitPageSizeOptions {
    * @defaultValue 400
    */
   minHeight?: number;
-  /** Maximum page height in pixels. @defaultValue 780, or none with `fill` */
+  /** Maximum page height in pixels. @defaultValue 780, or none with `fullBleed` */
   maxHeight?: number;
   /**
    * Vertical pixels of the container kept free of the page (header chrome,
-   * page indicator). @defaultValue 56, or 0 with `fill`
+   * page indicator). @defaultValue 56, or 0 with `fullBleed`
    */
   headerOffset?: number;
   /**
    * Horizontal pixels of the container kept free of the spread, both sides
-   * together. @defaultValue 48, or 0 with `fill`
+   * together. @defaultValue 48, or 0 with `fullBleed`
    */
   gutterOffset?: number;
   /**
    * The page takes the whole container, split across `columns`: `aspect` is
    * not applied, and `maxHeight`, `headerOffset` and `gutterOffset` default to
    * none. Defaults to whether the `--mejiro-page-fit` custom property the
-   * container inherits from the reader stylesheet is `fill`, as it is on a
-   * phone-sized viewport, then `false`.
+   * container inherits from the reader stylesheet is `full-bleed`, which the
+   * stylesheet sets under `COMPACT_VIEWPORT_QUERY` (from
+   * `@libraz/mejiro/render`), then `false`.
    */
-  fill?: boolean;
+  fullBleed?: boolean;
   /**
    * Number of page columns the spread occupies horizontally. Use `1` for a
    * single-page reader so the page width is derived from the full container

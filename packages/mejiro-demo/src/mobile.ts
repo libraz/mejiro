@@ -21,6 +21,7 @@ import {
   applyTurnFrame,
   createVelocityTracker,
   type InlineRenderNode,
+  isSpringSettled,
   lockAxis,
   type MejiroPageFurniture,
   type PageFurnitureText,
@@ -34,7 +35,6 @@ import {
   segmentToInlineNode,
   shouldCommitTurn,
   springOffset,
-  springSettled,
   TURN_BOUNDARY_SWIPE_PX,
   type TurnDirection,
   tapZoneAt,
@@ -91,11 +91,11 @@ let reducedMotion = false;
 // Set while a chapter is being laid out; input waits for it.
 let busy = false;
 
-const resolvedEffect = (): PageTurnEffect => resolveTurnEffect(effect, reducedMotion);
+const resolvedEffect = (): PageTurnEffect => resolveTurnEffect(effect, { reducedMotion });
 const stepOf = (direction: TurnDirection): number => (direction === 'next' ? 1 : -1);
 
 function fitPage(): PageGeometry {
-  return book.fitPageSize(surface, { fill: true, columns: 1 });
+  return book.fitPageSize(surface, { fullBleed: true, columns: 1 });
 }
 
 /** Anchor of the first character on a page; a page without text maps to its chapter's start. */
@@ -272,7 +272,7 @@ function renderCurrent(): void {
 interface TurnHost {
   effect(): PageTurnEffect;
   progression(): PageProgressionDirection;
-  span(): number;
+  pageWidth(): number;
   canTurn(direction: TurnDirection): boolean;
   canStartDrag(): boolean;
   onTurn(direction: TurnDirection): void;
@@ -291,7 +291,7 @@ interface Flight {
   direction: TurnDirection;
   effect: 'curl' | 'slide';
   progression: PageProgressionDirection;
-  span: number;
+  pageWidth: number;
   layerWidth: number;
   progress: number;
   phase: 'dragging' | 'settling' | 'landing';
@@ -324,10 +324,10 @@ function createTurnController(host: TurnHost) {
       direction: f.direction,
       pageProgressionDirection: f.progression,
       progress: f.progress,
-      span: f.span,
+      pageWidth: f.pageWidth,
       layerWidth: f.layerWidth,
     });
-    applyTurnFrame(layer, frame, f.direction);
+    applyTurnFrame(layer, frame);
   }
 
   function begin(direction: TurnDirection, phase: 'dragging' | 'settling'): Flight {
@@ -335,7 +335,7 @@ function createTurnController(host: TurnHost) {
       direction,
       effect: host.effect() as 'curl' | 'slide',
       progression: host.progression(),
-      span: host.span(),
+      pageWidth: host.pageWidth(),
       layerWidth: layer.clientWidth,
       progress: 0,
       phase,
@@ -352,7 +352,7 @@ function createTurnController(host: TurnHost) {
   function finish(f: Flight): void {
     if (f.frame !== null) cancelAnimationFrame(f.frame);
     f.frame = null;
-    applyTurnFrame(layer, null, f.direction);
+    applyTurnFrame(layer, null);
     if (flight === f) flight = null;
     host.setTurn(null);
   }
@@ -377,13 +377,17 @@ function createTurnController(host: TurnHost) {
     const step = (): void => {
       f.frame = null;
       const t = performance.now() - t0;
-      if (f.layerWidth <= 0 || springSettled(x0, velocity, t) || t >= SETTLE_TIMEOUT_MS) {
+      if (
+        f.layerWidth <= 0 ||
+        isSpringSettled({ offset: x0, velocity, elapsedMs: t }) ||
+        t >= SETTLE_TIMEOUT_MS
+      ) {
         f.progress = target;
         draw(f);
         arrive(f);
         return;
       }
-      f.progress = target + springOffset(x0, velocity, t) / f.layerWidth;
+      f.progress = target + springOffset({ offset: x0, velocity, elapsedMs: t }) / f.layerWidth;
       draw(f);
       f.frame = requestAnimationFrame(step);
     };
@@ -500,7 +504,7 @@ function createTurnController(host: TurnHost) {
       const travel = (e.clientX - p.originX) * sign;
       f.progress = turnProgressOfDrag({ travel, layerWidth: f.layerWidth });
       const velocity = tracker.velocity(now) * sign;
-      settle(f, shouldCommitTurn({ progress: f.progress, travel, velocity }) ? 1 : 0, velocity);
+      settle(f, shouldCommitTurn({ travel, layerWidth: f.layerWidth, velocity }) ? 1 : 0, velocity);
     },
 
     /** Cancels a drag whose pointer was cancelled or lost its capture. */
@@ -526,7 +530,7 @@ function createTurnController(host: TurnHost) {
 const turn = createTurnController({
   effect: resolvedEffect,
   progression: () => reading?.progression ?? 'rtl',
-  span: () => reading?.layout.geometry.pageWidth ?? 0,
+  pageWidth: () => reading?.layout.geometry.pageWidth ?? 0,
   canTurn: (direction) => {
     const r = reading;
     if (!r) return false;

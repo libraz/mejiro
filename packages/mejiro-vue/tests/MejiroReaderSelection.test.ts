@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { DEFAULT_HIGHLIGHT_COLORS, type PageTurnEffect } from '@libraz/mejiro';
+import { DEFAULT_HIGHLIGHT_COLORS, MejiroError, type PageTurnEffect } from '@libraz/mejiro';
 import type { AnchorRange, AnchorRect, SpreadPoint } from '@libraz/mejiro/book';
 import type { EpubBook } from '@libraz/mejiro/epub';
 import { LONG_PRESS_MS, placeMenu } from '@libraz/mejiro/render';
@@ -293,7 +293,7 @@ describe('MejiroReader (Vue) — selection menu', () => {
       enMessages.selectionHighlight,
       enMessages.selectionNote,
       enMessages.selectionCopy,
-      enMessages.selectionFind,
+      enMessages.selectionSearch,
       'Dictionary',
       'Web',
     ]);
@@ -303,7 +303,7 @@ describe('MejiroReader (Vue) — selection menu', () => {
     expect(m.liveRects().length).toBeGreaterThan(0);
   });
 
-  it('leaves out highlight, note and find without their hosts, and draws no swatches', async () => {
+  it('leaves out highlight, note and search without their hosts, and draws no swatches', async () => {
     const m = await mountReader({ enableSelection: true });
     await longPress(m, 105);
     expect(m.items()).toEqual([enMessages.selectionCopy]);
@@ -322,11 +322,11 @@ describe('MejiroReader (Vue) — selection menu', () => {
     const menu = m.menu() as HTMLElement;
     expect(m.container.querySelector('.mejiro-reader-surface')?.contains(menu)).toBe(true);
     const parent = menu.parentElement as HTMLElement;
-    const at = placeMenu(
-      anchorRect,
-      { width: menu.offsetWidth, height: menu.offsetHeight },
-      { width: parent.clientWidth, height: parent.clientHeight },
-    );
+    const at = placeMenu({
+      anchor: anchorRect,
+      menu: { width: menu.offsetWidth, height: menu.offsetHeight },
+      parent: { width: parent.clientWidth, height: parent.clientHeight },
+    });
     expect([menu.style.left, menu.style.top]).toEqual([`${at.left}px`, `${at.top}px`]);
   });
 
@@ -412,7 +412,10 @@ describe('MejiroReader (Vue) — selection menu', () => {
     const m = await mountReader({ enableSelection: true, onError });
     await longPress(m, 105);
     await chooseItem(m, enMessages.selectionCopy);
-    expect(onError.mock.calls).toEqual([[refusal]]);
+    expect(onError).toHaveBeenCalledTimes(1);
+    const error = onError.mock.calls[0][0];
+    expect(error).toBeInstanceOf(MejiroError);
+    expect(error).toMatchObject({ code: 'clipboard-failed', message: 'denied', cause: refusal });
     expect(m.menu()).toBeNull();
   });
 
@@ -423,13 +426,14 @@ describe('MejiroReader (Vue) — selection menu', () => {
     await longPress(m, 105);
     await chooseItem(m, enMessages.selectionCopy);
     expect(onError).toHaveBeenCalledTimes(1);
-    expect(onError.mock.calls[0]?.[0]).toBeInstanceOf(Error);
+    expect(onError.mock.calls[0]?.[0]).toBeInstanceOf(MejiroError);
+    expect(onError.mock.calls[0]?.[0]).toMatchObject({ code: 'environment-unsupported' });
   });
 
   it('searches for the selected text', async () => {
     const m = await mountReader({ enableSelection: true, showSearch: true });
     await longPress(m, 135);
-    await chooseItem(m, enMessages.selectionFind);
+    await chooseItem(m, enMessages.selectionSearch);
     const input = m.container.querySelector<HTMLInputElement>(
       'aside.mejiro-reader-sheet .mejiro-reader-search-input',
     );

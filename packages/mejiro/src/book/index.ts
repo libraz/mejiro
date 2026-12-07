@@ -2,6 +2,7 @@ export type { WidthCacheStats } from '../browser/width-cache.js';
 export type { MejiroErrorCode, MejiroWarning, MejiroWarningCode } from '../errors.js';
 export { MejiroError } from '../errors.js';
 export type { InlineAnnotation, ManuscriptChapter } from '../types.js';
+export type { PagePadding } from '../ui-types.js';
 export type {
   AnchorLocation,
   AnchorRange,
@@ -9,6 +10,7 @@ export type {
   InChapterAnchor,
   ReadingAnchor,
 } from './anchor.js';
+export { orderAnchorRange } from './anchor.js';
 export type { ChapterLayout } from './chapter-layout.js';
 export {
   DEFAULT_BOOK_OPTIONS,
@@ -39,6 +41,7 @@ export type {
 } from './snapshot.js';
 export type { SpeechSegment, SpeechSegmentOptions } from './speech.js';
 export { buildSpeechSegments } from './speech.js';
+export type { ExcerptOptions } from './text-range.js';
 export { excerptAt, textOfRange } from './text-range.js';
 export type {
   AnchorAtOptions,

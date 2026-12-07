@@ -21,7 +21,7 @@ function renderTurn(
     <MejiroPageTurn
       effect={effect}
       turn={turn}
-      span={300}
+      pageWidth={300}
       pageProgressionDirection={extra.pageProgressionDirection}
       destination={<p className="destination-page" />}
       flap={extra.flap ? <p className="flap-copy" /> : undefined}
@@ -97,14 +97,16 @@ describe('MejiroPageTurn (React)', () => {
     expect(root.getAttribute('data-mejiro-turn-progression')).toBe('ltr');
   });
 
-  it('passes className, style, attributes, handlers and layerRef to the root', () => {
-    const layerRef = createRef<HTMLDivElement>();
+  it('passes className, style, attributes, handlers, ref and layerRef to the root', () => {
+    const ref = createRef<HTMLDivElement>();
+    const layerRef = vi.fn();
     const onPointerDown = vi.fn();
     const { container } = render(
       <MejiroPageTurn
+        ref={ref}
         effect="curl"
         turn={null}
-        span={300}
+        pageWidth={300}
         layerRef={layerRef}
         className="host"
         style={{ color: 'red' }}
@@ -119,7 +121,8 @@ describe('MejiroPageTurn (React)', () => {
     expect(root.className).toBe('mejiro-turn host');
     expect(root.style.color).toBe('red');
     expect(root.getAttribute('data-testid')).toBe('turn');
-    expect(layerRef.current).toBe(root);
+    expect(ref.current).toBe(root);
+    expect(layerRef).toHaveBeenLastCalledWith(root);
     fireEvent.pointerDown(root);
     expect(onPointerDown).toHaveBeenCalledTimes(1);
   });
@@ -133,24 +136,24 @@ describe('MejiroPageTurn (React)', () => {
       return <p className="live-page" />;
     }
     const { container, rerender } = render(
-      <MejiroPageTurn effect="fade" turn={null} span={300}>
+      <MejiroPageTurn effect="fade" turn={null} pageWidth={300}>
         <Live />
       </MejiroPageTurn>,
     );
     const live = container.querySelector('.live-page');
 
     rerender(
-      <MejiroPageTurn effect="curl" turn={null} span={300}>
+      <MejiroPageTurn effect="curl" turn={null} pageWidth={300}>
         <Live />
       </MejiroPageTurn>,
     );
     rerender(
-      <MejiroPageTurn effect="curl" turn={{ direction: 'prev', phase: 'dragging' }} span={300}>
+      <MejiroPageTurn effect="curl" turn={{ direction: 'prev', phase: 'dragging' }} pageWidth={300}>
         <Live />
       </MejiroPageTurn>,
     );
     rerender(
-      <MejiroPageTurn effect="none" turn={null} span={300}>
+      <MejiroPageTurn effect="none" turn={null} pageWidth={300}>
         <Live />
       </MejiroPageTurn>,
     );

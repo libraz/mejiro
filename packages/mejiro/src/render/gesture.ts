@@ -39,37 +39,52 @@ export function lockAxis(dx: number, dy: number): GestureAxis | null {
   return ax > ay * HORIZONTAL_BIAS ? 'x' : 'y';
 }
 
+/** Input of {@link springOffset} and {@link isSpringSettled}. */
+export interface SpringInput {
+  /** Initial distance from the target in CSS pixels. */
+  offset: number;
+  /** Initial velocity in CSS pixels per millisecond, positive in the direction of positive `offset`. */
+  velocity: number;
+  /** Elapsed time in milliseconds; negative values count as 0. */
+  elapsedMs: number;
+}
+
+function isFiniteSpring(input: SpringInput): boolean {
+  return (
+    Number.isFinite(input.offset) &&
+    Number.isFinite(input.velocity) &&
+    Number.isFinite(input.elapsedMs)
+  );
+}
+
 /**
- * Displacement from the target `t` milliseconds into a critically damped settle.
+ * Displacement from the target `elapsedMs` into a critically damped settle.
  *
  * A start toward the target is capped so the motion never crosses it.
  *
- * @param x0 - Initial distance from the target in CSS pixels.
- * @param v0 - Initial velocity in CSS pixels per millisecond, positive in the direction of positive `x0`.
- * @param t - Elapsed time in milliseconds; negative values count as 0.
+ * @param input - Initial offset, initial velocity and elapsed time.
  * @returns The remaining displacement in CSS pixels; 0 for non-finite input.
  */
-export function springOffset(x0: number, v0: number, t: number): number {
-  if (!(Number.isFinite(x0) && Number.isFinite(v0) && Number.isFinite(t))) return 0;
-  const s = Math.max(0, t);
+export function springOffset(input: SpringInput): number {
+  if (!isFiniteSpring(input)) return 0;
+  const { offset: x0, velocity: v0 } = input;
+  const s = Math.max(0, input.elapsedMs);
   const cap = -SETTLE_OMEGA * x0;
   const v = x0 > 0 ? Math.max(v0, cap) : x0 < 0 ? Math.min(v0, cap) : v0;
   return (x0 + (v + SETTLE_OMEGA * x0) * s) * Math.exp(-SETTLE_OMEGA * s);
 }
 
 /**
- * Tells whether the settle of {@link springOffset} is at rest at `t` and stays there a frame later.
+ * Tells whether the settle of {@link springOffset} is at rest at `elapsedMs` and stays there a frame later.
  *
- * @param x0 - Initial distance from the target in CSS pixels.
- * @param v0 - Initial velocity in CSS pixels per millisecond.
- * @param t - Elapsed time in milliseconds.
+ * @param input - Initial offset, initial velocity and elapsed time.
  * @returns True when the offset is under {@link SETTLE_REST_PX} now and 16 ms later; true for non-finite input.
  */
-export function springSettled(x0: number, v0: number, t: number): boolean {
-  if (!(Number.isFinite(x0) && Number.isFinite(v0) && Number.isFinite(t))) return true;
+export function isSpringSettled(input: SpringInput): boolean {
+  if (!isFiniteSpring(input)) return true;
   return (
-    Math.abs(springOffset(x0, v0, t)) < SETTLE_REST_PX &&
-    Math.abs(springOffset(x0, v0, t + FRAME_MS)) < SETTLE_REST_PX
+    Math.abs(springOffset(input)) < SETTLE_REST_PX &&
+    Math.abs(springOffset({ ...input, elapsedMs: input.elapsedMs + FRAME_MS })) < SETTLE_REST_PX
   );
 }
 
@@ -152,7 +167,10 @@ export interface LongPress {
    * @returns True once for a fired press, then false.
    */
   takeClick(): boolean;
-  /** Stops a pending hold. */
+  /**
+   * Ends the detector for good. Afterwards every method does nothing, `menu()` and `takeClick()` return false,
+   * and `onFire` is never called. Idempotent.
+   */
   dispose(): void;
 }
 
@@ -166,6 +184,7 @@ export function createLongPress(onFire: () => void): LongPress {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pressing = false;
   let fired = false;
+  let disposed = false;
   let x0 = 0;
   let y0 = 0;
 
@@ -176,6 +195,7 @@ export function createLongPress(onFire: () => void): LongPress {
 
   return {
     down(x, y) {
+      if (disposed) return;
       stop();
       pressing = true;
       fired = false;
@@ -188,13 +208,16 @@ export function createLongPress(onFire: () => void): LongPress {
       }, LONG_PRESS_MS);
     },
     move(x, y) {
+      if (disposed) return;
       if (timer !== null && Math.hypot(x - x0, y - y0) >= AXIS_SLOP_PX) stop();
     },
     end() {
+      if (disposed) return;
       stop();
       pressing = false;
     },
     menu() {
+      if (disposed) return false;
       stop();
       if (pressing && fired) return false;
       // Only a press in progress has a click of its own to swallow.
@@ -203,10 +226,16 @@ export function createLongPress(onFire: () => void): LongPress {
       return true;
     },
     takeClick() {
+      if (disposed) return false;
       const swallow = fired;
       fired = false;
       return swallow;
     },
-    dispose: stop,
+    dispose() {
+      disposed = true;
+      stop();
+      pressing = false;
+      fired = false;
+    },
   };
 }

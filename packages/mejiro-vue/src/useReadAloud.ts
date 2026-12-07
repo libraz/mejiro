@@ -1,3 +1,4 @@
+import { MejiroError } from '@libraz/mejiro';
 import type { SpeechSegment } from '@libraz/mejiro/book';
 import {
   getCurrentInstance,
@@ -10,6 +11,7 @@ import {
   shallowRef,
   toValue,
 } from 'vue';
+import { nonFatalReporter } from './errors.js';
 
 /** Options for {@link useReadAloud}. */
 export interface UseReadAloudOptions {
@@ -19,10 +21,17 @@ export interface UseReadAloudOptions {
   rate?: MaybeRefOrGetter<number | undefined>;
   /** Called when a segment starts being spoken, with its index in the list given to `speak`. */
   onSegmentStart?: (segment: SpeechSegment, index: number) => void;
-  /** Called after the last segment has been spoken. Not called by `stop` or on error. */
+  /**
+   * Called after the last segment has been spoken, and at once when `speak` gets an empty list. Not called by
+   * `stop` or on error.
+   */
   onEnd?: () => void;
-  /** Called when speaking fails or the environment has no speech synthesis. Speaking stops. */
-  onError?: (error: Error) => void;
+  /**
+   * Receives a failure, and speaking stops: `environment-unsupported` when `speak` runs without speech
+   * synthesis, `speech-failed` when an utterance fails, with the event's `error` code as `cause`. Without it the
+   * error goes to `console.warn`.
+   */
+  onError?: (error: MejiroError) => void;
 }
 
 /** Return value of {@link useReadAloud}. */
@@ -55,7 +64,7 @@ interface ReadAloudSettings {
   rate: number;
   onSegmentStart?: (segment: SpeechSegment, index: number) => void;
   onEnd?: () => void;
-  onError?: (error: Error) => void;
+  onError?: (error: MejiroError) => void;
 }
 
 /** Observable state of the controller. */
@@ -126,12 +135,12 @@ function createReadAloudController(host: ReadAloudHost): ReadAloudController {
     publish({ speaking: false, paused: false });
   }
 
-  function fail(message: string): void {
+  function fail(error: MejiroError): void {
     const onError = host.settings().onError;
     generation++;
     synth?.cancel();
     finish();
-    onError?.(new Error(message));
+    nonFatalReporter(onError)(error);
   }
 
   function speakAt(position: number): void {
@@ -150,7 +159,12 @@ function createReadAloudController(host: ReadAloudHost): ReadAloudController {
       if (id === generation) advance();
     };
     utterance.onerror = (event) => {
-      if (id === generation) fail(`Speech synthesis failed: ${event.error}`);
+      if (id !== generation) return;
+      fail(
+        new MejiroError('speech-failed', `Speech synthesis failed: ${event.error}`, {
+          cause: event.error,
+        }),
+      );
     };
     clearTimer();
     timer = setTimeout(() => {
@@ -200,7 +214,9 @@ function createReadAloudController(host: ReadAloudHost): ReadAloudController {
     },
     speak(next) {
       if (!synth) {
-        host.settings().onError?.(new Error('Speech synthesis is not available'));
+        nonFatalReporter(host.settings().onError)(
+          new MejiroError('environment-unsupported', 'Speech synthesis is not available'),
+        );
         return;
       }
       if (state.speaking) synth.cancel();

@@ -102,8 +102,10 @@ describe('serializeBookmarks / parseBookmarks', () => {
     ]);
   });
 
-  it('drops fields the type does not define', () => {
-    expect(parseBookmarks(envelope({ ...BASE, color: 'red', note: 'n' }))).toEqual([BASE]);
+  it('keeps fields the type does not define', () => {
+    expect(parseBookmarks(envelope({ ...BASE, color: 'red', note: 'n' }))).toEqual([
+      { ...BASE, color: 'red', note: 'n' },
+    ]);
   });
 
   it('keeps an empty label and excerpt', () => {

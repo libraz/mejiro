@@ -25,10 +25,10 @@ function spreadReads(layout: ChapterLayout): number {
   return vi.mocked(layout.getSpread).mock.calls.length;
 }
 
-describe('useSpread peek (Vue)', () => {
+describe('useSpread viewAt (Vue)', () => {
   it('returns null without a layout', () => {
     const { result } = mountSpread(null, 'double');
-    expect(result.peek(0)).toBeNull();
+    expect(result.viewAt(0)).toBeNull();
   });
 
   it('reads the spread at a double-mode index without moving there', async () => {
@@ -37,7 +37,7 @@ describe('useSpread peek (Vue)', () => {
     await nextTick();
     vi.mocked(layout.getSpread).mockClear();
 
-    expect(result.peek(2)).toEqual({
+    expect(result.viewAt(2)).toEqual({
       spread: { pageCount: 6, spreadIndex: 2 },
       singleSide: null,
     });
@@ -52,11 +52,11 @@ describe('useSpread peek (Vue)', () => {
     const layout = mockLayout(6);
     const { result } = mountSpread(layout, 'single');
 
-    expect(result.peek(3)).toEqual({
+    expect(result.viewAt(3)).toEqual({
       spread: { pageCount: 6, spreadIndex: 1 },
       singleSide: 'left',
     });
-    expect(result.peek(4)).toEqual({
+    expect(result.viewAt(4)).toEqual({
       spread: { pageCount: 6, spreadIndex: 2 },
       singleSide: 'right',
     });
@@ -73,7 +73,7 @@ describe('useSpread peek (Vue)', () => {
     const { result } = mountSpread(layout, mode);
     vi.mocked(layout.getSpread).mockClear();
 
-    expect(result.peek(index)).toBeNull();
+    expect(result.viewAt(index)).toBeNull();
     expect(layout.getSpread).not.toHaveBeenCalled();
   });
 
@@ -83,7 +83,7 @@ describe('useSpread peek (Vue)', () => {
     result.goTo(3, { animate: false });
     await nextTick();
 
-    expect(result.peek(result.index.value)).toEqual({
+    expect(result.viewAt(result.index.value)).toEqual({
       spread: result.spread.value,
       singleSide: result.singleSide.value,
     });
@@ -107,9 +107,9 @@ describe('useSpread peek (Vue)', () => {
       const target = direction === 'next' ? index + 1 : index - 1;
 
       const before = spreadReads(layout);
-      result.peek(target);
+      result.viewAt(target);
       // A spread is shown with a copy of the lower sheet on the flap.
-      if (mode === 'double') result.peek(direction === 'next' ? target : index);
+      if (mode === 'double') result.viewAt(direction === 'next' ? target : index);
 
       expect(spreadReads(layout) - before).toBe(reads);
     },

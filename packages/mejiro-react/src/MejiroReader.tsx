@@ -3,10 +3,12 @@ import {
   type Annotation,
   type AnnotationInput,
   type AnnotationPatch,
+  AUTO_TURN_MIN_SECONDS,
   type BinaryInput,
   type Bookmark,
   type BookmarkInput,
   DEFAULT_HIGHLIGHT_COLORS,
+  MejiroError,
   type MejiroReaderPreferences,
   type MenuAnchorRect,
   normalizeText,
@@ -38,6 +40,7 @@ import {
   DEFAULT_PAGE_GEOMETRY,
   DEFAULT_PAGE_PADDING,
   excerptAt,
+  orderAnchorRange,
   searchBook,
   textOfRange,
 } from '@libraz/mejiro/book';
@@ -269,9 +272,6 @@ const SEARCH_HIT_COLOR = 'var(--mejiro-search-bg)';
 /** Fill of the sentence being read aloud. */
 const SPEECH_COLOR = 'var(--mejiro-speech-bg)';
 
-/** Shortest auto-turn interval (seconds) that runs, as `useAutoTurn` applies it. */
-const AUTO_TURN_MIN_SECONDS = 3;
-
 const NO_ANCHORS: readonly ReadingAnchor[] = [];
 
 /** The side sheets of the reader; at most one shows at a time. */
@@ -284,16 +284,6 @@ type ReaderMenu =
 
 /** The note being edited: a new highlight over `range`, or the note of highlight `id`. */
 type NoteEdit = { kind: 'add'; range: AnchorRange } | { kind: 'edit'; id: string; note: string };
-
-/** `range` with its ends in reading order. */
-function orderedRange(range: AnchorRange): AnchorRange {
-  const { start, end } = range;
-  const reversed =
-    start.paragraphIndex !== end.paragraphIndex
-      ? start.paragraphIndex > end.paragraphIndex
-      : start.charIndex > end.charIndex;
-  return reversed ? { start: end, end: start } : range;
-}
 
 /** The string entries of `colors`, or the default highlight colors when there are none. */
 function resolveHighlightColors(colors: readonly string[] | undefined): readonly string[] {
@@ -626,6 +616,9 @@ export interface MejiroReaderHandle {
    * without moving when the anchor's chapter or position does not exist in the
    * book. If another `goToAnchor` is invoked before the previous one settles,
    * the earlier promise resolves immediately (superseded). Resolves on unmount.
+   *
+   * Not pushed onto the back stack; only the reader's own jumps are (see
+   * {@link MejiroReaderHandle.goBack}).
    */
   goToAnchor(anchor: ReadingAnchor): Promise<void>;
   /**
@@ -645,11 +638,21 @@ export interface MejiroReaderHandle {
    * Returns to the position left by the latest jump (from the page slider,
    * a bookmark, a search hit, the highlight list or a chapter switch in the
    * reader's own navigation), dropping it from the back stack. Page turns are
-   * not remembered. Resolves as {@link MejiroReaderHandle.goToAnchor} does,
-   * and at once when there is nothing to return to.
+   * not remembered, and neither are {@link MejiroReaderHandle.goToAnchor}
+   * calls: the stack holds only the reader's own jumps. Resolves as
+   * `goToAnchor` does, and at once when there is nothing to return to.
    */
   goBack(): Promise<void>;
-  /** Whether {@link MejiroReaderHandle.goBack} has a position to return to. */
+  /**
+   * Whether {@link MejiroReaderHandle.goBack} has a position to return to.
+   *
+   * The value changes when the reader makes a jump of its own, on `goBack`,
+   * and when the book changes, which clears the stack. Re-read it on
+   * `spreadIndexChange`, e.g.
+   * `reader.subscribe('spreadIndexChange', () => setCanGoBack(reader.canGoBack()))`.
+   * No event fires for a jump or `goBack` that stays on the spread shown, nor
+   * for a book change.
+   */
   canGoBack(): boolean;
   /**
    * Merges `patch` into the book options at runtime; font / size changes
@@ -680,7 +683,11 @@ export interface MejiroReaderHandle {
  * to the live reader.
  */
 export interface MejiroReaderSettingsSlot {
-  /** Current effective settings (font, size, line spacing, kinsoku, hanging). */
+  /**
+   * Current effective type settings: font, size, line spacing, letter spacing,
+   * ruby, kinsoku and hanging punctuation. Page turn, auto turn and paper are
+   * in `preferences`, margins in `pagePadding`.
+   */
   settings: EditableSettings;
   /** Merges a settings change into the book options and re-flows the chapter. */
   update: (patch: BookOptionsPatch) => void;
@@ -688,18 +695,29 @@ export interface MejiroReaderSettingsSlot {
   open: boolean;
   /** Toggles the settings panel open/closed (same as the header button). */
   toggle: () => void;
-  /** Current reader preferences (page turn, paper and ink colors, paper texture). */
+  /** Current reader preferences (page turn, auto turn, paper and ink colors, paper texture). */
   preferences: MejiroReaderPreferences;
-  /** Merges a change into the preferences, as the built-in page-turn and paper controls do. */
+  /**
+   * Merges the patch into the reader preferences. When the host controls
+   * `preferences`, the merged value is only reported through the change
+   * callback.
+   */
   updatePreferences: (patch: Partial<MejiroReaderPreferences>) => void;
-  /** Page margins in effect, in pixels. */
+  /** Page padding in effect, in pixels. */
   pagePadding: PagePadding;
-  /** Overrides the given page margins and re-lays out the chapter, as the built-in margin inputs do. */
+  /**
+   * Merges the patch into the page padding and re-lays out the chapter. When
+   * the host controls `pageGeometry`, the merged value, `pageGeometry` with the
+   * patch applied, is only reported through the change callback.
+   */
   updatePagePadding: (patch: Partial<PagePadding>) => void;
 }
 
 /**
  * Props shared across every {@link MejiroReader} source mode.
+ *
+ * A `showXxx` prop adds a visible control; an `enableXxx` prop turns on an
+ * input behaviour.
  *
  * The position props come in value / handler pairs (`chapterIndex` /
  * `onChapterIndexChange`, `spreadIndex` / `onSpreadIndexChange`, `anchor` /
@@ -718,7 +736,8 @@ export interface MejiroReaderCommonProps {
    *
    * The keys `MejiroBook.updateOptions` accepts follow this prop by content;
    * the construction-only keys (`strictFontCheck`, `analyzer`, …) are read
-   * once, when the reader mounts.
+   * once, when the reader mounts. Page turn, auto turn and paper are
+   * `preferences`; page padding is `pageGeometry`.
    */
   options?: Partial<BookOptions>;
   /**
@@ -727,7 +746,8 @@ export interface MejiroReaderCommonProps {
    * the reserved margins so the pages fill their frame, e.g.
    * `pageGeometry={{ gutterOffset: 0, headerOffset: 0 }}`. Also accepts
    * `aspect`, `minWidth`, `minHeight`, `maxHeight`, and the page padding;
-   * omitted fields fall back to the built-in defaults.
+   * omitted fields fall back to the built-in defaults. Type settings are
+   * `options`; page turn, auto turn and paper are `preferences`.
    */
   pageGeometry?: FitPageSizeOptions;
   /** Font choices for the settings panel. */
@@ -911,7 +931,9 @@ export interface MejiroReaderCommonProps {
    * `'both'` numbers each page (right = odd, left = even), `'right'` /
    * `'left'` number only that side, `'none'` hides them (the
    * {@link MejiroReaderCommonProps.showPageIndicator} "n / total" badge is
-   * independent). @defaultValue 'both'
+   * independent). A declared {@link MejiroReaderCommonProps.pageFurniture}
+   * header replaces the default running head, these numbers with it.
+   * @defaultValue 'both'
    */
   pageNumbers?: PageNumberDisplay;
   /**
@@ -924,12 +946,14 @@ export interface MejiroReaderCommonProps {
    */
   annotations?: readonly ReaderAnnotation[];
   /**
-   * Reader preferences: page-turn effect, paper and ink colors, paper texture.
-   * The initial value unless
-   * {@link MejiroReaderCommonProps.onPreferencesChange} is given, which makes
-   * it controlled. The built-in settings panel edits them. The `curl`,
-   * `slide` and `none` effects apply in `paginated` mode; under
-   * `prefers-reduced-motion: reduce`, `curl` and `slide` turn without motion.
+   * Reader preferences: page-turn effect, auto-turn interval, paper and ink
+   * colors, paper texture. Without a
+   * {@link MejiroReaderCommonProps.onPreferencesChange} listener it is read
+   * once, at mount, as the initial value; with one it is controlled. The
+   * built-in settings panel edits them. The `curl`, `slide` and `none` effects
+   * apply in `paginated` mode; under `prefers-reduced-motion: reduce`, `curl`
+   * and `slide` turn without motion. Type settings are `options`; page padding
+   * is `pageGeometry`.
    * @defaultValue `{}`
    */
   preferences?: MejiroReaderPreferences;
@@ -1002,7 +1026,8 @@ export interface MejiroReaderCommonProps {
   enableSelection?: boolean;
   /**
    * Host-defined items appended to the selection menu (a dictionary, a web
-   * search, …). Items reusing a built-in id are dropped. @defaultValue `[]`
+   * search, …). Items reusing a built-in id or an earlier id are dropped.
+   * @defaultValue `[]`
    */
   selectionActions?: readonly SelectionMenuItem[];
   /** Called with the id of the chosen host item and the selection it applies to. */
@@ -1044,6 +1069,11 @@ export interface MejiroReaderCommonProps {
    * Called when loading or parsing an EPUB fails, and when applying an option
    * change fails (such as a font that measures as a fallback under
    * `strictFontCheck`; without it, a font that fails to load is not an error).
+   * Also called with a `MejiroError` when the copy action fails
+   * (`environment-unsupported` without the Clipboard API, `clipboard-failed`
+   * when the write is refused) and when read aloud fails
+   * (`environment-unsupported` without speech synthesis, `speech-failed`).
+   * Without it these failures are dropped.
    */
   onError?: (error: Error) => void;
   /**
@@ -1890,7 +1920,7 @@ function MejiroReaderInner(
   // `fade` keeps the timed turn of useSpread; the other effects turn on the layer.
   const layered = turnEffect !== 'fade' && mode === 'paginated';
   const resolvedEffect: PageTurnEffect = layered
-    ? resolveTurnEffect(turnEffect, reducedMotion)
+    ? resolveTurnEffect(turnEffect, { reducedMotion })
     : 'fade';
 
   /** A turn that cannot stay in the chapter: crosses to the neighbouring chapter when allowed. */
@@ -1913,7 +1943,7 @@ function MejiroReaderInner(
   const pageTurn = usePageTurn({
     effect: resolvedEffect,
     pageProgressionDirection: progression,
-    span: layoutCtx.pageWidth,
+    pageWidth: layoutCtx.pageWidth,
     canStartDrag: () => !selectingRef.current,
     canTurn: (direction) => {
       const target = indexNowRef.current + turnStep(direction);
@@ -2120,7 +2150,7 @@ function MejiroReaderInner(
       setSelection(null);
       return;
     }
-    const ordered = orderedRange(range);
+    const ordered = orderAnchorRange(range);
     setSelection(ordered);
     setMenu({ kind: 'selection', range: ordered, rect: null });
   };
@@ -2153,13 +2183,15 @@ function MejiroReaderInner(
   const copyText = (text: string): void => {
     const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
     if (typeof clipboard?.writeText !== 'function') {
-      reportError(new Error('The clipboard is not available'));
+      reportError(new MejiroError('environment-unsupported', 'The clipboard is not available'));
       return;
     }
+    const refused = (cause: unknown): void =>
+      reportError(new MejiroError('clipboard-failed', toError(cause).message, { cause }));
     try {
-      clipboard.writeText(text).catch((err: unknown) => reportError(toError(err)));
+      clipboard.writeText(text).catch(refused);
     } catch (err) {
-      reportError(toError(err));
+      refused(err);
     }
   };
 
@@ -2189,7 +2221,7 @@ function MejiroReaderInner(
     if (id === 'highlight') addHighlight(range, colors[0]);
     else if (id === 'note') setNoteEdit({ kind: 'add', range });
     else if (id === 'copy') copyText(readerSelectionOf(range).text);
-    else if (id === 'find') {
+    else if (id === 'search') {
       setSearchQuery(readerSelectionOf(range).text);
       setSheet('search');
     } else onSelectionAction?.(id, readerSelectionOf(range));
@@ -2589,7 +2621,7 @@ function MejiroReaderInner(
         <div className="mejiro-reader-header-actions">
           {sheetButton('bookmarks', resolvedMessages.bookmarksButton)}
           {sheetButton('search', resolvedMessages.searchButton)}
-          {sheetButton('notes', resolvedMessages.notesButton)}
+          {sheetButton('notes', resolvedMessages.annotationsButton)}
           {showStats && (
             <MejiroStats
               chapter={e?.chapters[chapter] ?? null}
@@ -2701,7 +2733,7 @@ function MejiroReaderInner(
 
   /** A non-interactive copy of what navigation index `at` shows, for the turn layer. */
   const peekSpread = (at: number): ReactNode => {
-    const view = spreadCtx.peek(at);
+    const view = spreadCtx.viewAt(at);
     if (!view) return undefined;
     const spreadIndex = spreadIndexOfNavigation(at, single);
     return (
@@ -2772,7 +2804,7 @@ function MejiroReaderInner(
           selectionTrigger: 'long-press' as const,
           selection,
           onSelectionChange: (range: AnchorRange | null) =>
-            setSelection(range && orderedRange(range)),
+            setSelection(range && orderAnchorRange(range)),
           onSelectionStart,
           onSelectionEnd,
           onHighlightSelect: highlightTappable ? onHighlightSelect : undefined,
@@ -2823,18 +2855,13 @@ function MejiroReaderInner(
   const paginatedView =
     liveSpread && layered ? (
       <MejiroPageTurn
-        effect={resolvedEffect}
-        turn={pageTurn.turn}
-        pageProgressionDirection={progression}
-        span={layoutCtx.pageWidth}
-        layerRef={pageTurn.layerRef}
+        {...pageTurn.layerProps}
         destination={flight ? peekSpread(flight.to) : undefined}
         flap={
           flight && pageTurn.turn && !single && resolvedEffect === 'curl'
             ? peekSpread(pageTurn.turn.direction === 'next' ? flight.to : flight.from)
             : undefined
         }
-        {...pageTurn.handlers}
       >
         {liveSpread}
       </MejiroPageTurn>
@@ -2854,7 +2881,7 @@ function MejiroReaderInner(
       menuColors = colors;
     }
     menuItems.push({ id: 'copy', label: m.selectionCopy });
-    if (showSearch) menuItems.push({ id: 'find', label: m.selectionFind });
+    if (showSearch) menuItems.push({ id: 'search', label: m.selectionSearch });
     menuItems.push(...hostActions);
   } else if (menu?.kind === 'highlight') {
     if (onAnnotationUpdate) {
@@ -2878,7 +2905,7 @@ function MejiroReaderInner(
   const sheetTitles: Record<ReaderSheet, string> = {
     bookmarks: m.bookmarksTitle,
     search: m.searchTitle,
-    notes: m.notesTitle,
+    notes: m.annotationsTitle,
   };
   const sheetView =
     openSheet && e ? (

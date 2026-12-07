@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 /** @jsxImportSource react */
 
-import { type Bookmark, type MejiroStorage, parseBookmarks } from '@libraz/mejiro';
+import {
+  type Bookmark,
+  type BookmarkInput,
+  type MejiroStorage,
+  parseBookmarks,
+} from '@libraz/mejiro';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBookmarks } from '../src/useBookmarks.js';
@@ -22,6 +27,11 @@ function memoryStorage(): MejiroStorage & { data: Map<string, string> } {
 
 function bm(id: string, chapterIndex: number, paragraphIndex = 0, charIndex = 0): Bookmark {
   return { id, chapterIndex, paragraphIndex, charIndex };
+}
+
+/** Input of a new bookmark at the start of `chapterIndex`, leaving the id to the hook. */
+function at(chapterIndex: number): BookmarkInput {
+  return { chapterIndex, paragraphIndex: 0, charIndex: 0 };
 }
 
 function stored(...bookmarks: Bookmark[]): string {
@@ -85,14 +95,14 @@ describe('useBookmarks (React)', () => {
     const storage = memoryStorage();
     const { result } = renderHook(() => useBookmarks({ key: 'k', storage }));
     act(() => {
-      result.current.add(bm('', 0));
+      result.current.add(at(0));
     });
     act(() => {
       vi.advanceTimersByTime(249);
     });
     expect(storage.data.has('k')).toBe(false);
     act(() => {
-      result.current.add(bm('', 1));
+      result.current.add(at(1));
       vi.advanceTimersByTime(249);
     });
     expect(storage.data.has('k')).toBe(false);
@@ -111,7 +121,7 @@ describe('useBookmarks (React)', () => {
     const storage = memoryStorage();
     const { result } = renderHook(() => useBookmarks({ key: 'k', storage, debounceMs }));
     act(() => {
-      result.current.add(bm('', 0));
+      result.current.add(at(0));
     });
     if (delay > 0) {
       act(() => {
@@ -167,7 +177,7 @@ describe('useBookmarks (React)', () => {
       initialProps: { key: 'a' },
     });
     act(() => {
-      result.current.add(bm('', 3));
+      result.current.add(at(3));
     });
     rerender({ key: 'b' });
     expect(ids(result.current.bookmarks)).toEqual(['b1']);
@@ -182,7 +192,7 @@ describe('useBookmarks (React)', () => {
     const storage = memoryStorage();
     const { result, unmount } = renderHook(() => useBookmarks({ key: 'k', storage }));
     act(() => {
-      result.current.add(bm('', 0));
+      result.current.add(at(0));
     });
     unmount();
     expect(parseBookmarks(storage.data.get('k') ?? null)).toHaveLength(1);
@@ -210,7 +220,7 @@ describe('useBookmarks (React)', () => {
     const onError = vi.fn();
     const { result } = renderHook(() => useBookmarks({ key: 'k', storage, onError }));
     act(() => {
-      result.current.add(bm('', 0));
+      result.current.add(at(0));
     });
     act(() => {
       vi.runAllTimers();

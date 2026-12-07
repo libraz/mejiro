@@ -58,9 +58,10 @@ function parseClampedInput(value: string, min: number, max: number, fallback: nu
 }
 
 /**
- * Reader settings panel: font, size, kinsoku mode, hanging punctuation,
- * and line spacing. Pass `open` to control visibility and use
- * `v-model:settings` to bind the editable options.
+ * Reader settings panel: font, size, line spacing, letter spacing, ruby,
+ * kinsoku mode and hanging punctuation; with their change listeners, also page
+ * turn and auto turn, paper, and margins. Pass `open` to control visibility
+ * and use `v-model:settings` to bind the editable options.
  */
 export const MejiroSettingsPanel = defineComponent({
   name: 'MejiroSettingsPanel',
@@ -70,7 +71,10 @@ export const MejiroSettingsPanel = defineComponent({
       type: Boolean,
       default: false,
     },
-    /** Current editable settings. */
+    /**
+     * Current type settings: font, size, line spacing, letter spacing, ruby,
+     * kinsoku and hanging punctuation.
+     */
     settings: {
       type: Object as PropType<EditableSettings>,
       required: true,

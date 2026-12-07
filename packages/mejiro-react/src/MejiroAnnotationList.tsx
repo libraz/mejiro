@@ -54,10 +54,10 @@ export const MejiroAnnotationList = forwardRef<HTMLDivElement, MejiroAnnotationL
       >
         {rows.length === 0 ? (
           <div className="mejiro-reader-list-empty" role="status">
-            {messages.notesEmpty}
+            {messages.annotationsEmpty}
           </div>
         ) : (
-          <ul aria-label={messages.notesTitle}>
+          <ul aria-label={messages.annotationsTitle}>
             {rows.map(({ annotation, title, excerpt }) => (
               <li key={annotation.id} className="mejiro-reader-list-item">
                 <button

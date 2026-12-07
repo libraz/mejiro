@@ -4,6 +4,7 @@
 import {
   type Annotation,
   DEFAULT_HIGHLIGHT_COLORS,
+  MejiroError,
   type MejiroReaderPreferences,
   type SelectionMenuItem,
 } from '@libraz/mejiro';
@@ -304,7 +305,7 @@ describe('MejiroReader (React) — selection off', () => {
 });
 
 describe('MejiroReader (React) — selection menu', () => {
-  it('offers highlight, note, copy, find and then the host actions', async () => {
+  it('offers highlight, note, copy, search and then the host actions', async () => {
     const actions: SelectionMenuItem[] = [
       { id: 'dict', label: 'Dictionary' },
       { id: 'copy', label: 'Duplicate' },
@@ -326,7 +327,7 @@ describe('MejiroReader (React) — selection menu', () => {
       enMessages.selectionHighlight,
       enMessages.selectionNote,
       enMessages.selectionCopy,
-      enMessages.selectionFind,
+      enMessages.selectionSearch,
       'Dictionary',
       'Web',
     ]);
@@ -335,7 +336,7 @@ describe('MejiroReader (React) — selection menu', () => {
     );
   });
 
-  it('leaves out highlight and note without onAnnotationAdd, and find without showSearch', async () => {
+  it('leaves out highlight and note without onAnnotationAdd, and search without showSearch', async () => {
     const reader = await mount();
 
     await select(reader);
@@ -439,7 +440,10 @@ describe('MejiroReader (React) — selection menu', () => {
     fireEvent.click(item(reader, enMessages.selectionCopy));
     await settle();
 
-    expect(onError).toHaveBeenCalledWith(refusal);
+    expect(onError).toHaveBeenCalledTimes(1);
+    const error = onError.mock.calls[0][0];
+    expect(error).toBeInstanceOf(MejiroError);
+    expect(error).toMatchObject({ code: 'clipboard-failed', message: 'denied', cause: refusal });
     expect(menu(reader)).toBeNull();
   });
 
@@ -453,7 +457,8 @@ describe('MejiroReader (React) — selection menu', () => {
     await settle();
 
     expect(onError).toHaveBeenCalledTimes(1);
-    expect(onError.mock.calls[0][0]).toBeInstanceOf(Error);
+    expect(onError.mock.calls[0][0]).toBeInstanceOf(MejiroError);
+    expect(onError.mock.calls[0][0]).toMatchObject({ code: 'environment-unsupported' });
     expect(menu(reader)).toBeNull();
   });
 
@@ -461,7 +466,7 @@ describe('MejiroReader (React) — selection menu', () => {
     const reader = await mount({ showSearch: true });
 
     await select(reader);
-    fireEvent.click(item(reader, enMessages.selectionFind));
+    fireEvent.click(item(reader, enMessages.selectionSearch));
     await settle();
 
     const input = reader.container.querySelector(

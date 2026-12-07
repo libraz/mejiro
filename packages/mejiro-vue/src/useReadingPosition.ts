@@ -20,6 +20,7 @@ import {
   flushOnPageHide,
   readStorage,
   removeStorage,
+  resolveDebounceMs,
   resolveDefaultStorage,
   writeStorage,
 } from './persistence.js';
@@ -40,7 +41,8 @@ export interface UseReadingPositionOptions {
   /**
    * Debounce delay (ms): the latest value is written this long after the last
    * change. A pending write is flushed on page hide, key change and scope
-   * dispose. @defaultValue 250
+   * dispose. Negative and non-finite values fall back to the default.
+   * @defaultValue 250
    */
   debounceMs?: number;
   /**
@@ -79,7 +81,7 @@ export interface UseReadingPositionReturn {
  * position that only names a chapter resumes at the start of that chapter.
  */
 export function useReadingPosition(options: UseReadingPositionOptions): UseReadingPositionReturn {
-  const { debounceMs = 250 } = options;
+  const debounceMs = resolveDebounceMs(options.debounceMs, 250);
   const storage = options.storage ?? resolveDefaultStorage();
   const report = nonFatalReporter(options.onError);
   let key = toValue(options.key);

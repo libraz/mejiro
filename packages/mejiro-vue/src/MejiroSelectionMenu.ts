@@ -1,5 +1,5 @@
 import type { MenuAnchorRect, SelectionMenuItem } from '@libraz/mejiro';
-import { type MenuBoxSize, placeMenu } from '@libraz/mejiro/render';
+import { type BoxSize, placeMenu } from '@libraz/mejiro/render';
 import {
   defineComponent,
   h,
@@ -14,7 +14,7 @@ import { useI18n } from './i18n.js';
 
 const ITEM_SELECTOR = '[role="menuitem"]';
 
-const UNBOUNDED: MenuBoxSize = {
+const UNBOUNDED: BoxSize = {
   width: Number.POSITIVE_INFINITY,
   height: Number.POSITIVE_INFINITY,
 };
@@ -45,17 +45,19 @@ export const MejiroSelectionMenu = defineComponent({
   setup(props, { emit }) {
     const messages = useI18n();
     const root = ref<HTMLElement | null>(null);
-    const position = ref(placeMenu(props.anchorRect, { width: 0, height: 0 }, UNBOUNDED));
+    const position = ref(
+      placeMenu({ anchor: props.anchorRect, menu: { width: 0, height: 0 }, parent: UNBOUNDED }),
+    );
 
     function measure(): void {
       const el = root.value;
       if (!el) return;
       const parent = el.parentElement;
-      position.value = placeMenu(
-        props.anchorRect,
-        { width: el.offsetWidth, height: el.offsetHeight },
-        parent ? { width: parent.clientWidth, height: parent.clientHeight } : UNBOUNDED,
-      );
+      position.value = placeMenu({
+        anchor: props.anchorRect,
+        menu: { width: el.offsetWidth, height: el.offsetHeight },
+        parent: parent ? { width: parent.clientWidth, height: parent.clientHeight } : UNBOUNDED,
+      });
     }
 
     watch(

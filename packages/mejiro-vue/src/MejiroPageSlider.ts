@@ -19,8 +19,14 @@ export const MejiroPageSlider = defineComponent({
       type: String as PropType<PageProgressionDirection>,
       default: 'rtl',
     },
-    /** Text shown beside the handle; also the slider's value text. */
-    label: { type: String, default: undefined },
+    /**
+     * Text shown beside the handle; also the slider's value text. A function receives the fraction under the
+     * handle, during a drag too. Without it nothing is shown and the value text is the percentage, e.g. `'42%'`.
+     */
+    label: {
+      type: [String, Function] as PropType<string | ((fraction: number) => string)>,
+      default: undefined,
+    },
     /** Disables the slider. */
     disabled: { type: Boolean, default: false },
   },
@@ -34,6 +40,9 @@ export const MejiroPageSlider = defineComponent({
     return () => {
       const safe = Number.isFinite(props.fraction) ? Math.min(1, Math.max(0, props.fraction)) : 0;
       const shown = dragValue.value ?? Math.round(safe * SLIDER_STEPS);
+      const shownFraction = dragValue.value === null ? safe : dragValue.value / SLIDER_STEPS;
+      const label = props.label;
+      const text = typeof label === 'function' ? label(shownFraction) : label;
       return h('div', { class: 'mejiro-reader-page-slider' }, [
         h('input', {
           type: 'range',
@@ -45,7 +54,7 @@ export const MejiroPageSlider = defineComponent({
           value: shown,
           disabled: props.disabled,
           'aria-label': messages.value.pageSlider,
-          'aria-valuetext': props.label,
+          'aria-valuetext': text ?? `${Math.round(shownFraction * 100)}%`,
           onInput: (e: Event) => {
             dragValue.value = Number((e.target as HTMLInputElement).value);
           },
@@ -54,7 +63,7 @@ export const MejiroPageSlider = defineComponent({
             emit('fraction-commit', Number((e.target as HTMLInputElement).value) / SLIDER_STEPS);
           },
         }),
-        props.label ? h('span', { class: 'mejiro-reader-page-slider-label' }, props.label) : null,
+        text ? h('span', { class: 'mejiro-reader-page-slider-label' }, text) : null,
       ]);
     };
   },

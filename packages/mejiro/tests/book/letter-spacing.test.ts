@@ -46,26 +46,39 @@ describe('BookOptions.letterSpacing resolution', () => {
     [-0, 0],
     [0.5, 0.5],
     [0.13, 0.13],
-    [-0.1, 0],
-    [0.7, 0.5],
-    [Number.NaN, 0],
-    [Number.POSITIVE_INFINITY, 0],
-    [Number.NEGATIVE_INFINITY, 0],
-    ['0.2', 0],
-    [null, 0],
     [undefined, 0],
-  ])('resolves %s to %s', async (given, expected) => {
-    const book = new MejiroBook({
-      fontFamily: 'serif',
-      fontSize: 16,
-      letterSpacing: given as number,
-    });
+  ])('accepts %s as %s', async (given, expected) => {
+    const book = new MejiroBook({ fontFamily: 'serif', fontSize: 16, letterSpacing: given });
     expect(book.getOptions().letterSpacing).toBe(expected);
 
     const patched = new MejiroBook({ fontFamily: 'serif', fontSize: 16, letterSpacing: 0.1 });
-    await patched.updateOptions({ letterSpacing: given as number });
+    await patched.updateOptions({ letterSpacing: given });
     // An absent value leaves the option as it was, like every other patch key.
-    expect(patched.getOptions().letterSpacing).toBe(given == null ? 0.1 : expected);
+    expect(patched.getOptions().letterSpacing).toBe(given === undefined ? 0.1 : expected);
+  });
+
+  it.each([[-0.1], [0.7], [Number.NaN], [Number.POSITIVE_INFINITY], [Number.NEGATIVE_INFINITY]])(
+    'throws RangeError for %s from the constructor and rejects from updateOptions',
+    async (given) => {
+      expect(
+        () => new MejiroBook({ fontFamily: 'serif', fontSize: 16, letterSpacing: given }),
+      ).toThrow(RangeError);
+      const patched = new MejiroBook({ fontFamily: 'serif', fontSize: 16, letterSpacing: 0.1 });
+      await expect(patched.updateOptions({ letterSpacing: given })).rejects.toThrow(RangeError);
+      expect(patched.getOptions().letterSpacing).toBe(0.1);
+    },
+  );
+
+  it.each([['0.2'], [true], [null]])('throws TypeError for %s from the constructor', (given) => {
+    expect(
+      () => new MejiroBook({ fontFamily: 'serif', fontSize: 16, letterSpacing: given as number }),
+    ).toThrow(TypeError);
+  });
+
+  it('leaves the option unchanged for a null patch', async () => {
+    const patched = new MejiroBook({ fontFamily: 'serif', fontSize: 16, letterSpacing: 0.1 });
+    await patched.updateOptions({ letterSpacing: null as unknown as number });
+    expect(patched.getOptions().letterSpacing).toBe(0.1);
   });
 
   it('defaults to no spacing', () => {
@@ -244,20 +257,39 @@ describe('letter spacing in the browser layer', () => {
   });
 
   it.each([
-    [-1, [9]],
-    [Number.NaN, [9]],
-    [Number.POSITIVE_INFINITY, [9]],
-    ['0.2', [9]],
-    // Clamped to 0.5: s = 8, advance 18, 18n ≤ 108 → 6 per line.
-    [0.9, [5, 11, 17]],
-  ])('resolves letterSpacing %s like the book does', async (given, expected) => {
+    [-1, RangeError],
+    [Number.NaN, RangeError],
+    [Number.POSITIVE_INFINITY, RangeError],
+    [0.9, RangeError],
+    ['0.2', TypeError],
+  ])('rejects letterSpacing %s like the book does', async (given, error) => {
     const browser = new MejiroBrowser();
-    const result = await browser.layout({
-      ...base,
-      lineWidth: 100,
-      letterSpacing: given as number,
-    });
-    expect([...result.breakPoints]).toEqual(expected);
+    const options = { ...base, lineWidth: 100, letterSpacing: given as number };
+    await expect(browser.layout(options)).rejects.toThrow(error);
+    await expect(layoutText(options)).rejects.toThrow(error);
+  });
+
+  it.each([
+    [0, null],
+    [-0, null],
+    [undefined, null],
+    [0.5, null],
+    [0.25, null],
+    [Number.NaN, RangeError],
+    [Number.NEGATIVE_INFINITY, RangeError],
+    [Number.POSITIVE_INFINITY, RangeError],
+    [-1, RangeError],
+    [0.51, RangeError],
+    [2.5, RangeError],
+    [1, RangeError],
+    [2 ** 31, RangeError],
+    [null, TypeError],
+    [true, TypeError],
+    ['0.2', TypeError],
+  ])('layoutText takes letterSpacing %s with %s', async (given, error) => {
+    const result = layoutText({ ...base, lineWidth: 100, letterSpacing: given as number });
+    if (error) await expect(result).rejects.toThrow(error);
+    else await expect(result).resolves.toBeDefined();
   });
 
   it('scales the spacing by each paragraph’s own font size', async () => {

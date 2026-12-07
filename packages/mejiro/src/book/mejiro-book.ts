@@ -222,8 +222,10 @@ export class MejiroBook {
    *
    * @param options - Typography plus the construction-time keys listed on
    *   {@link BookOptions}.
-   * @throws TypeError when `fontFamily` is absent or empty, or `fontSize` is absent.
-   * @throws RangeError when `fontSize` is not a positive finite number, or
+   * @throws TypeError when `fontFamily` is absent or empty, `fontSize` is absent,
+   *   or `letterSpacing` is given but not a number.
+   * @throws RangeError when `fontSize` is not a positive finite number,
+   *   `letterSpacing` is not finite or lies outside [0, 0.5], or
    *   `pageSize` fails the checks of {@link MejiroBook.setPageSize}.
    */
   constructor(options: BookOptions) {
@@ -334,6 +336,9 @@ export class MejiroBook {
    * Overlapping calls converge on the last one — an earlier call whose font is
    * still loading resolves without overwriting the newer options.
    *
+   * @throws TypeError when `letterSpacing` is not a number; `null` leaves it
+   *   unchanged. Like every failure of this method, it rejects the promise.
+   * @throws RangeError when `letterSpacing` is not finite or lies outside [0, 0.5].
    * @throws MejiroError `font-unavailable` if `strictFontCheck` is enabled and
    *   the font of a staged change measures as a fallback, or `font-load-failed`
    *   if it fails to load. The rejection leaves the previously applied options
@@ -351,7 +356,13 @@ export class MejiroBook {
     if (patch.enableHanging != null) next.enableHanging = patch.enableHanging;
     if (patch.headingStyles !== undefined) next.headingStyles = patch.headingStyles;
     if (patch.headingScale != null) next.headingScale = patch.headingScale;
-    if (patch.letterSpacing != null) next.letterSpacing = resolveLetterSpacing(patch.letterSpacing);
+    if (patch.letterSpacing != null) {
+      try {
+        next.letterSpacing = resolveLetterSpacing(patch.letterSpacing);
+      } catch (err) {
+        return Promise.reject(err);
+      }
+    }
     if (patch.showRuby != null) next.showRuby = patch.showRuby !== false;
 
     // A layout restored from a snapshot may hold advances measured at another
@@ -629,12 +640,12 @@ export class MejiroBook {
    * page. All of these are overridable via the second argument; see
    * {@link FitPageSizeOptions}.
    *
-   * With {@link FitPageSizeOptions.fill} the page takes the whole container
+   * With {@link FitPageSizeOptions.fullBleed} the page takes the whole container
    * instead: no reserved space, no aspect ratio, no height ceiling.
    *
    * Padding not given in `options` follows the `--mejiro-page-pad-x`,
    * `--mejiro-page-pad-y` and `--mejiro-page-pad-bottom` custom properties the
-   * container inherits, and `fill` follows `--mejiro-page-fit`, so the layout
+   * container inherits, and `fullBleed` follows `--mejiro-page-fit`, so the layout
    * matches what the reader stylesheet draws (it narrows the padding on small
    * screens and fills a phone-sized one); without the stylesheet they fall
    * back to {@link DEFAULT_PAGE_PADDING} and `false`.
@@ -663,11 +674,14 @@ export class MejiroBook {
     const aspect = options?.aspect ?? DEFAULT_PAGE_GEOMETRY.aspect;
     const minWidth = options?.minWidth ?? DEFAULT_PAGE_GEOMETRY.minWidth;
     const minHeight = options?.minHeight ?? DEFAULT_PAGE_GEOMETRY.minHeight;
-    const fill = options?.fill ?? drawn.fill ?? false;
+    const fullBleed = options?.fullBleed ?? drawn.fullBleed ?? false;
     const maxHeight =
-      options?.maxHeight ?? (fill ? Number.POSITIVE_INFINITY : DEFAULT_PAGE_GEOMETRY.maxHeight);
-    const headerOffset = options?.headerOffset ?? (fill ? 0 : DEFAULT_PAGE_GEOMETRY.headerOffset);
-    const gutterOffset = options?.gutterOffset ?? (fill ? 0 : DEFAULT_PAGE_GEOMETRY.gutterOffset);
+      options?.maxHeight ??
+      (fullBleed ? Number.POSITIVE_INFINITY : DEFAULT_PAGE_GEOMETRY.maxHeight);
+    const headerOffset =
+      options?.headerOffset ?? (fullBleed ? 0 : DEFAULT_PAGE_GEOMETRY.headerOffset);
+    const gutterOffset =
+      options?.gutterOffset ?? (fullBleed ? 0 : DEFAULT_PAGE_GEOMETRY.gutterOffset);
     const columns = options?.columns ?? 2;
     const { fontSize } = this.opts;
 
@@ -680,7 +694,9 @@ export class MejiroBook {
     const fitH = Math.max(Math.min(availH, maxHeight), Math.min(minHeight, availH));
     const widthFloor =
       fitH > 0 && fitH < minHeight ? Math.ceil((minWidth * minHeight) / fitH) : minWidth;
-    const fitW = fill ? availW : Math.min(availW, Math.max(Math.round(fitH / aspect), widthFloor));
+    const fitW = fullBleed
+      ? availW
+      : Math.min(availW, Math.max(Math.round(fitH / aspect), widthFloor));
     const fitContentW = fitW - paddingX * 2;
     const fitContentH = fitH - paddingY - paddingBottom;
     const readable =
@@ -980,7 +996,7 @@ function stylesheetPageMetrics(container: HTMLElement): {
   x?: number;
   y?: number;
   bottom?: number;
-  fill?: boolean;
+  fullBleed?: boolean;
 } {
   const style = getComputedStyle(container);
   const read = (name: string): number | undefined => {
@@ -992,6 +1008,6 @@ function stylesheetPageMetrics(container: HTMLElement): {
     x: read('--mejiro-page-pad-x'),
     y: read('--mejiro-page-pad-y'),
     bottom: read('--mejiro-page-pad-bottom'),
-    fill: fit ? fit === 'fill' : undefined,
+    fullBleed: fit ? fit === 'full-bleed' : undefined,
   };
 }

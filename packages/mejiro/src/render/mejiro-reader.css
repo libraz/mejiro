@@ -2396,7 +2396,7 @@
      `--mejiro-page-fit` tells the layout to size it so. */
   @media (max-width: 600px), (max-height: 480px) {
     .mejiro-reader {
-      --mejiro-page-fit: fill;
+      --mejiro-page-fit: full-bleed;
       --mejiro-page-pad-x: 20px;
       --mejiro-page-pad-y: 36px;
       --mejiro-page-pad-bottom: 28px;

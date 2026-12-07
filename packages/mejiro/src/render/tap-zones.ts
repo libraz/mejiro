@@ -1,7 +1,7 @@
-import type { PageProgressionDirection } from '../ui-types.js';
+import type { PageProgressionDirection, TurnDirection } from '../ui-types.js';
 
 /** What a tap on a zone does: turn forward, turn back, toggle the reader chrome, or nothing. */
-export type TapZoneAction = 'next' | 'prev' | 'chrome' | 'none';
+export type TapZoneAction = TurnDirection | 'chrome' | 'none';
 
 /** Tap zone settings supplied by the host; absent fields take their defaults. */
 export interface MejiroTapZones {
@@ -39,20 +39,20 @@ function resolveAction(value: unknown, fallback: TapZoneAction): TapZoneAction {
  * Applies defaults and clamping to tap zone settings.
  *
  * @param zones - Host settings, if any.
- * @param direction - Direction in which pages advance; decides the default side actions.
+ * @param pageProgressionDirection - Direction in which pages advance; decides the default side actions.
  * @returns Resolved zones. A non-finite or non-numeric `sideRatio` becomes 0.25; an action other than the four
  *   known values becomes `'none'`.
  */
 export function resolveTapZones(
   zones: MejiroTapZones | undefined,
-  direction: PageProgressionDirection,
+  pageProgressionDirection: PageProgressionDirection,
 ): ResolvedTapZones {
   const ratio = zones?.sideRatio;
   const sideRatio =
     typeof ratio === 'number' && Number.isFinite(ratio)
       ? Math.min(MAX_SIDE_RATIO, Math.max(0, ratio))
       : DEFAULT_SIDE_RATIO;
-  const rtl = direction !== 'ltr';
+  const rtl = pageProgressionDirection !== 'ltr';
   return {
     sideRatio,
     left: resolveAction(zones?.left, rtl ? 'next' : 'prev'),

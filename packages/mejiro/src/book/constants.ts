@@ -1,4 +1,5 @@
 import { DEFAULT_LINE_SPACING } from '../types.js';
+import type { PagePadding } from '../ui-types.js';
 import type { BookOptions, FitPageSizeOptions } from './types.js';
 
 export { DEFAULT_HEADING_STYLES } from '../render/measures.js';
@@ -8,9 +9,7 @@ export { DEFAULT_LINE_SPACING } from '../types.js';
  * Default page padding values in pixels for the reading surface, under the
  * {@link FitPageSizeOptions} keys they default.
  */
-export const DEFAULT_PAGE_PADDING: Readonly<
-  Required<Pick<FitPageSizeOptions, 'paddingX' | 'paddingY' | 'paddingBottom'>>
-> = {
+export const DEFAULT_PAGE_PADDING: Readonly<PagePadding> = {
   /** Horizontal padding on each side of a page. */
   paddingX: 52,
   /** Top padding of a page. */

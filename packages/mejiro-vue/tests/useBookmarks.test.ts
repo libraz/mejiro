@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 
-import { type Bookmark, type MejiroStorage, parseBookmarks } from '@libraz/mejiro';
+import {
+  type Bookmark,
+  type BookmarkInput,
+  type MejiroStorage,
+  parseBookmarks,
+} from '@libraz/mejiro';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type App, createApp, defineComponent, nextTick, ref } from 'vue';
 import { useBookmarks } from '../src/useBookmarks.js';
@@ -35,6 +40,11 @@ function withSetup<T>(setup: () => T): { result: T; app: App; unmount: () => voi
 
 function bm(id: string, chapterIndex: number, paragraphIndex = 0, charIndex = 0): Bookmark {
   return { id, chapterIndex, paragraphIndex, charIndex };
+}
+
+/** Input of a new bookmark at the start of `chapterIndex`, leaving the id to the composable. */
+function at(chapterIndex: number): BookmarkInput {
+  return { chapterIndex, paragraphIndex: 0, charIndex: 0 };
 }
 
 function stored(...bookmarks: Bookmark[]): string {
@@ -97,10 +107,10 @@ describe('useBookmarks (Vue)', () => {
   it('writes the latest list once, 250 ms after the last change', () => {
     const storage = memoryStorage();
     const { result, unmount } = withSetup(() => useBookmarks({ key: 'k', storage }));
-    result.add(bm('', 0));
+    result.add(at(0));
     vi.advanceTimersByTime(249);
     expect(storage.data.has('k')).toBe(false);
-    result.add(bm('', 1));
+    result.add(at(1));
     vi.advanceTimersByTime(249);
     expect(storage.data.has('k')).toBe(false);
     vi.advanceTimersByTime(1);
@@ -116,7 +126,7 @@ describe('useBookmarks (Vue)', () => {
   ])('debounceMs: %s', (_name, debounceMs, delay) => {
     const storage = memoryStorage();
     const { result, unmount } = withSetup(() => useBookmarks({ key: 'k', storage, debounceMs }));
-    result.add(bm('', 0));
+    result.add(at(0));
     if (delay > 0) {
       vi.advanceTimersByTime(delay - 1);
       expect(storage.data.has('k')).toBe(false);
@@ -175,7 +185,7 @@ describe('useBookmarks (Vue)', () => {
     storage.setItem('b', stored(bm('b1', 0)));
     const key = ref('a');
     const { result, unmount } = withSetup(() => useBookmarks({ key, storage }));
-    result.add(bm('', 3));
+    result.add(at(3));
     key.value = 'b';
     await nextTick();
     expect(ids(result.bookmarks.value)).toEqual(['b1']);
@@ -188,7 +198,7 @@ describe('useBookmarks (Vue)', () => {
   it('flushes a pending write when the scope is disposed', () => {
     const storage = memoryStorage();
     const { result, unmount } = withSetup(() => useBookmarks({ key: 'k', storage }));
-    result.add(bm('', 0));
+    result.add(at(0));
     unmount();
     expect(parseBookmarks(storage.data.get('k') ?? null)).toHaveLength(1);
   });
@@ -213,7 +223,7 @@ describe('useBookmarks (Vue)', () => {
     };
     const onError = vi.fn();
     const { result, unmount } = withSetup(() => useBookmarks({ key: 'k', storage, onError }));
-    result.add(bm('', 0));
+    result.add(at(0));
     vi.runAllTimers();
     expect(onError.mock.calls[0][0]).toMatchObject({ code: 'storage-write-failed' });
     expect(result.bookmarks.value).toHaveLength(1);

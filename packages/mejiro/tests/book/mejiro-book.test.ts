@@ -173,7 +173,7 @@ describe('MejiroBook', () => {
     expect(single.pageWidth).toBe(538);
   });
 
-  describe('fitPageSize fill', () => {
+  describe('fitPageSize fullBleed', () => {
     function surface(width: number, height: number, fit: string): HTMLElement {
       const element = sized(width, height);
       element.style.setProperty('--mejiro-page-fit', fit);
@@ -182,26 +182,26 @@ describe('MejiroBook', () => {
     }
 
     it('gives the page the whole container', () => {
-      const dims = book.fitPageSize(sized(390, 844), { columns: 1, fill: true });
+      const dims = book.fitPageSize(sized(390, 844), { columns: 1, fullBleed: true });
       expect(dims.pageWidth).toBe(390);
       expect(dims.pageHeight).toBe(844);
     });
 
     it('splits the container across a two-page spread', () => {
-      const dims = book.fitPageSize(sized(844, 390), { fill: true });
+      const dims = book.fitPageSize(sized(844, 390), { fullBleed: true });
       expect(dims.pageWidth).toBe(422);
       expect(dims.pageHeight).toBe(390);
     });
 
     it('follows the fit the reader stylesheet asks for', () => {
-      const dims = book.fitPageSize(surface(390, 844, 'fill'), { columns: 1 });
+      const dims = book.fitPageSize(surface(390, 844, 'full-bleed'), { columns: 1 });
       expect(dims.pageWidth).toBe(390);
       expect(dims.pageHeight).toBe(844);
     });
 
     it('prefers options over the stylesheet', () => {
-      const container = surface(390, 844, 'fill');
-      const shaped = book.fitPageSize(container, { columns: 1, fill: false });
+      const container = surface(390, 844, 'full-bleed');
+      const shaped = book.fitPageSize(container, { columns: 1, fullBleed: false });
       expect(shaped.pageWidth).toBe(390 - 48);
       expect(shaped.pageHeight).toBe(780);
 
@@ -211,7 +211,7 @@ describe('MejiroBook', () => {
     });
 
     it('keeps the minimum page in a container too small to read in', () => {
-      const dims = book.fitPageSize(sized(100, 100), { fill: true });
+      const dims = book.fitPageSize(sized(100, 100), { fullBleed: true });
       expect(dims.pageWidth).toBe(280);
       expect(dims.pageHeight).toBe(400);
     });

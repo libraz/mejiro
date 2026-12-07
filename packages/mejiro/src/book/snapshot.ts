@@ -1,4 +1,4 @@
-import { resolveLetterSpacing } from '../browser/integration.js';
+import { MAX_LETTER_SPACING } from '../browser/integration.js';
 import { MejiroError } from '../errors.js';
 import type { HeadingStyle } from '../render/measures.js';
 import type { RubyType } from '../ruby.js';
@@ -504,6 +504,7 @@ export function readChapterLayoutSnapshot(value: unknown): ChapterLayoutSnapshot
   }
   const snapshot = value as unknown as ChapterLayoutSnapshot;
   if (snapshot.config.letterSpacing === undefined) return snapshot;
-  const letterSpacing = resolveLetterSpacing(snapshot.config.letterSpacing);
+  // Stored data is clamped rather than rejected; the finite check above already passed.
+  const letterSpacing = Math.min(Math.max(snapshot.config.letterSpacing, 0), MAX_LETTER_SPACING);
   return { ...snapshot, config: { ...snapshot.config, letterSpacing } };
 }

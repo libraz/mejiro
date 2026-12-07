@@ -17,7 +17,11 @@ export interface MejiroNoteEditorProps extends ComponentPropsWithoutRef<'div'> {
   onNoteSave: (note: string) => void;
   /** Called on Cancel or Escape; the edit is dropped. */
   onCancel: () => void;
-  /** When given, a remove button is drawn and calls it. */
+  /**
+   * When given, a delete button is drawn and calls it. It is meant to delete
+   * the highlight the note belongs to; to clear only the note, save an empty
+   * text.
+   */
   onRemove?: () => void;
 }
 

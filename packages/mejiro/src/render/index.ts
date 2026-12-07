@@ -1,9 +1,16 @@
 export type { MejiroErrorCode, MejiroWarning, MejiroWarningCode } from '../errors.js';
 export { MejiroError } from '../errors.js';
+export type { MejiroMessages } from '../i18n.js';
 export type { ChapterSource } from '../types.js';
 export { DEFAULT_LINE_SPACING } from '../types.js';
+export type {
+  MenuAnchorRect,
+  PageProgressionDirection,
+  PageTurnEffect,
+  TurnDirection,
+} from '../ui-types.js';
 export { COMPACT_VIEWPORT_QUERY } from './compact-viewport.js';
-export type { GestureAxis, LongPress, VelocityTracker } from './gesture.js';
+export type { GestureAxis, LongPress, SpringInput, VelocityTracker } from './gesture.js';
 export {
   AXIS_SLOP_PX,
   createLongPress,
@@ -11,13 +18,13 @@ export {
   FLING_MIN_PX,
   FLING_SPEED,
   HORIZONTAL_BIAS,
+  isSpringSettled,
   LONG_PRESS_MS,
   lockAxis,
   SETTLE_OMEGA,
   SETTLE_REST_PX,
   SETTLE_TIMEOUT_MS,
   springOffset,
-  springSettled,
   VELOCITY_WINDOW_MS,
 } from './gesture.js';
 export type { InlineNode } from './inline-tree.js';
@@ -38,7 +45,7 @@ export {
   findPhysicalColumn,
   getImageXOffset,
 } from './measures.js';
-export type { MenuBoxSize, MenuPosition } from './menu-placement.js';
+export type { BoxSize, MenuPosition, PlaceMenuInput } from './menu-placement.js';
 export { placeMenu } from './menu-placement.js';
 export { buildRenderPage } from './page.js';
 export type {
@@ -53,7 +60,7 @@ export { resolvePageFurniture } from './page-furniture.js';
 export type { PageNumberDisplay } from './page-number.js';
 export { pageNumberFor } from './page-number.js';
 export type {
-  TurnDirection,
+  ResolveTurnEffectOptions,
   TurnDragInput,
   TurnFrame,
   TurnFrameInput,

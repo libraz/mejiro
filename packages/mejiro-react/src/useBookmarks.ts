@@ -18,6 +18,7 @@ import {
   mergeDefined,
   removeStorage,
   reportStorageError,
+  resolveDebounceMs,
   resolveDefaultStorage,
   storageWriteError,
 } from './persistence.js';
@@ -42,6 +43,7 @@ export interface UseBookmarksOptions {
   /**
    * Debounce delay (ms): the latest value is written this long after the last
    * change. A pending write is flushed on page hide, key change and unmount.
+   * Negative and non-finite values fall back to the default.
    * @defaultValue 250
    */
   debounceMs?: number;
@@ -65,7 +67,10 @@ export interface UseBookmarksOptions {
 export interface UseBookmarksReturn {
   /** Currently saved bookmarks, sorted by chapter / paragraph / charIndex. */
   bookmarks: readonly Bookmark[];
-  /** Add a new bookmark. `id` and `createdAt` are filled in. */
+  /**
+   * Add a bookmark. `id` and `createdAt` are auto-filled when omitted; an
+   * existing bookmark with the same `id` is replaced.
+   */
   add(input: BookmarkInput): Bookmark;
   /** Remove a bookmark by id. */
   remove(id: string): void;
@@ -73,14 +78,6 @@ export interface UseBookmarksReturn {
   update(id: string, patch: BookmarkPatch): void;
   /** Remove all bookmarks. */
   clear(): void;
-}
-
-/** Debounce delay used when `debounceMs` is missing, negative or not finite. */
-const DEFAULT_DEBOUNCE_MS = 250;
-
-/** Resolves the configured debounce delay. */
-function resolveDebounce(value: number | undefined): number {
-  return value !== undefined && Number.isFinite(value) && value >= 0 ? value : DEFAULT_DEBOUNCE_MS;
 }
 
 /** Parses and sorts a stored bookmark list; `null` when it cannot be read. */
@@ -100,7 +97,7 @@ function parseSorted(raw: string | null): readonly Bookmark[] | null {
  */
 export function useBookmarks(options: UseBookmarksOptions): UseBookmarksReturn {
   const { key } = options;
-  const debounceMs = resolveDebounce(options.debounceMs);
+  const debounceMs = resolveDebounceMs(options.debounceMs, 250);
   const storage = options.storage ?? resolveDefaultStorage();
 
   const storageRef = useRef(storage);
@@ -185,10 +182,11 @@ export function useBookmarks(options: UseBookmarksOptions): UseBookmarksReturn {
     (input) => {
       const bookmark: Bookmark = {
         ...input,
-        id: createBookmarkId(),
-        createdAt: Date.now(),
+        id: input.id ?? createBookmarkId(),
+        createdAt: input.createdAt ?? Date.now(),
       };
-      const next = toSortedBookmarks([...bookmarksRef.current, bookmark]);
+      const others = bookmarksRef.current.filter((existing) => existing.id !== bookmark.id);
+      const next = toSortedBookmarks([...others, bookmark]);
       applyNext(next);
       commit(next);
       return bookmark;

@@ -92,10 +92,10 @@ function mountTurn(config: MountConfig) {
   };
   const latest = { current: undefined as unknown as UsePageTurnReturn };
 
-  function Harness({ effect, span }: { effect: PageTurnEffect; span: number }) {
+  function Harness({ effect, pageWidth }: { effect: PageTurnEffect; pageWidth: number }) {
     const pageTurn = usePageTurn({
       effect,
-      span,
+      pageWidth,
       pageProgressionDirection: config.pageProgressionDirection,
       canTurn,
       onTurn,
@@ -107,21 +107,16 @@ function mountTurn(config: MountConfig) {
     latest.current = pageTurn;
     return (
       <MejiroPageTurn
-        effect={effect}
-        turn={pageTurn.turn}
-        pageProgressionDirection={config.pageProgressionDirection}
-        span={span}
-        layerRef={pageTurn.layerRef}
+        {...pageTurn.layerProps}
         destination={<p className="destination-page" />}
         flap={config.spreadMode === 'double' ? <p className="flap-copy" /> : undefined}
-        {...pageTurn.handlers}
       >
         <button type="button" className="live-page" onClick={onLiveClick} />
       </MejiroPageTurn>
     );
   }
 
-  const view = render(<Harness effect={config.effect} span={SPAN} />);
+  const view = render(<Harness effect={config.effect} pageWidth={SPAN} />);
   const layer = view.container.querySelector('.mejiro-turn') as HTMLElement;
   const width = config.spreadMode === 'single' ? SPAN : SPAN * 2;
   Object.defineProperty(layer, 'clientWidth', { configurable: true, value: width });
@@ -157,8 +152,8 @@ function mountTurn(config: MountConfig) {
     live,
     width,
     pointer,
-    rerender: (effect: PageTurnEffect, span: number) =>
-      view.rerender(<Harness effect={effect} span={span} />),
+    rerender: (effect: PageTurnEffect, pageWidth: number) =>
+      view.rerender(<Harness effect={effect} pageWidth={pageWidth} />),
     unmount: () => view.unmount(),
   };
 }
@@ -491,16 +486,16 @@ describe('usePageTurn (React)', () => {
   });
 
   it.each([
-    ['span', 'curl' as const, SPAN + 20],
+    ['page width', 'curl' as const, SPAN + 20],
     ['effect', 'slide' as const, SPAN],
-  ])('ends the turn in flight when the %s changes', (_name, effect, span) => {
+  ])('ends the turn in flight when the %s changes', (_name, effect, pageWidth) => {
     const m = mountTurn({ effect: 'curl', spreadMode: 'single' });
     act(() => m.latest.current.start('next'));
     clock.frame();
     const current = m.layer.querySelector('.mejiro-turn-current') as HTMLElement;
     expect(current.style.transform).not.toBe('');
 
-    m.rerender(effect, span);
+    m.rerender(effect, pageWidth);
 
     expect(m.onTurn).not.toHaveBeenCalled();
     expect(m.onTurnEnd).toHaveBeenCalledWith('next', false);

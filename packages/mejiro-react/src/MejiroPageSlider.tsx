@@ -19,8 +19,11 @@ export interface MejiroPageSliderProps extends ComponentPropsWithoutRef<'div'> {
   onFractionCommit: (fraction: number) => void;
   /** Reading direction; `'rtl'` puts the start at the right edge. @defaultValue 'rtl' */
   pageProgressionDirection?: PageProgressionDirection;
-  /** Text shown beside the handle; also the slider's value text. */
-  label?: string;
+  /**
+   * Text shown beside the handle; also the slider's value text. A function receives the fraction under the
+   * handle, during a drag too. Without it nothing is shown and the value text is the percentage, e.g. `'42%'`.
+   */
+  label?: string | ((fraction: number) => string);
   /** Disables the slider. */
   disabled?: boolean;
 }
@@ -47,6 +50,8 @@ export const MejiroPageSlider = forwardRef<HTMLDivElement, MejiroPageSliderProps
     const inputRef = useRef<HTMLInputElement>(null);
     const safe = Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
     const shown = dragValue ?? Math.round(safe * SLIDER_STEPS);
+    const shownFraction = dragValue === null ? safe : dragValue / SLIDER_STEPS;
+    const text = typeof label === 'function' ? label(shownFraction) : label;
 
     // React maps onChange to the input event; the commit needs the native change event.
     useEffect(() => {
@@ -79,10 +84,10 @@ export const MejiroPageSlider = forwardRef<HTMLDivElement, MejiroPageSliderProps
           value={shown}
           disabled={disabled}
           aria-label={messages.pageSlider}
-          aria-valuetext={label}
+          aria-valuetext={text ?? `${Math.round(shownFraction * 100)}%`}
           onInput={(e) => setDragValue(Number(e.currentTarget.value))}
         />
-        {label ? <span className="mejiro-reader-page-slider-label">{label}</span> : null}
+        {text ? <span className="mejiro-reader-page-slider-label">{text}</span> : null}
       </div>
     );
   },

@@ -126,8 +126,12 @@ export type {
   ReaderSelection,
   ReadingAnchorRange,
   SelectionMenuItem,
+  SelectionTrigger,
+  TurnDirection,
 } from './ui-types.js';
 export {
+  AUTO_TURN_MAX_SECONDS,
+  AUTO_TURN_MIN_SECONDS,
   DEFAULT_HIGHLIGHT_COLORS,
   resolvePageProgressionDirection,
   SELECTION_ACTION_IDS,

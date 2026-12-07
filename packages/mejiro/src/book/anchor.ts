@@ -36,6 +36,20 @@ export interface AnchorRange {
 }
 
 /**
+ * Puts a range in reading order, comparing paragraph index, then character index.
+ *
+ * @param range - Range whose ends may come in either order; it is not modified.
+ * @returns A new range with `start` and `end` swapped when `start` lies after `end`; otherwise `range` itself.
+ */
+export function orderAnchorRange(range: AnchorRange): AnchorRange {
+  const { start, end } = range;
+  const backward =
+    start.paragraphIndex > end.paragraphIndex ||
+    (start.paragraphIndex === end.paragraphIndex && start.charIndex > end.charIndex);
+  return backward ? { start: end, end: start } : range;
+}
+
+/**
  * Pixel rectangle of a single character in spread-local coordinates.
  *
  * Origin is the top-left of the **right page's content area** (matching

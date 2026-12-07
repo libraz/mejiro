@@ -135,7 +135,7 @@ describe('MejiroReader (Vue) — header and sheet', () => {
     for (const label of [
       enMessages.bookmarksButton,
       enMessages.searchButton,
-      enMessages.notesButton,
+      enMessages.annotationsButton,
     ]) {
       expect(m.headerButton(label)).not.toBeNull();
     }
@@ -371,7 +371,7 @@ describe('MejiroReader (Vue) — annotation list', () => {
 
   it('lists only annotations with an id, jumps to one, and stacks the jump', async () => {
     const m = await mountReader({ showAnnotationList: true, annotations: ANNOTATIONS });
-    await press(m.headerButton(enMessages.notesButton));
+    await press(m.headerButton(enMessages.annotationsButton));
     expect(m.sheet()?.querySelectorAll('.mejiro-reader-list-item')).toHaveLength(1);
     expect(m.sheet()?.querySelector('.mejiro-reader-list-note')?.textContent).toBe('memo');
     await pickRow(m, 0);
@@ -386,7 +386,7 @@ describe('MejiroReader (Vue) — annotation list', () => {
       annotations: ANNOTATIONS,
       onAnnotationRemove,
     });
-    await press(m.headerButton(enMessages.notesButton));
+    await press(m.headerButton(enMessages.annotationsButton));
     await press(m.sheet()?.querySelector('.mejiro-reader-list-remove') ?? null);
     expect(onAnnotationRemove.mock.calls).toEqual([['a1']]);
   });
@@ -467,7 +467,7 @@ describe('MejiroReader (Vue) — sheet markup and placement', () => {
     expect(m.position()).toEqual([1, 1]);
     expect(m.sheet() !== null).toBe(open);
 
-    await press(m.headerButton(enMessages.notesButton));
+    await press(m.headerButton(enMessages.annotationsButton));
     await pickRow(m, 0);
     expect(m.sheet() !== null).toBe(open);
 

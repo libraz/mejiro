@@ -3,11 +3,11 @@ import { isPrimaryPointerPress } from '@libraz/mejiro/browser';
 import {
   applyTurnFrame,
   createVelocityTracker,
+  isSpringSettled,
   lockAxis,
   SETTLE_TIMEOUT_MS,
   shouldCommitTurn,
   springOffset,
-  springSettled,
   TURN_BOUNDARY_SWIPE_PX,
   type TurnDirection,
   turnDirectionOfDrag,
@@ -17,7 +17,7 @@ import {
 import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type RefObject,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -26,12 +26,16 @@ import {
 
 /** Options for {@link usePageTurn}. */
 export interface UsePageTurnOptions {
-  /** Turn effect, already resolved for reduced motion. `none` and `fade` turn at once, without a drag. */
+  /**
+   * Turn effect, used as given: pass it through `resolveTurnEffect` from `@libraz/mejiro/render` to honour
+   * reduced motion, e.g. `resolveTurnEffect(effect, { reducedMotion })`. `none` and `fade` turn at once,
+   * without a drag.
+   */
   effect: PageTurnEffect;
   /** Direction in which pages advance. @defaultValue 'rtl' */
   pageProgressionDirection?: PageProgressionDirection;
   /** Width of one page in pixels. */
-  span: number;
+  pageWidth: number;
   /** Whether a turn in `direction` has a page to land on. */
   canTurn: (direction: TurnDirection) => boolean;
   /** Called when a turn commits; the host moves its index without animating. */
@@ -70,20 +74,36 @@ export interface PageTurnHandlers {
   onClickCapture: (e: ReactMouseEvent<HTMLDivElement>) => void;
 }
 
+/** Props {@link usePageTurn} hands to `MejiroPageTurn`: the layer's handlers, geometry, turn state and ref. */
+export interface PageTurnLayerProps extends PageTurnHandlers {
+  /** The effect given to the hook. */
+  effect: PageTurnEffect;
+  /** The page width given to the hook. */
+  pageWidth: number;
+  /** The progression given to the hook, `'rtl'` when it was omitted. */
+  pageProgressionDirection: PageProgressionDirection;
+  /** Turn in flight, or `null` while idle. */
+  turn: PageTurnState | null;
+  /** Receives the layer's root element; the same function across renders. */
+  layerRef: (element: HTMLElement | null) => void;
+}
+
 /** Return value of {@link usePageTurn}. */
 export interface UsePageTurnReturn {
   /** Turn in flight, or `null` while idle. Changes only when the phase does. */
   turn: PageTurnState | null;
-  /** Ref for the turn layer's root element; pass it to `MejiroPageTurn`. */
-  layerRef: RefObject<HTMLDivElement | null>;
-  /** Handlers to spread on the turn layer's root. */
-  handlers: PageTurnHandlers;
+  /** Props to spread on `MejiroPageTurn`: `<MejiroPageTurn {...pageTurn.layerProps} destination={d}>`. */
+  layerProps: PageTurnLayerProps;
   /**
    * Turns one page in `direction`, animated for `curl` and `slide`. A turn in
    * flight lands first; a refused direction calls `onBoundary` instead.
    */
   start: (direction: TurnDirection) => void;
-  /** Stops the turn in flight where it is, without committing it. */
+  /**
+   * Ends the turn in flight at once without committing it: the layer shows the current page again, `turn`
+   * becomes `null` and `onTurnEnd(direction, false)` is called. During the frame after `onTurn`, when the turn
+   * has already committed, it does nothing and `onTurnEnd(direction, true)` follows as usual.
+   */
   cancel: () => void;
 }
 
@@ -123,7 +143,7 @@ interface Flight {
   direction: TurnDirection;
   effect: 'curl' | 'slide';
   pageProgressionDirection: PageProgressionDirection;
-  span: number;
+  pageWidth: number;
   layer: HTMLElement | null;
   layerWidth: number;
   progress: number;
@@ -135,6 +155,7 @@ interface Flight {
 interface TurnController {
   start(direction: TurnDirection): void;
   abort(): void;
+  cancel(): void;
   down(e: TurnPointer): void;
   move(e: TurnPointer): void;
   up(e: TurnPointer): void;
@@ -171,16 +192,16 @@ function createTurnController(host: TurnHost): TurnController {
       direction: f.direction,
       pageProgressionDirection: f.pageProgressionDirection,
       progress: f.progress,
-      span: f.span,
+      pageWidth: f.pageWidth,
       layerWidth: f.layerWidth,
     });
-    applyTurnFrame(f.layer, frame, f.direction);
+    applyTurnFrame(f.layer, frame);
   }
 
   function stopFrames(f: Flight): void {
     if (f.frame !== null) cancelAnimationFrame(f.frame);
     f.frame = null;
-    if (f.layer) applyTurnFrame(f.layer, null, f.direction);
+    if (f.layer) applyTurnFrame(f.layer, null);
   }
 
   function releasePress(): void {
@@ -198,7 +219,7 @@ function createTurnController(host: TurnHost): TurnController {
       direction,
       effect: o.effect as 'curl' | 'slide',
       pageProgressionDirection: progressionOf(o),
-      span: o.span,
+      pageWidth: o.pageWidth,
       layer,
       layerWidth: layer?.clientWidth ?? 0,
       progress: 0,
@@ -236,18 +257,19 @@ function createTurnController(host: TurnHost): TurnController {
     f.phase = 'settling';
     f.committed = target === 1;
     if (wasDragging) host.setTurn({ direction: f.direction, phase: 'settling' });
-    const x0 = (f.progress - target) * f.layerWidth;
+    const offset = (f.progress - target) * f.layerWidth;
     const t0 = performance.now();
     const step = (): void => {
       f.frame = null;
-      const t = performance.now() - t0;
-      if (f.layerWidth <= 0 || springSettled(x0, velocity, t) || t >= SETTLE_TIMEOUT_MS) {
+      const elapsedMs = performance.now() - t0;
+      const spring = { offset, velocity, elapsedMs };
+      if (f.layerWidth <= 0 || isSpringSettled(spring) || elapsedMs >= SETTLE_TIMEOUT_MS) {
         f.progress = target;
         draw(f);
         arrive(f);
         return;
       }
-      f.progress = target + springOffset(x0, velocity, t) / f.layerWidth;
+      f.progress = target + springOffset(spring) / f.layerWidth;
       draw(f);
       f.frame = requestAnimationFrame(step);
     };
@@ -271,6 +293,18 @@ function createTurnController(host: TurnHost): TurnController {
     finish(f);
   }
 
+  function abort(): void {
+    const p = press;
+    press = null;
+    if (p?.kind === 'dragging') release(p.target, p.pointerId);
+    const f = flight;
+    if (!f) return;
+    flight = null;
+    // Past the landing frame the host has already moved; otherwise nothing committed.
+    f.committed = f.phase === 'landing' && f.committed;
+    finish(f);
+  }
+
   return {
     start(direction) {
       // The turn in flight lands first: its onTurn may move the host to a boundary.
@@ -289,16 +323,12 @@ function createTurnController(host: TurnHost): TurnController {
       settle(begin(direction, 'settling'), 1, 0);
     },
 
-    abort() {
-      const p = press;
-      press = null;
-      if (p?.kind === 'dragging') release(p.target, p.pointerId);
-      const f = flight;
-      if (!f) return;
-      flight = null;
-      // Past the landing frame the host has already moved; otherwise nothing committed.
-      f.committed = f.phase === 'landing' && f.committed;
-      finish(f);
+    abort,
+
+    cancel() {
+      // The landing frame has already reported onTurn; it finishes on its own.
+      if (flight?.phase === 'landing') return;
+      abort();
     },
 
     down(e) {
@@ -371,7 +401,7 @@ function createTurnController(host: TurnHost): TurnController {
       const travel = (e.clientX - p.originX) * sign;
       f.progress = turnProgressOfDrag({ travel, layerWidth: f.layerWidth });
       const velocity = tracker.velocity(now) * sign;
-      const commit = shouldCommitTurn({ progress: f.progress, travel, velocity });
+      const commit = shouldCommitTurn({ travel, layerWidth: f.layerWidth, velocity });
       settle(f, commit ? 1 : 0, velocity);
     },
 
@@ -400,22 +430,32 @@ function createTurnController(host: TurnHost): TurnController {
  * speed, and a spring that settles the page. Frames are written straight to
  * the layer's elements, so the host re-renders only when the phase changes.
  *
+ * Callbacks run in order: `onTurnStart`, then `onTurn` as a committed turn lands, then `onTurnEnd` one frame
+ * later. For `none` and `fade`, `start` calls all three synchronously. Calling `start` while a turn is in flight
+ * first lands that turn synchronously, with its `onTurn` when it was settling toward a commit and its
+ * `onTurnEnd`, before the next `onTurnStart`; a drag in flight ends uncommitted.
+ *
+ * A change of `effect`, `pageWidth` or `pageProgressionDirection` ends the turn in flight at once, as does
+ * unmounting: `onTurnEnd(direction, false)` before it lands, `onTurnEnd(direction, true)` during the frame
+ * after `onTurn`.
+ *
  * @param options - Effect, page geometry, turn predicates and callbacks.
- * @returns The turn state, the layer ref, the layer's handlers and imperative turns.
+ * @returns The turn state, the props for `MejiroPageTurn` and imperative turns.
  *
  * @example
  * ```tsx
  * const pageTurn = usePageTurn({
  *   effect: 'curl',
- *   span: pageWidth,
+ *   pageWidth,
  *   canTurn: (d) => (d === 'next' ? nav.index < nav.count - 1 : nav.index > 0),
  *   onTurn: (d) => nav.goTo(nav.index + (d === 'next' ? 1 : -1), { animate: false }),
  * });
+ * <MejiroPageTurn {...pageTurn.layerProps} destination={destination}>{spread}</MejiroPageTurn>
  * ```
  */
 export function usePageTurn(options: UsePageTurnOptions): UsePageTurnReturn {
   const [turn, setTurn] = useState<PageTurnState | null>(null);
-  const layerRef = useRef<HTMLDivElement | null>(null);
+  const layerRef = useRef<HTMLElement | null>(null);
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const controllerRef = useRef<TurnController | null>(null);
@@ -433,8 +473,12 @@ export function usePageTurn(options: UsePageTurnOptions): UsePageTurnReturn {
   // biome-ignore lint/correctness/useExhaustiveDependencies: each listed value ends the turn.
   useEffect(
     () => () => controller.abort(),
-    [controller, options.effect, options.span, progression],
+    [controller, options.effect, options.pageWidth, progression],
   );
+
+  const setLayer = useCallback((element: HTMLElement | null) => {
+    layerRef.current = element;
+  }, []);
 
   const handlers = useMemo<PageTurnHandlers>(
     () => ({
@@ -448,11 +492,22 @@ export function usePageTurn(options: UsePageTurnOptions): UsePageTurnReturn {
     [controller],
   );
 
+  const layerProps = useMemo<PageTurnLayerProps>(
+    () => ({
+      ...handlers,
+      effect: options.effect,
+      pageWidth: options.pageWidth,
+      pageProgressionDirection: progression,
+      turn,
+      layerRef: setLayer,
+    }),
+    [handlers, options.effect, options.pageWidth, progression, turn, setLayer],
+  );
+
   return {
     turn,
-    layerRef,
-    handlers,
+    layerProps,
     start: controller.start,
-    cancel: controller.abort,
+    cancel: controller.cancel,
   };
 }

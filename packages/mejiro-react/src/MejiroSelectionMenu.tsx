@@ -1,5 +1,5 @@
 import type { MenuAnchorRect, SelectionMenuItem } from '@libraz/mejiro';
-import { type MenuBoxSize, placeMenu } from '@libraz/mejiro/render';
+import { type BoxSize, placeMenu } from '@libraz/mejiro/render';
 import {
   type ComponentPropsWithoutRef,
   forwardRef,
@@ -31,7 +31,7 @@ export interface MejiroSelectionMenuProps extends ComponentPropsWithoutRef<'div'
   onDismiss: () => void;
 }
 
-const UNBOUNDED: MenuBoxSize = {
+const UNBOUNDED: BoxSize = {
   width: Number.POSITIVE_INFINITY,
   height: Number.POSITIVE_INFINITY,
 };
@@ -61,7 +61,7 @@ export const MejiroSelectionMenu = forwardRef<HTMLDivElement, MejiroSelectionMen
     const rootRef = useRef<HTMLDivElement>(null);
     useImperativeHandle(ref, () => rootRef.current as HTMLDivElement, []);
     const [position, setPosition] = useState(() =>
-      placeMenu(anchorRect, { width: 0, height: 0 }, UNBOUNDED),
+      placeMenu({ anchor: anchorRect, menu: { width: 0, height: 0 }, parent: UNBOUNDED }),
     );
     const swatches = colors ?? [];
 
@@ -72,11 +72,11 @@ export const MejiroSelectionMenu = forwardRef<HTMLDivElement, MejiroSelectionMen
       if (!el) return;
       const parent = el.parentElement;
       setPosition(
-        placeMenu(
-          { left, top, width, height },
-          { width: el.offsetWidth, height: el.offsetHeight },
-          parent ? { width: parent.clientWidth, height: parent.clientHeight } : UNBOUNDED,
-        ),
+        placeMenu({
+          anchor: { left, top, width, height },
+          menu: { width: el.offsetWidth, height: el.offsetHeight },
+          parent: parent ? { width: parent.clientWidth, height: parent.clientHeight } : UNBOUNDED,
+        }),
       );
     }, [left, top, width, height, items.length, swatches.length]);
 

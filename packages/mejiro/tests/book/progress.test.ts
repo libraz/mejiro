@@ -13,22 +13,22 @@ function at(chapterIndex: number, paragraphIndex: number, charIndex: number) {
 // Chapter 0 weighs 3 + 2 = 5, chapter 1 has no text and weighs 1, chapter 2 weighs 5: 11 in all.
 const BOOK = [chapter('あいう', 'えお'), chapter(), chapter('かきくけこ')];
 
-describe('createReadingProgress charCount', () => {
+describe('createReadingProgress weight', () => {
   it('sums paragraph lengths and counts an empty chapter as 1', () => {
-    expect(createReadingProgress(BOOK).charCount).toBe(11);
+    expect(createReadingProgress(BOOK).weight).toBe(11);
   });
 
   it('counts a chapter of empty paragraphs as 1', () => {
-    expect(createReadingProgress([chapter('', '')]).charCount).toBe(1);
+    expect(createReadingProgress([chapter('', '')]).weight).toBe(1);
   });
 
   it('is 0 for no chapters', () => {
-    expect(createReadingProgress([]).charCount).toBe(0);
+    expect(createReadingProgress([]).weight).toBe(0);
   });
 
   it('counts NFC code points: combining marks and surrogate pairs', () => {
-    expect(createReadingProgress([chapter('がき')]).charCount).toBe(2);
-    expect(createReadingProgress([chapter('a𠮷b')]).charCount).toBe(3);
+    expect(createReadingProgress([chapter('がき')]).weight).toBe(2);
+    expect(createReadingProgress([chapter('a𠮷b')]).weight).toBe(3);
   });
 });
 
@@ -122,7 +122,7 @@ describe('anchorAt', () => {
 
   it('round-trips through fractionAt on exact eighths', () => {
     const p = createReadingProgress([chapter('あいう', 'えお'), chapter('かきく')]);
-    expect(p.charCount).toBe(8);
+    expect(p.weight).toBe(8);
     for (let k = 0; k <= 8; k++) {
       expect(p.fractionAt(p.anchorAt(k / 8))).toBe(k / 8);
     }

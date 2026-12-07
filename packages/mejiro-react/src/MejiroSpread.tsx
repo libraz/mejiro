@@ -1,4 +1,9 @@
-import type { PageHeaderData, PageProgressionDirection } from '@libraz/mejiro';
+import type {
+  PageHeaderData,
+  PageProgressionDirection,
+  SelectionTrigger,
+  TurnDirection,
+} from '@libraz/mejiro';
 import type {
   AnchorRange,
   AnchorRect,
@@ -39,7 +44,6 @@ import { useI18n } from './i18n.js';
 import { MejiroImagePlaceholder } from './MejiroImagePlaceholder.js';
 import { MejiroPageView } from './MejiroPageView.js';
 import { MejiroSelectionLayer } from './MejiroSelectionLayer.js';
-import type { Annotation } from './useAnnotations.js';
 import { type MultiImageItem, overlayPageSide } from './useImageOverlay.js';
 import type { ResolvedSpreadMode } from './useSpread.js';
 
@@ -61,12 +65,21 @@ export type SelectionRect = AnchorRect & {
   live?: boolean;
 };
 
-/**
- * The part of an {@link Annotation} a reader needs to draw it as a highlight;
- * `id` makes it tappable, `note` is carried for the host.
- */
-export type ReaderAnnotation = Pick<Annotation, 'chapterIndex' | 'start' | 'end' | 'color'> &
-  Partial<Pick<Annotation, 'id' | 'note'>>;
+/** A reader-side highlight over a range of one chapter. */
+export interface ReaderAnnotation {
+  /** Identifier of the highlight; without one it is drawn but cannot be tapped. */
+  id?: string;
+  /** Note attached to the highlight; the reader's note editor opens with it. */
+  note?: string;
+  /** Zero-based index of the chapter the range lies in. */
+  chapterIndex: number;
+  /** Start of the highlighted range. */
+  start: InChapterAnchor;
+  /** End of the highlighted range. */
+  end: InChapterAnchor;
+  /** CSS colour of the highlight; the stylesheet's selection fill when absent. */
+  color?: string;
+}
 
 /** Props for {@link MejiroSpread}; other `div` attributes go to the root element. */
 export interface MejiroSpreadProps extends ComponentPropsWithoutRef<'div'> {
@@ -179,7 +192,7 @@ export interface MejiroSpreadProps extends ComponentPropsWithoutRef<'div'> {
    * are resolved by position with `tapZoneAt` rather than by the zone buttons.
    * @defaultValue 'press'
    */
-  selectionTrigger?: 'press' | 'long-press';
+  selectionTrigger?: SelectionTrigger;
   /**
    * Current selection. Together with {@link MejiroSpreadProps.layout}, draws a
    * handle at each end that drags only that end.
@@ -187,7 +200,11 @@ export interface MejiroSpreadProps extends ComponentPropsWithoutRef<'div'> {
   selection?: AnchorRange | null;
   /** Called once when a selection drag or a handle drag begins. */
   onSelectionStart?: () => void;
-  /** Called once when that drag ends, with the range it left, or `null` when empty. */
+  /**
+   * Called once when that drag ends, with the range it left, or `null` when
+   * empty. The range is in drag order, not reading order: after a backward
+   * drag, or a handle dragged past the other end, `end` lies before `start`.
+   */
   onSelectionEnd?: (range: AnchorRange | null) => void;
   /**
    * Called, instead of the tap zone action, when a tap lands inside a
@@ -212,7 +229,7 @@ export interface MejiroSpreadProps extends ComponentPropsWithoutRef<'div'> {
    * The direction follows {@link MejiroSpreadProps.pageProgressionDirection}:
    * with `'rtl'` a rightward swipe is `'next'`, with `'ltr'` a leftward one.
    */
-  onSwipe?: (direction: 'next' | 'prev') => void;
+  onSwipe?: (direction: TurnDirection) => void;
   /**
    * Called when the user taps the center area without swiping, and when a
    * tap zone assigned `'chrome'` is activated.

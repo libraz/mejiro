@@ -6,6 +6,7 @@ import type {
 } from '@libraz/mejiro/book';
 import type { EpubBook } from '@libraz/mejiro/epub';
 import { type MutableRefObject, type RefObject, useMemo, useRef } from 'react';
+import { resolveDebounceMs } from './persistence.js';
 import { type SurfaceLayoutSource, useSurfaceLayout } from './useSurfaceLayout.js';
 
 /** Options for {@link useChapterLayout}. */
@@ -18,7 +19,11 @@ export interface UseChapterLayoutOptions {
   surface: RefObject<HTMLElement | null>;
   /** Observe the surface element for size changes and re-flow. @defaultValue true */
   enableResize?: boolean;
-  /** Debounce window (ms) applied to size-triggered re-flows. @defaultValue 120 */
+  /**
+   * Debounce window (ms) applied to size-triggered re-flows. Negative and non-finite values fall back to the
+   * default.
+   * @defaultValue 120
+   */
   resizeDebounceMs?: number;
   /**
    * Resolver for page-geometry overrides forwarded to
@@ -147,6 +152,6 @@ export function useChapterLayout(
   return useSurfaceLayout(source, surface, {
     ...options,
     enableResize: options.enableResize ?? true,
-    resizeDebounceMs: options.resizeDebounceMs ?? 120,
+    resizeDebounceMs: resolveDebounceMs(options.resizeDebounceMs, 120),
   });
 }

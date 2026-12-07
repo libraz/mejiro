@@ -13,6 +13,7 @@ import {
   hydrateStorage,
   removeStorage,
   reportStorageError,
+  resolveDebounceMs,
   resolveDefaultStorage,
   storageWriteError,
 } from './persistence.js';
@@ -29,6 +30,7 @@ export interface UseReadingPositionOptions {
   /**
    * Debounce delay (ms): the latest value is written this long after the last
    * change. A pending write is flushed on page hide, key change and unmount.
+   * Negative and non-finite values fall back to the default.
    * @defaultValue 250
    */
   debounceMs?: number;
@@ -86,7 +88,8 @@ export interface UseReadingPositionReturn {
  * because a spread index does not survive reflow.
  */
 export function useReadingPosition(options: UseReadingPositionOptions): UseReadingPositionReturn {
-  const { key, debounceMs = 250 } = options;
+  const { key } = options;
+  const debounceMs = resolveDebounceMs(options.debounceMs, 250);
   const storage = options.storage ?? resolveDefaultStorage();
 
   const storageRef = useRef(storage);

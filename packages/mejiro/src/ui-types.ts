@@ -40,10 +40,24 @@ export type PageTurnEffect = 'curl' | 'slide' | 'fade' | 'none';
 /** Direction in which pages advance: `rtl` for right-bound (vertical) books, `ltr` otherwise. */
 export type PageProgressionDirection = 'rtl' | 'ltr';
 
+/** Which way a page turn goes: toward the following page or the preceding one. */
+export type TurnDirection = 'next' | 'prev';
+
+/** What starts a text selection: a press-and-drag, or a long press. */
+export type SelectionTrigger = 'press' | 'long-press';
+
+/** Shortest interval of automatic page turning, in seconds; a shorter one keeps it off. */
+export const AUTO_TURN_MIN_SECONDS = 3;
+/** Longest interval of automatic page turning, in seconds; a longer one counts as this. */
+export const AUTO_TURN_MAX_SECONDS = 120;
+
 /** Paper surface texture drawn behind the text. */
 export type PaperTexture = 'grain' | 'laid' | 'none';
 
-/** Appearance settings a reader can change; every field falls back to the theme when absent. */
+/**
+ * Appearance settings a reader can change. An absent color follows the theme;
+ * every other field falls back to its `@defaultValue`.
+ */
 export interface MejiroReaderPreferences {
   /** Page turn animation. @defaultValue 'fade' */
   turnEffect?: PageTurnEffect;
@@ -54,20 +68,21 @@ export interface MejiroReaderPreferences {
   /** Paper surface texture. @defaultValue 'grain' */
   paperTexture?: PaperTexture;
   /**
-   * Seconds between automatic page turns, from 3 to 120; larger values are treated as 120.
-   * `null`, absent, or a value below 3 turns automatic page turning off.
+   * Seconds between automatic page turns, from {@link AUTO_TURN_MIN_SECONDS} to {@link AUTO_TURN_MAX_SECONDS};
+   * larger values are treated as the maximum. `null`, absent, or a value below the minimum turns automatic page
+   * turning off.
    * @defaultValue null
    */
   autoTurnSeconds?: number | null;
 }
 
-/** Page margins in pixels. */
+/** Page padding in pixels: the space between the page edge and the text. */
 export interface PagePadding {
-  /** Left and right margin. */
+  /** Horizontal padding on each side. */
   paddingX: number;
-  /** Top margin. */
+  /** Padding at the top. */
   paddingY: number;
-  /** Bottom margin. */
+  /** Padding at the bottom. */
   paddingBottom: number;
 }
 
@@ -79,7 +94,7 @@ export interface SelectionMenuItem {
   label: string;
 }
 
-/** Rectangle a floating menu is anchored to, in the local coordinates of the page element. */
+/** Rectangle a floating menu points at, in the local coordinates of the element the menu is positioned in. */
 export interface MenuAnchorRect {
   /** Distance from the left edge. */
   left: number;
@@ -91,7 +106,7 @@ export interface MenuAnchorRect {
   height: number;
 }
 
-/** Half-open range of reading anchors. */
+/** Half-open range of reading anchors; `start` and `end` lie in the same chapter, in reading order. */
 export interface ReadingAnchorRange {
   /** First position of the range (inclusive). */
   start: ReadingAnchor;
@@ -108,7 +123,7 @@ export interface ReaderSelection {
 }
 
 /** Ids of the built-in selection menu actions; a host action may not reuse them. */
-export const SELECTION_ACTION_IDS = ['highlight', 'note', 'copy', 'find', 'remove'] as const;
+export const SELECTION_ACTION_IDS = ['highlight', 'note', 'copy', 'search', 'remove'] as const;
 
 /** Highlight colors offered by default, as CSS color strings. */
 export const DEFAULT_HIGHLIGHT_COLORS: readonly string[] = Object.freeze([

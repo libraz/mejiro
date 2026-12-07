@@ -22,7 +22,11 @@ export const MejiroNoteEditor = defineComponent({
     'note-save': (_note: string) => true,
     /** Cancel or Escape; the edit is dropped. */
     cancel: () => true,
-    /** The remove button was chosen; it is drawn only when this event has a listener. */
+    /**
+     * The delete button was chosen; it is drawn only when this event has a
+     * listener. It is meant to delete the highlight the note belongs to; to
+     * clear only the note, save an empty text.
+     */
     remove: () => true,
   },
   setup(props, { emit }) {

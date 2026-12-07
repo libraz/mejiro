@@ -1,4 +1,9 @@
-import type { PageHeaderData, PageProgressionDirection } from '@libraz/mejiro';
+import type {
+  PageHeaderData,
+  PageProgressionDirection,
+  SelectionTrigger,
+  TurnDirection,
+} from '@libraz/mejiro';
 import type {
   AnchorRange,
   AnchorRect,
@@ -60,7 +65,7 @@ export interface SelectionRect extends AnchorRect {
 export interface ReaderAnnotation {
   /** Identifier of the highlight; without one it is drawn but cannot be tapped. */
   id?: string;
-  /** Note attached to the highlight, carried for the host. */
+  /** Note attached to the highlight; the reader's note editor opens with it. */
   note?: string;
   /** Zero-based index of the chapter the range lies in. */
   chapterIndex: number;
@@ -277,7 +282,7 @@ export const MejiroSpread = defineComponent({
      * @defaultValue 'press'
      */
     selectionTrigger: {
-      type: String as PropType<'press' | 'long-press'>,
+      type: String as PropType<SelectionTrigger>,
       default: 'press',
     },
     /**
@@ -301,12 +306,16 @@ export const MejiroSpread = defineComponent({
     'update:selection': (_range: AnchorRange | null) => true,
     /** A selection drag or a handle drag began. */
     'selection-start': () => true,
-    /** That drag ended, with the range it left, or `null` when empty. */
+    /**
+     * That drag ended, with the range it left, or `null` when empty. The range
+     * is in drag order, not reading order: after a backward drag, or a handle
+     * dragged past the other end, `end` lies before `start`.
+     */
     'selection-end': (_range: AnchorRange | null) => true,
     /** A tap landed inside a `selectionRects` entry that carries an `id`; replaces the tap zone action. */
     'highlight-select': (_id: string) => true,
     /** A horizontal swipe over the spread. */
-    swipe: (_direction: 'next' | 'prev') => true,
+    swipe: (_direction: TurnDirection) => true,
     /** A tap on the surface that hit no control, or a tap zone assigned `'chrome'` was activated. */
     'surface-tap': () => true,
   },

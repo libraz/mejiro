@@ -58,13 +58,13 @@ export const MejiroAnnotationList = defineComponent({
               h(
                 'div',
                 { key: 'empty', class: 'mejiro-reader-list-empty', role: 'status' },
-                m.notesEmpty,
+                m.annotationsEmpty,
               ),
             ]
           : [
               h(
                 'ul',
-                { key: 'list', 'aria-label': m.notesTitle },
+                { key: 'list', 'aria-label': m.annotationsTitle },
                 rows.value.map(({ annotation, title, excerpt }) =>
                   h('li', { key: annotation.id, class: 'mejiro-reader-list-item' }, [
                     h(

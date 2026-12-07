@@ -102,7 +102,7 @@ describe('MejiroReader (React) — header and sheets', () => {
     for (const label of [
       enMessages.bookmarksButton,
       enMessages.searchButton,
-      enMessages.notesButton,
+      enMessages.annotationsButton,
     ]) {
       expect(button(header, label)).toBeTruthy();
     }
@@ -115,7 +115,7 @@ describe('MejiroReader (React) — header and sheets', () => {
 
     expect(button(header, enMessages.searchButton)).toBeTruthy();
     expect(() => button(header, enMessages.bookmarksButton)).toThrow();
-    expect(() => button(header, enMessages.notesButton)).toThrow();
+    expect(() => button(header, enMessages.annotationsButton)).toThrow();
   });
 
   it('shows one sheet at a time and closes it from its button, the close button and Escape', async () => {
@@ -138,12 +138,12 @@ describe('MejiroReader (React) — header and sheets', () => {
     fireEvent.click(button(header, enMessages.searchButton));
     expect(sheets(container)).toHaveLength(0);
 
-    fireEvent.click(button(header, enMessages.notesButton));
-    expect(sheets(container)[0].getAttribute('aria-label')).toBe(enMessages.notesTitle);
+    fireEvent.click(button(header, enMessages.annotationsButton));
+    expect(sheets(container)[0].getAttribute('aria-label')).toBe(enMessages.annotationsTitle);
     fireEvent.keyDown(rootOf(container), { key: 'Escape' });
     expect(sheets(container)).toHaveLength(0);
 
-    fireEvent.click(button(header, enMessages.notesButton));
+    fireEvent.click(button(header, enMessages.annotationsButton));
     const close = sheets(container)[0].querySelector(
       `button[aria-label="${enMessages.closePanel}"]`,
     ) as HTMLButtonElement;
@@ -330,7 +330,7 @@ describe('MejiroReader (React) — highlight and note list', () => {
       />,
     );
     await ready(container);
-    fireEvent.click(button(container, enMessages.notesButton));
+    fireEvent.click(button(container, enMessages.annotationsButton));
     const sheet = sheets(container)[0];
 
     expect(sheet.querySelectorAll('.mejiro-reader-list-item')).toHaveLength(1);

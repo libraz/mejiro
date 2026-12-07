@@ -53,12 +53,19 @@ export function verticalLineWidth(containerHeight: number, fontSize: number): nu
 export const MAX_LETTER_SPACING = 0.5;
 
 /**
- * @internal Resolves a letter spacing in em: a finite number clamped to
- * [0, {@link MAX_LETTER_SPACING}], anything else 0.
+ * @internal Checks a letter spacing in em; `undefined` is 0.
+ *
+ * @throws TypeError when `value` is not a number.
+ * @throws RangeError when `value` is not finite or lies outside [0, {@link MAX_LETTER_SPACING}].
  */
 export function resolveLetterSpacing(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
-  return Math.min(Math.max(value, 0), MAX_LETTER_SPACING);
+  if (value === undefined) return 0;
+  if (typeof value !== 'number') throw new TypeError('letterSpacing must be a number.');
+  if (!(Number.isFinite(value) && value >= 0 && value <= MAX_LETTER_SPACING)) {
+    throw new RangeError(`letterSpacing must be a finite number from 0 to 0.5, got ${value}.`);
+  }
+  // `+ 0` folds -0 into 0.
+  return value + 0;
 }
 
 /** @internal Advances and tate-chu-yoko spans with a letter spacing applied. */
@@ -220,9 +227,10 @@ function rubyTextOf(annotations: readonly InlineAnnotation[]): string {
  * loaded-font set survive between calls.
  *
  * @param options - See {@link LayoutTextOptions}.
- * @throws TypeError when `fontFamily` is empty, or `kinsoku` is not a built-in mode.
- * @throws RangeError when `fontSize` is not a positive finite number, or
- *   `kinsoku` names an unknown mode.
+ * @throws TypeError when `fontFamily` is empty, `kinsoku` is not a built-in mode,
+ *   or `letterSpacing` is given but not a number.
+ * @throws RangeError when `fontSize` is not a positive finite number,
+ *   `kinsoku` names an unknown mode, or `letterSpacing` is not finite or lies outside [0, 0.5].
  * @throws MejiroError `environment-unsupported` when no canvas is available to measure with.
  * @see {@link LayoutOptions}
  */
@@ -368,9 +376,10 @@ export class MejiroBrowser {
    *
    * @param options - Layout options including text, font, and line width.
    * @throws TypeError when no font family (or an empty one) or no font size is
-   *   given and no defaults were configured, or `kinsoku` is not a built-in mode.
-   * @throws RangeError when the font size is not a positive finite number, or
-   *   `kinsoku` names an unknown mode.
+   *   given and no defaults were configured, `kinsoku` is not a built-in mode,
+   *   or `letterSpacing` is given but not a number.
+   * @throws RangeError when the font size is not a positive finite number,
+   *   `kinsoku` names an unknown mode, or `letterSpacing` is not finite or lies outside [0, 0.5].
    * @throws MejiroError `font-unavailable` when `strictFontCheck` is enabled and
    *   the requested family measures like the host's default font, i.e. it
    *   silently fell back. Without `strictFontCheck`, a font that fails to load

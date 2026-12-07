@@ -11,7 +11,7 @@ import {
 } from '@libraz/mejiro/epub';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toError } from './errors.js';
-import { mergeDefined, uniqueChapterId } from './persistence.js';
+import { mergeDefined, resolveDebounceMs, uniqueChapterId } from './persistence.js';
 import { useRequestToken } from './useRequestToken.js';
 
 /** Options for {@link useEpubProject}. */
@@ -27,7 +27,10 @@ export interface UseEpubProjectOptions {
    * {@link UseEpubProjectOptions.defaultChapterBody}.
    */
   initialChapters?: readonly ManuscriptChapter[];
-  /** Preview rebuild debounce in milliseconds. @defaultValue 250 */
+  /**
+   * Preview rebuild debounce in milliseconds. Negative and non-finite values fall back to the default.
+   * @defaultValue 250
+   */
   debounceMs?: number;
   /**
    * Cover on mount. Pass `{ url, mediaType }` to keep the bytes remote until
@@ -207,6 +210,7 @@ export function useEpubProject(options: UseEpubProjectOptions = {}): UseEpubProj
     const token = previewRequest.begin();
     const controller = new AbortController();
     setPreviewing(true);
+    const delayMs = resolveDebounceMs(options.debounceMs, 250);
     const timer = setTimeout(() => {
       void (async () => {
         try {
@@ -224,7 +228,7 @@ export function useEpubProject(options: UseEpubProjectOptions = {}): UseEpubProj
           if (previewRequest.isCurrent(token)) setPreviewing(false);
         }
       })();
-    }, options.debounceMs ?? 250);
+    }, delayMs);
     return () => {
       previewRequest.invalidate();
       clearTimeout(timer);

@@ -1,9 +1,20 @@
 import { normalizeText } from '../text.js';
 import type { ChapterSource } from '../types.js';
 import type { AnchorRange, InChapterAnchor } from './anchor.js';
+import { countOption } from './search.js';
 
 /** Default length of {@link excerptAt}, in code points. */
 const DEFAULT_EXCERPT_LENGTH = 30;
+
+/** Options of {@link excerptAt}. */
+export interface ExcerptOptions {
+  /**
+   * Code points in the whole excerpt, rounded down; it must be at least `0`,
+   * and `Infinity` reaches the paragraph end.
+   * @defaultValue 30
+   */
+  length?: number;
+}
 
 /** A position resolved against the chapter's paragraphs. */
 interface ResolvedAnchor {
@@ -69,17 +80,18 @@ export function textOfRange(chapter: ChapterSource, range: AnchorRange): string 
  *
  * @param chapter - The chapter the anchor belongs to.
  * @param anchor - Start position; out-of-range parts snap to the nearest edge of the chapter.
- * @param length - Number of code points to take, rounded down and at least 0; non-finite is 30.
+ * @param options - See {@link ExcerptOptions}.
  * @returns The excerpt, or an empty string at the end of a paragraph or in a chapter without paragraphs.
+ * @throws RangeError If `length` is below 0 or NaN.
  */
 export function excerptAt(
   chapter: ChapterSource,
   anchor: InChapterAnchor,
-  length: number = DEFAULT_EXCERPT_LENGTH,
+  options: ExcerptOptions = {},
 ): string {
+  const count = countOption(options.length, 0, DEFAULT_EXCERPT_LENGTH, 'excerptAt: length');
   const paragraphs = codePointsOf(chapter);
   if (paragraphs.length === 0) return '';
-  const count = Number.isFinite(length) ? Math.max(0, Math.floor(length)) : DEFAULT_EXCERPT_LENGTH;
   const { paragraph, char } = resolve(paragraphs, anchor);
   return paragraphs[paragraph].slice(char, char + count).join('');
 }

@@ -39,7 +39,7 @@ describe('MejiroAnnotationList (Vue)', () => {
       props: { annotations: [], epub: epub() },
     });
     expect(container.querySelector('.mejiro-reader-list-empty')?.textContent).toBe(
-      enMessages.notesEmpty,
+      enMessages.annotationsEmpty,
     );
     expect(container.querySelector('.mejiro-reader-list-item')).toBeNull();
   });
@@ -136,7 +136,7 @@ describe('MejiroAnnotationList (Vue)', () => {
     });
     const { container, getByRole } = render(Wrapped);
     expect(container.querySelector('.mejiro-reader-list-empty')?.textContent).toBe(
-      jaMessages.notesEmpty,
+      jaMessages.annotationsEmpty,
     );
     expect(getByRole('button', { name: jaMessages.annotationRemove })).toBeTruthy();
   });

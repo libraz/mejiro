@@ -12,11 +12,21 @@ export interface MenuPosition {
 }
 
 /** Width and height of a box, in CSS pixels. */
-export interface MenuBoxSize {
+export interface BoxSize {
   /** Width of the box. */
   width: number;
   /** Height of the box. */
   height: number;
+}
+
+/** Input of {@link placeMenu}. */
+export interface PlaceMenuInput {
+  /** Rectangle the menu points at, in the parent's local coordinates. */
+  anchor: MenuAnchorRect;
+  /** Measured size of the menu. */
+  menu: BoxSize;
+  /** Size of the element the menu is positioned in; infinite sides are not clamped. */
+  parent: BoxSize;
 }
 
 /**
@@ -24,16 +34,11 @@ export interface MenuBoxSize {
  * the anchor when it fits there, otherwise below; centred on the anchor and
  * kept inside the parent.
  *
- * @param anchor - Rectangle the menu points at, in the parent's local coordinates.
- * @param menu - Measured size of the menu.
- * @param parent - Size of the element the menu is positioned in; infinite sides are not clamped.
+ * @param input - The anchor rectangle, the menu size and the parent size.
  * @returns The menu's `left` and `top` offsets in the parent's local coordinates.
  */
-export function placeMenu(
-  anchor: MenuAnchorRect,
-  menu: MenuBoxSize,
-  parent: MenuBoxSize,
-): MenuPosition {
+export function placeMenu(input: PlaceMenuInput): MenuPosition {
+  const { anchor, menu, parent } = input;
   const above = anchor.top - MENU_GAP_PX - menu.height;
   const top = above >= 0 ? above : anchor.top + anchor.height + MENU_GAP_PX;
   const left = anchor.left + anchor.width / 2 - menu.width / 2;

@@ -2,7 +2,7 @@ import type { BookOptions, BookOptionsPatch } from '@libraz/mejiro/book';
 import { MejiroBook } from '@libraz/mejiro/book';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toError } from './errors.js';
-import { mergeDefined } from './persistence.js';
+import { mergeDefined, resolveDebounceMs } from './persistence.js';
 
 /** Options for {@link useMejiroBook}. */
 export interface UseMejiroBookOptions {
@@ -11,7 +11,8 @@ export interface UseMejiroBookOptions {
    * {@link MejiroBook}. The exposed snapshot is always updated synchronously so
    * controlled settings UI stays responsive; only the book application — and the
    * font load it may trigger — is debounced, so dragging a continuous control
-   * results in a single re-measurement. `0` applies immediately.
+   * results in a single re-measurement. `0` applies immediately. Negative and
+   * non-finite values fall back to the default.
    * @defaultValue 0
    */
   debounceMs?: number;
@@ -144,7 +145,7 @@ export function useMejiroBook(
         pending.waiters.push({ resolve, reject });
       });
       if (pending.timer) clearTimeout(pending.timer);
-      const debounceMs = hookOptionsRef.current.debounceMs ?? 0;
+      const debounceMs = resolveDebounceMs(hookOptionsRef.current.debounceMs, 0);
       if (debounceMs > 0) {
         pending.timer = setTimeout(() => {
           pending.timer = null;

@@ -113,7 +113,7 @@ export interface UseSpreadReturn {
    * there; the current index gives the spread on screen. `null` without a
    * layout, or for an index that is not an integer in `[0, count − 1]`.
    */
-  peek: (index: number) => SpreadView | null;
+  viewAt: (index: number) => SpreadView | null;
   /** Re-read `spread` from the layout at the current index (after `setImages`, for example). */
   refresh: () => void;
 }
@@ -332,7 +332,7 @@ export function useSpread(
     return firstTextAnchorFrom(l, firstPageOf(at, single.value));
   }
 
-  function peek(at: number): SpreadView | null {
+  function viewAt(at: number): SpreadView | null {
     const l = currentLayout();
     if (!(l && Number.isInteger(at))) return null;
     if (at < 0 || at >= navigationCount(l.pageCount, single.value)) return null;
@@ -405,7 +405,7 @@ export function useSpread(
     goTo,
     indexOfPage,
     anchorAt,
-    peek,
+    viewAt,
     refresh,
   };
 }

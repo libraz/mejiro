@@ -8,13 +8,12 @@ import {
   shouldCommitTurn,
   TURN_BOUNDARY_SWIPE_PX,
   TURN_COMMIT_PROGRESS,
-  type TurnDirection,
   type TurnFrame,
   turnDirectionOfDrag,
   turnFrame,
   turnProgressOfDrag,
 } from '../../src/render/page-turn.js';
-import { resolvePageProgressionDirection } from '../../src/ui-types.js';
+import { resolvePageProgressionDirection, type TurnDirection } from '../../src/ui-types.js';
 
 describe('constants', () => {
   it('pins the drag thresholds', () => {
@@ -44,8 +43,13 @@ describe('resolveTurnEffect', () => {
     ['slide', true, 'none'],
     ['fade', true, 'fade'],
     ['none', true, 'none'],
-  ] as const)('%s with reducedMotion=%s -> %s', (effect, reduced, expected) => {
-    expect(resolveTurnEffect(effect, reduced)).toBe(expected);
+  ] as const)('%s with reducedMotion=%s -> %s', (effect, reducedMotion, expected) => {
+    expect(resolveTurnEffect(effect, { reducedMotion })).toBe(expected);
+  });
+
+  it('keeps the effect when reducedMotion is omitted', () => {
+    expect(resolveTurnEffect('curl')).toBe('curl');
+    expect(resolveTurnEffect('slide', {})).toBe('slide');
   });
 });
 
@@ -84,42 +88,47 @@ describe('turnProgressOfDrag', () => {
 
 describe('shouldCommitTurn', () => {
   // Flick: |velocity| >= 0.4 px/ms and |travel| >= 24 px; the sign of velocity decides.
-  // Otherwise progress >= 0.2 decides.
+  // Otherwise progress, travel / layerWidth clamped to 0..1, decides at 0.2.
   it.each([
     // Slow releases: progress alone.
-    [0, 0, 0, false],
-    [0.19, 40, 0, false],
-    [0.2, 40, 0, true],
-    [1, 200, 0.39, true],
-    [0.19, 40, 0.39, false],
-    [0.19, 40, -0.39, false],
-    [0.5, 100, -0.39, true],
+    [0, 200, 0, false],
+    [38, 200, 0, false],
+    [40, 200, 0, true],
+    [200, 200, 0.39, true],
+    [38, 200, 0.39, false],
+    [38, 200, -0.39, false],
+    [100, 200, -0.39, true],
     // Flicks decided by direction, whatever the progress.
-    [0.05, 24, 0.4, true],
-    [0.05, 24, 1, true],
-    [0.9, 24, -0.4, false],
-    [0.9, 200, -1, false],
-    [0.05, -24, -0.4, false],
-    [0.05, -24, 0.4, true],
+    [24, 480, 0.4, true],
+    [24, 480, 1, true],
+    [24, 26, -0.4, false],
+    [200, 200, -1, false],
+    [-24, 480, -0.4, false],
+    [-24, 480, 0.4, true],
     // Too short for a flick: falls back to progress.
-    [0.05, 23, 0.4, false],
-    [0.05, 23.9, 1, false],
-    [0.3, 23, -0.4, true],
-    [0.3, 0, -1, true],
+    [23, 460, 0.4, false],
+    [23.9, 478, 1, false],
+    [23, 76, -0.4, true],
+    [20, 66, -1, true],
     // Progress outside 0..1 is clamped.
-    [1.5, 0, 0, true],
-    [-1, 0, 0, false],
+    [300, 200, 0, true],
+    [-200, 200, 0, false],
+    // A layer with no width has no progress.
+    [100, 0, 0, false],
     // Non-finite input cancels.
-    [Number.NaN, 24, 0.4, false],
-    [0.9, Number.NaN, 0.4, false],
-    [0.9, 24, Number.NaN, false],
-    [Number.POSITIVE_INFINITY, 24, 0, false],
-    [0.9, Number.POSITIVE_INFINITY, 0.4, false],
-    [0.9, 24, Number.POSITIVE_INFINITY, false],
-  ])('progress %s travel %s velocity %s -> %s', (progress, travel, velocity, expected) => {
-    expect(shouldCommitTurn({ progress, travel, velocity })).toBe(expected);
+    [Number.NaN, 200, 0.4, false],
+    [24, Number.NaN, 0.4, false],
+    [24, 200, Number.NaN, false],
+    [Number.POSITIVE_INFINITY, 200, 0.4, false],
+    [24, Number.POSITIVE_INFINITY, 0, false],
+    [24, 200, Number.POSITIVE_INFINITY, false],
+  ])('travel %s over %s velocity %s -> %s', (travel, layerWidth, velocity, expected) => {
+    expect(shouldCommitTurn({ travel, layerWidth, velocity })).toBe(expected);
   });
 });
+
+/** The offsets of a frame, without its direction. */
+type Offsets = Omit<TurnFrame, 'direction'>;
 
 function frame(
   sheetOuterX: number,
@@ -128,14 +137,14 @@ function frame(
   flapInnerX: number,
   shadowX: number,
   shade: number,
-): TurnFrame {
+): Offsets {
   return { sheetOuterX, sheetInnerX, flapOuterX, flapInnerX, shadowX, shade };
 }
 
-/** Hand-derived rtl frame for a page span of 100 at fold progress `q`. */
+/** Hand-derived rtl offsets for a page width of 100 at fold progress `q`. */
 interface BaseRow {
   q: number;
-  frame: TurnFrame;
+  frame: Offsets;
 }
 
 // Curl, single page: L = S = 100. m = 100q; flap inner = m - 100.
@@ -163,7 +172,7 @@ const SLIDE_DOUBLE: readonly BaseRow[] = [
 ];
 
 /** Mirrors every X offset for ltr; `+ 0` keeps zero positive. */
-function mirror(f: TurnFrame): TurnFrame {
+function mirror(f: Offsets): Offsets {
   return {
     sheetOuterX: -f.sheetOuterX + 0,
     sheetInnerX: -f.sheetInnerX + 0,
@@ -195,16 +204,16 @@ describe('turnFrame', () => {
           it(`${group.name}, ${direction}, ${pageProgressionDirection}, p=${progress}`, () => {
             const row = group.rows.find((r) => r.q === Q_AT[direction][progress]);
             if (!row) throw new Error('missing row');
-            const expected = pageProgressionDirection === 'rtl' ? row.frame : mirror(row.frame);
+            const offsets = pageProgressionDirection === 'rtl' ? row.frame : mirror(row.frame);
             const actual = turnFrame({
               effect: group.effect,
               direction,
               pageProgressionDirection,
               progress,
-              span: 100,
+              pageWidth: 100,
               layerWidth: group.layerWidth,
             });
-            expect(actual).toEqual(expected);
+            expect(actual).toEqual({ ...offsets, direction });
           });
         }
       }
@@ -216,7 +225,7 @@ describe('turnFrame', () => {
     direction: 'next',
     pageProgressionDirection: 'rtl',
     progress: 0.5,
-    span: 100,
+    pageWidth: 100,
     layerWidth: 100,
   } as const;
 
@@ -233,16 +242,24 @@ describe('turnFrame', () => {
   });
 
   it.each([
-    ['zero span', { span: 0 }],
-    ['negative span', { span: -100 }],
-    ['NaN span', { span: Number.NaN }],
-    ['infinite span', { span: Number.POSITIVE_INFINITY }],
+    ['zero page width', { pageWidth: 0 }],
+    ['negative page width', { pageWidth: -100 }],
+    ['NaN page width', { pageWidth: Number.NaN }],
+    ['infinite page width', { pageWidth: Number.POSITIVE_INFINITY }],
     ['NaN progress', { progress: Number.NaN }],
     ['infinite progress', { progress: Number.POSITIVE_INFINITY }],
     ['NaN layer width', { layerWidth: Number.NaN }],
     ['infinite layer width', { layerWidth: Number.POSITIVE_INFINITY }],
   ])('returns an all-zero frame for %s', (_name, patch) => {
-    expect(turnFrame({ ...base, ...patch })).toEqual(frame(0, 0, 0, 0, 0, 0));
+    expect(turnFrame({ ...base, ...patch })).toEqual({
+      ...frame(0, 0, 0, 0, 0, 0),
+      direction: 'next',
+    });
+  });
+
+  it('carries the direction of the turn', () => {
+    expect(turnFrame({ ...base, direction: 'prev' }).direction).toBe('prev');
+    expect(turnFrame({ ...base, direction: 'prev', pageWidth: 0 }).direction).toBe('prev');
   });
 
   it('clamps progress to 0..1', () => {
@@ -252,7 +269,8 @@ describe('turnFrame', () => {
 });
 
 describe('applyTurnFrame', () => {
-  const FRAME = frame(30, -30, 30, -70, 30, 0.5);
+  const NEXT: TurnFrame = { ...frame(30, -30, 30, -70, 30, 0.5), direction: 'next' };
+  const PREV: TurnFrame = { ...NEXT, direction: 'prev' };
 
   function buildLayer(): HTMLElement {
     const layer = document.createElement('div');
@@ -274,7 +292,7 @@ describe('applyTurnFrame', () => {
 
   it('moves current for next and leaves destination alone', () => {
     const layer = buildLayer();
-    applyTurnFrame(layer, FRAME, 'next');
+    applyTurnFrame(layer, NEXT);
     expect(el(layer, '.mejiro-turn-current').style.transform).toBe('translate3d(30px, 0, 0)');
     expect(el(layer, '.mejiro-turn-current-inner').style.transform).toBe(
       'translate3d(-30px, 0, 0)',
@@ -289,7 +307,7 @@ describe('applyTurnFrame', () => {
 
   it('moves destination for prev and leaves current alone', () => {
     const layer = buildLayer();
-    applyTurnFrame(layer, FRAME, 'prev');
+    applyTurnFrame(layer, PREV);
     expect(el(layer, '.mejiro-turn-destination').style.transform).toBe('translate3d(30px, 0, 0)');
     expect(el(layer, '.mejiro-turn-destination-inner').style.transform).toBe(
       'translate3d(-30px, 0, 0)',
@@ -300,8 +318,8 @@ describe('applyTurnFrame', () => {
 
   it('removes the inline styles for a null frame', () => {
     const layer = buildLayer();
-    applyTurnFrame(layer, FRAME, 'next');
-    applyTurnFrame(layer, null, 'next');
+    applyTurnFrame(layer, NEXT);
+    applyTurnFrame(layer, null);
     for (const node of layer.querySelectorAll<HTMLElement>('*')) {
       expect(node.style.transform).toBe('');
       expect(node.style.opacity).toBe('');
@@ -311,8 +329,8 @@ describe('applyTurnFrame', () => {
   it('does nothing for missing elements', () => {
     const layer = document.createElement('div');
     layer.innerHTML = '<div class="mejiro-turn-current"></div>';
-    expect(() => applyTurnFrame(layer, FRAME, 'prev')).not.toThrow();
-    expect(() => applyTurnFrame(layer, null, 'prev')).not.toThrow();
+    expect(() => applyTurnFrame(layer, PREV)).not.toThrow();
+    expect(() => applyTurnFrame(layer, null)).not.toThrow();
     expect(el(layer, '.mejiro-turn-current').style.transform).toBe('');
   });
 });

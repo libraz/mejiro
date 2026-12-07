@@ -172,7 +172,8 @@ interface PersistedAnnotations {
  * `paragraph` without `Index`), and a bare annotation array — the shape a host gets from stringifying the list
  * itself, e.g. when mirroring annotations to a server. Entries that are not
  * well-formed annotations, whose `end` precedes `start`, or whose `id` repeats
- * an earlier entry's are dropped.
+ * an earlier entry's are dropped. A well-formed entry keeps fields the
+ * type does not define.
  *
  * @param raw - The stored string, or `null` when nothing was stored.
  * @returns The annotations; an empty list when nothing was stored; and `null`
@@ -336,8 +337,12 @@ export interface Bookmark {
   createdAt?: number;
 }
 
-/** Input accepted when adding a bookmark; the store fills in `id` and `createdAt`. */
-export type BookmarkInput = Omit<Bookmark, 'id' | 'createdAt'>;
+/**
+ * Input accepted when adding a bookmark: every {@link Bookmark} field, with
+ * `id` and `createdAt` optional so the store can fill them in.
+ */
+export type BookmarkInput = Omit<Bookmark, 'id' | 'createdAt'> &
+  Partial<Pick<Bookmark, 'id' | 'createdAt'>>;
 
 /** Fields to change on an existing bookmark; the `id` cannot be patched. */
 export type BookmarkPatch = Partial<Omit<Bookmark, 'id'>>;
@@ -354,8 +359,8 @@ interface PersistedBookmarks {
  *
  * Accepts the versioned envelope written by {@link serializeBookmarks} and a
  * bare bookmark array. Entries that are not well-formed bookmarks or whose `id`
- * repeats an earlier entry's are dropped, and fields the type does not define
- * are not kept.
+ * repeats an earlier entry's are dropped. A well-formed entry keeps fields the
+ * type does not define.
  *
  * @param raw - The stored string, or `null` when nothing was stored.
  * @returns The bookmarks; an empty list when nothing was stored; and `null`
@@ -376,25 +381,14 @@ export function parseBookmarks(raw: string | null): Bookmark[] | null {
   return parsed.version === BOOKMARKS_VERSION ? validBookmarks(parsed.bookmarks) : null;
 }
 
-/** Keeps well-formed entries, the first one per id, with only the defined fields. */
+/** Keeps well-formed entries, the first one per id. */
 function validBookmarks(entries: readonly unknown[]): Bookmark[] {
   const seen = new Set<string>();
-  const result: Bookmark[] = [];
-  for (const entry of entries) {
-    if (!isBookmark(entry) || seen.has(entry.id)) continue;
+  return entries.filter((entry): entry is Bookmark => {
+    if (!isBookmark(entry) || seen.has(entry.id)) return false;
     seen.add(entry.id);
-    const { id, chapterIndex, paragraphIndex, charIndex, label, excerpt, createdAt } = entry;
-    result.push({
-      id,
-      chapterIndex,
-      paragraphIndex,
-      charIndex,
-      ...(label !== undefined && { label }),
-      ...(excerpt !== undefined && { excerpt }),
-      ...(createdAt !== undefined && { createdAt }),
-    });
-  }
-  return result;
+    return true;
+  });
 }
 
 function isBookmark(value: unknown): value is Bookmark {

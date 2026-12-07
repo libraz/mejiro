@@ -48,6 +48,7 @@ export declare class MejiroError extends Error {
   constructor(code: string, message: string, options?: { cause?: unknown });
 }
 export type ManuscriptChapter = any;
+export type MejiroStorage = any;
 export type MejiroBook = any;
 export type EpubBook = any;
 export type ManuscriptDialect = any;
@@ -62,7 +63,7 @@ const hooks = [
 ];
 
 /** Local modules the hooks import, copied alongside them so the probe compiles whole. */
-const supportFiles = ['useSurfaceLayout.ts', 'useRequestToken.ts', 'errors.ts'];
+const supportFiles = ['useSurfaceLayout.ts', 'useRequestToken.ts', 'errors.ts', 'persistence.ts'];
 
 describe('pendingRestore recipe under @types/react@18', () => {
   it('accepts assignment to pendingRestore.current', async () => {

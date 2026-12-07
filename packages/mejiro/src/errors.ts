@@ -12,8 +12,8 @@
  * - `epub-unsupported-content` — an edited chapter holds content the exporter
  *   cannot write back without losing it.
  * - `dom-unavailable` — `DOMParser` or another required DOM API is missing.
- * - `environment-unsupported` — `createImageBitmap`, canvas or the FontFace API
- *   is missing.
+ * - `environment-unsupported` — a required browser API is missing:
+ *   `createImageBitmap`, canvas, the FontFace API, `speechSynthesis` or the Clipboard API.
  * - `font-unavailable` — the requested font is not available, or the canvas
  *   rejected the font specification.
  * - `font-load-failed` — loading a font face failed.
@@ -29,6 +29,8 @@
  * - `storage-corrupt` — the stored data could not be read back.
  * - `snapshot-invalid` — a chapter layout snapshot is malformed or of an unknown version.
  * - `regex-unsafe` — a search pattern was rejected as unsafe to evaluate.
+ * - `speech-failed` — speech synthesis failed to speak an utterance.
+ * - `clipboard-failed` — the clipboard refused a write.
  */
 export type MejiroErrorCode =
   | 'epub-invalid-archive'
@@ -51,7 +53,9 @@ export type MejiroErrorCode =
   | 'storage-write-failed'
   | 'storage-corrupt'
   | 'snapshot-invalid'
-  | 'regex-unsafe';
+  | 'regex-unsafe'
+  | 'speech-failed'
+  | 'clipboard-failed';
 
 /**
  * A failure raised by mejiro that is not a programming error.

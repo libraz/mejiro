@@ -217,11 +217,11 @@ export interface MejiroMessages {
   /** Number of search results. Template: `{count}` — the number of matches. */
   readonly searchResultCount: string;
   /** Label of the control that opens the list of highlights and notes. */
-  readonly notesButton: string;
+  readonly annotationsButton: string;
   /** Heading of the list of highlights and notes. */
-  readonly notesTitle: string;
+  readonly annotationsTitle: string;
   /** Shown in the list of highlights and notes when there are none. */
-  readonly notesEmpty: string;
+  readonly annotationsEmpty: string;
   /** Accessible name of the control that deletes a highlight or note. */
   readonly annotationRemove: string;
   /** Selection menu item that highlights the selected text. */
@@ -231,7 +231,7 @@ export interface MejiroMessages {
   /** Selection menu item that copies the selected text. */
   readonly selectionCopy: string;
   /** Selection menu item that searches the book for the selected text. */
-  readonly selectionFind: string;
+  readonly selectionSearch: string;
   /** Accessible name of the handle that moves the start of the selection. */
   readonly selectionHandleStart: string;
   /** Accessible name of the handle that moves the end of the selection. */
@@ -368,14 +368,14 @@ export const enMessages: MejiroMessages = Object.freeze({
   searchPlaceholder: 'Enter a word to find',
   searchEmpty: 'No results for "{query}"',
   searchResultCount: '{count} results',
-  notesButton: 'Notes',
-  notesTitle: 'Highlights and notes',
-  notesEmpty: 'No highlights or notes yet',
+  annotationsButton: 'Notes',
+  annotationsTitle: 'Highlights and notes',
+  annotationsEmpty: 'No highlights or notes yet',
   annotationRemove: 'Delete',
   selectionHighlight: 'Highlight',
   selectionNote: 'Note',
   selectionCopy: 'Copy',
-  selectionFind: 'Search text',
+  selectionSearch: 'Search text',
   selectionHandleStart: 'Selection start',
   selectionHandleEnd: 'Selection end',
   noteEditorPlaceholder: 'Write a note',
@@ -492,14 +492,14 @@ export const jaMessages: MejiroMessages = Object.freeze({
   searchPlaceholder: '検索する語を入力',
   searchEmpty: '「{query}」は見つかりませんでした',
   searchResultCount: '{count}件見つかりました',
-  notesButton: 'メモ',
-  notesTitle: 'マーカーとメモ',
-  notesEmpty: 'マーカーやメモはまだありません',
+  annotationsButton: 'メモ',
+  annotationsTitle: 'マーカーとメモ',
+  annotationsEmpty: 'マーカーやメモはまだありません',
   annotationRemove: '削除',
   selectionHighlight: 'マーカー',
   selectionNote: 'メモ',
   selectionCopy: 'コピー',
-  selectionFind: '本文検索',
+  selectionSearch: '本文検索',
   selectionHandleStart: '選択の開始位置',
   selectionHandleEnd: '選択の終了位置',
   noteEditorPlaceholder: 'メモを入力',

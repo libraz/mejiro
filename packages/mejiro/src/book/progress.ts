@@ -4,8 +4,8 @@ import type { ReadingAnchor } from './anchor.js';
 
 /** Maps reading positions to a fraction of the whole book, by character count. */
 export interface ReadingProgress {
-  /** Total weight of the book: its characters, counting an empty chapter as 1. */
-  readonly charCount: number;
+  /** Denominator of the fractions: NFC code points, with each empty chapter counted as 1. */
+  readonly weight: number;
   /**
    * Converts an anchor to a fraction.
    *
@@ -44,28 +44,28 @@ export function createReadingProgress(chapters: readonly ChapterSource[]): Readi
   const lengths = chapters.map((chapter) => chapter.paragraphs.map((p) => codePointCount(p.text)));
   const weights = lengths.map((paragraphs) => paragraphs.reduce((sum, n) => sum + n, 0) || 1);
   const starts: number[] = [];
-  let charCount = 0;
-  for (const weight of weights) {
-    starts.push(charCount);
-    charCount += weight;
+  let weight = 0;
+  for (const chapterWeight of weights) {
+    starts.push(weight);
+    weight += chapterWeight;
   }
 
   return {
-    charCount,
+    weight,
     fractionAt(anchor) {
-      if (chapters.length === 0 || charCount === 0) return 0;
+      if (chapters.length === 0 || weight === 0) return 0;
       const chapter = clampIndex(anchor.chapterIndex, chapters.length - 1);
       const paragraphs = lengths[chapter];
       const paragraph = clampIndex(anchor.paragraphIndex, Math.max(0, paragraphs.length - 1));
       let offset = starts[chapter];
       for (let i = 0; i < paragraph; i++) offset += paragraphs[i];
       offset += clampIndex(anchor.charIndex, paragraphs[paragraph] ?? 0);
-      return Math.min(1, offset / charCount);
+      return Math.min(1, offset / weight);
     },
     anchorAt(fraction) {
       if (chapters.length === 0) return { chapterIndex: 0, paragraphIndex: 0, charIndex: 0 };
       const f = Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
-      const target = Math.floor(f * charCount);
+      const target = Math.floor(f * weight);
       let chapter = chapters.length - 1;
       for (let i = 0; i < chapters.length; i++) {
         if (target < starts[i] + weights[i]) {

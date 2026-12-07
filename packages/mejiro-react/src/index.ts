@@ -8,15 +8,33 @@ function loadMejiroStyles(): void {
 loadMejiroStyles();
 
 export type {
+  AnnotationInput,
+  BookmarkInput,
   ManuscriptChapter,
   MejiroErrorCode,
+  MejiroReaderPreferences,
   MejiroStorage,
   MejiroWarning,
   MejiroWarningCode,
+  PagePadding,
+  PageProgressionDirection,
+  PageTurnEffect,
+  PaperTexture,
+  ReaderSelection,
   ReadingAnchor,
   ReadingAnchorRange,
+  SelectionMenuItem,
+  SelectionTrigger,
+  TurnDirection,
 } from '@libraz/mejiro';
 export { MejiroError } from '@libraz/mejiro';
+export type {
+  MejiroPageFurniture,
+  MejiroTapZones,
+  PageFurnitureItem,
+  PageFurnitureLine,
+  TapZoneAction,
+} from '@libraz/mejiro/render';
 export type {
   MejiroI18nProviderProps,
   MejiroLocale,
@@ -171,6 +189,7 @@ export type { UseMejiroBookOptions, UseMejiroBookReturn } from './useMejiroBook.
 export { useMejiroBook } from './useMejiroBook.js';
 export type {
   PageTurnHandlers,
+  PageTurnLayerProps,
   PageTurnState,
   UsePageTurnOptions,
   UsePageTurnReturn,

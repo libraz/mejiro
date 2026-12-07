@@ -3,7 +3,7 @@
 import type { PageTurnEffect } from '@libraz/mejiro';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent, h, nextTick, onMounted, ref, shallowRef } from 'vue';
+import { defineComponent, h, nextTick, onMounted, ref } from 'vue';
 import { MejiroPageTurn } from '../src/MejiroPageTurn.js';
 import type { PageTurnState } from '../src/usePageTurn.js';
 
@@ -20,7 +20,7 @@ function renderTurn(
     props: {
       effect,
       turn,
-      span: 300,
+      pageWidth: 300,
       ...(extra.pageProgressionDirection
         ? { pageProgressionDirection: extra.pageProgressionDirection }
         : {}),
@@ -100,10 +100,10 @@ describe('MejiroPageTurn (Vue)', () => {
   });
 
   it('passes class, style, attributes, handlers and layerRef to the root', async () => {
-    const layerRef = shallowRef<HTMLElement | null>(null);
+    const layerRef = vi.fn();
     const onPointerdown = vi.fn();
     const { container } = render(MejiroPageTurn, {
-      props: { effect: 'curl', turn: null, span: 300, layerRef },
+      props: { effect: 'curl', turn: null, pageWidth: 300, layerRef },
       attrs: { class: 'host', style: 'color: red', 'data-testid': 'turn', onPointerdown },
       slots: { default: () => h('p') },
     });
@@ -113,7 +113,7 @@ describe('MejiroPageTurn (Vue)', () => {
     expect(root.classList.contains('host')).toBe(true);
     expect(root.style.color).toBe('red');
     expect(root.getAttribute('data-testid')).toBe('turn');
-    expect(layerRef.value).toBe(root);
+    expect(layerRef).toHaveBeenLastCalledWith(root);
     await fireEvent.pointerDown(root);
     expect(onPointerdown).toHaveBeenCalledTimes(1);
   });
@@ -135,7 +135,7 @@ describe('MejiroPageTurn (Vue)', () => {
         return () =>
           h(
             MejiroPageTurn,
-            { effect: effect.value, turn: turn.value, span: 300 },
+            { effect: effect.value, turn: turn.value, pageWidth: 300 },
             { default: () => h(Live) },
           );
       },

@@ -79,7 +79,7 @@ describe('searchBook positions and context', () => {
   });
 
   it('cuts before and after at the paragraph edges', () => {
-    const [hit] = searchBook(book, 'う', { excerptLength: 3 });
+    const [hit] = searchBook(book, 'う', { contextLength: 3 });
     expect([hit.before, hit.match, hit.after]).toEqual(['あい', 'う', 'えおか']);
   });
 
@@ -93,13 +93,21 @@ describe('searchBook positions and context', () => {
     [0, '', ''],
     [1, 'い', 'え'],
     [2.9, 'あい', 'えお'],
-    [-3, '', ''],
-    [Number.NaN, 'あい', 'えおかきくけこ'],
+    [0.5, '', ''],
     [Number.POSITIVE_INFINITY, 'あい', 'えおかきくけこ'],
-  ])('excerptLength %s', (excerptLength, before, after) => {
-    const [hit] = searchBook([chapter('あいうえおかきくけこ')], 'う', { excerptLength });
+  ])('contextLength %s', (contextLength, before, after) => {
+    const [hit] = searchBook([chapter('あいうえおかきくけこ')], 'う', { contextLength });
     expect([hit.before, hit.after]).toEqual([before, after]);
   });
+
+  it.each([[-3], [Number.NaN], [Number.NEGATIVE_INFINITY]])(
+    'throws RangeError for contextLength %s',
+    (contextLength) => {
+      expect(() => searchBook([chapter('あいう')], 'い', { contextLength })).toThrow(
+        new RangeError('searchBook: contextLength must be at least 0'),
+      );
+    },
+  );
 
   it('does not match across paragraphs', () => {
     expect(searchBook([chapter('あい', 'うえ')], 'いう')).toEqual([]);
@@ -176,15 +184,20 @@ describe('searchBook query and limits', () => {
     [1, 1],
     [3, 3],
     [2.9, 2],
-    [0, 1],
-    [-5, 1],
-    [Number.NaN, 200],
-    [Number.POSITIVE_INFINITY, 200],
-    [Number.NEGATIVE_INFINITY, 200],
     [500, 500],
+    [Number.POSITIVE_INFINITY, 500],
   ])('maxResults %s gives %s results', (maxResults, count) => {
     expect(searchBook(many, 'a', { maxResults })).toHaveLength(count);
   });
+
+  it.each([[0], [0.5], [-5], [Number.NaN], [Number.NEGATIVE_INFINITY]])(
+    'throws RangeError for maxResults %s',
+    (maxResults) => {
+      expect(() => searchBook(many, 'a', { maxResults })).toThrow(
+        new RangeError('searchBook: maxResults must be at least 1'),
+      );
+    },
+  );
 
   it('stops at the cap across chapters', () => {
     const hits = searchBook([chapter('aa'), chapter('aa')], 'a', { maxResults: 3 });

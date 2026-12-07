@@ -134,7 +134,10 @@ function CommittedNumberInput({
 export interface MejiroSettingsPanelProps extends ComponentPropsWithoutRef<'div'> {
   /** Whether the panel is expanded. */
   open: boolean;
-  /** Current editable settings. */
+  /**
+   * Current type settings: font, size, line spacing, letter spacing, ruby,
+   * kinsoku and hanging punctuation.
+   */
   settings: EditableSettings;
   /**
    * Called when the user changes a setting, with the whole settings value:
@@ -165,7 +168,9 @@ export interface MejiroSettingsPanelProps extends ComponentPropsWithoutRef<'div'
 }
 
 /**
- * Reader settings panel: font, size, kinsoku mode, hanging punctuation, line spacing.
+ * Reader settings panel: font, size, line spacing, letter spacing, ruby,
+ * kinsoku mode and hanging punctuation; with their change handlers, also page
+ * turn and auto turn, paper, and margins.
  */
 export const MejiroSettingsPanel = forwardRef<HTMLDivElement, MejiroSettingsPanelProps>(
   function MejiroSettingsPanel(

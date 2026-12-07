@@ -6,6 +6,7 @@ import type {
 } from '@libraz/mejiro/book';
 import type { ManuscriptDialect } from '@libraz/mejiro/epub';
 import { type MutableRefObject, type RefObject, useMemo, useRef } from 'react';
+import { resolveDebounceMs } from './persistence.js';
 import type { ChapterLayoutRecomputeOptions } from './useChapterLayout.js';
 import { type SurfaceLayoutSource, useSurfaceLayout } from './useSurfaceLayout.js';
 
@@ -19,7 +20,11 @@ export interface UseManuscriptLayoutOptions {
   dialect?: ManuscriptDialect;
   /** Observe the surface element for size changes and re-flow. @defaultValue true */
   enableResize?: boolean;
-  /** Debounce window (ms) applied to size-triggered re-flows. @defaultValue 120 */
+  /**
+   * Debounce window (ms) applied to size-triggered re-flows. Negative and non-finite values fall back to the
+   * default.
+   * @defaultValue 120
+   */
   resizeDebounceMs?: number;
   /**
    * Capture the reading position from the outgoing layout, just before a
@@ -135,6 +140,6 @@ export function useManuscriptLayout(
   return useSurfaceLayout(source, surface, {
     ...options,
     enableResize: options.enableResize ?? true,
-    resizeDebounceMs: options.resizeDebounceMs ?? 120,
+    resizeDebounceMs: resolveDebounceMs(options.resizeDebounceMs, 120),
   });
 }

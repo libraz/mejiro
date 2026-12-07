@@ -211,14 +211,14 @@ describe('navigation and selection messages', () => {
     'searchPlaceholder',
     'searchEmpty',
     'searchResultCount',
-    'notesButton',
-    'notesTitle',
-    'notesEmpty',
+    'annotationsButton',
+    'annotationsTitle',
+    'annotationsEmpty',
     'annotationRemove',
     'selectionHighlight',
     'selectionNote',
     'selectionCopy',
-    'selectionFind',
+    'selectionSearch',
     'selectionHandleStart',
     'selectionHandleEnd',
     'noteEditorPlaceholder',
@@ -238,7 +238,7 @@ describe('navigation and selection messages', () => {
     expect(jaMessages.selectionHighlight).toBe('マーカー');
     expect(jaMessages.selectionNote).toBe('メモ');
     expect(jaMessages.selectionCopy).toBe('コピー');
-    expect(jaMessages.selectionFind).toBe('本文検索');
+    expect(jaMessages.selectionSearch).toBe('本文検索');
   });
 
   it('expands the query and result-count templates', () => {

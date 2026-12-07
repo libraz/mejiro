@@ -87,6 +87,11 @@ export function uniqueChapterId(existing: readonly ManuscriptChapter[]): string 
   return `chapter-${stamp}-${n}`;
 }
 
+/** Returns `value` when it is a finite delay of at least 0 ms, otherwise `fallback`. */
+export function resolveDebounceMs(value: number | undefined, fallback: number): number {
+  return value !== undefined && Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
 /** Returns `base` with only the `patch` keys whose value is not `undefined` applied. */
 export function mergeDefined<T extends object>(base: T, patch: Partial<T>): T {
   const next = { ...base };
