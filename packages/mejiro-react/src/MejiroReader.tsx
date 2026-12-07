@@ -31,10 +31,8 @@ import {
   createReadingProgress,
   DEFAULT_BOOK_OPTIONS,
   DEFAULT_PAGE_GEOMETRY,
-  DEFAULT_PAGE_PADDING,
   excerptAt,
   orderAnchorRange,
-  searchBook,
   textOfRange,
 } from '@libraz/mejiro/book';
 import { normalizeFontFamily } from '@libraz/mejiro/browser';
@@ -42,7 +40,6 @@ import type { EpubBook } from '@libraz/mejiro/epub';
 import { manuscriptToEpubBook } from '@libraz/mejiro/epub';
 import {
   COMPACT_VIEWPORT_QUERY,
-  type MejiroPageFurniture,
   pageNumberFor,
   type ResolvedPageFurniture,
   resolvePageFurniture,
@@ -50,7 +47,6 @@ import {
   type TurnDirection,
 } from '@libraz/mejiro/render';
 import {
-  type CSSProperties,
   type ForwardedRef,
   forwardRef,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -86,10 +82,17 @@ import { MejiroSearchPanel } from './MejiroSearchPanel.js';
 import { LIVE_SELECTION_SELECTOR, unionRect } from './MejiroSelectionLayer.js';
 import { MejiroSelectionMenu } from './MejiroSelectionMenu.js';
 import type { EditableSettings } from './MejiroSettingsPanel.js';
-import { MejiroSettingsPanel, PADDING_KEYS } from './MejiroSettingsPanel.js';
+import {
+  editableSettingsOf,
+  MejiroSettingsPanel,
+  paddingPatch,
+  pagePaddingOf,
+} from './MejiroSettingsPanel.js';
 import { MejiroSpread, type SelectionRect } from './MejiroSpread.js';
 import { MejiroStats } from './MejiroStats.js';
+import { blankFurniture, furnitureShowsClock } from './pageFurniture.js';
 import { mergeDefined } from './persistence.js';
+import { createEventRegistry, type EventRegistry } from './readerEvents.js';
 import type { MejiroReaderEventMap, MejiroReaderHandle } from './readerHandle.js';
 import { createLifecycleTracker } from './readerLifecycle.js';
 import {
@@ -103,21 +106,27 @@ import {
   spreadIndexOfNavigation,
 } from './readerNavigation.js';
 import type { MejiroReaderProps, MejiroThemeName } from './readerProps.js';
+import { readerThemeStyle } from './readerTheme.js';
 import { sameAnchor } from './sameAnchor.js';
-import { resolveIntervalMs, useAutoTurn } from './useAutoTurn.js';
+import { resolveIntervalMs, useAutoTurn, useAutoTurnHold } from './useAutoTurn.js';
+import { useBackStack } from './useBackStack.js';
+import { useBookSearch } from './useBookSearch.js';
 import { useChapterLayout } from './useChapterLayout.js';
 import { useEpub } from './useEpub.js';
 import { IMAGE_DEFAULT_X, singlePageImagePlacement, useImageOverlay } from './useImageOverlay.js';
 import { useMejiroBook } from './useMejiroBook.js';
-import { usePageTurn } from './usePageTurn.js';
+import { usePageClock } from './usePageClock.js';
+import { usePageTurn, useReducedMotion } from './usePageTurn.js';
 import { useReadAloud } from './useReadAloud.js';
 import {
+  ignoreNavigationKey,
   type ResolvedSpreadMode,
   rightPageOfSpread,
   sideOfPage,
   spreadOfPage,
   useSpread,
 } from './useSpread.js';
+import { useSurfaceOrientation } from './useSurfaceOrientation.js';
 
 export type {
   MejiroReaderChapterFinishedEvent,
@@ -168,24 +177,6 @@ function reflowOptionsKey(o: BookOptions): string {
   ]);
 }
 
-/**
- * True when a keydown on the reader must not be read as navigation: the host
- * already handled it, a modifier turns it into a different gesture, or it was
- * typed into an editable field inside the reader.
- */
-function ignoreNavigationKey(e: ReactKeyboardEvent<HTMLElement>): boolean {
-  if (e.defaultPrevented) return true;
-  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return true;
-  const target = e.target as HTMLElement | null;
-  if (!target) return false;
-  if (target.isContentEditable) return true;
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-}
-
-/** Media query under which `curl` and `slide` turn without motion. */
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
-
 const TURN_EFFECTS: readonly PageTurnEffect[] = ['curl', 'slide', 'fade', 'none'];
 
 /** Turn effect `preferences` asks for; a missing or unknown value reads as `fade`. */
@@ -199,42 +190,11 @@ function turnStep(direction: TurnDirection): number {
   return direction === 'next' ? 1 : -1;
 }
 
-/** Whether a furniture declaration shows the clock on any line. */
-function furnitureShowsClock(furniture: MejiroPageFurniture): boolean {
-  return [furniture.header, furniture.footer].some((line) =>
-    [line?.left, line?.right].some((items) => Array.isArray(items) && items.includes('clock')),
-  );
-}
-
-/** A preference color usable as a CSS value, or `undefined` for anything else. */
-function preferenceColor(value: unknown): string | undefined {
-  return typeof value === 'string' && value !== '' ? value : undefined;
-}
-
-/** Furniture of a page the spread leaves blank: the declared lines, with no text. */
-function blankFurniture(furniture: MejiroPageFurniture): ResolvedPageFurniture {
-  const empty = { left: '', right: '' };
-  return { header: furniture.header ? empty : null, footer: furniture.footer ? empty : null };
-}
-
-/** The current time as the page furniture prints it. */
-function formatClock(locale: string | undefined): string {
-  return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(new Date());
-}
-
-/** Most positions the back stack keeps; a jump past it drops the oldest. */
-const BACK_STACK_LIMIT = 20;
-
-/** Delay (ms) between the last edit of the search text and the search. */
-const SEARCH_DEBOUNCE_MS = 200;
-
 /** Fill of the search hit opened from the search sheet. */
 const SEARCH_HIT_COLOR = 'var(--mejiro-search-bg)';
 
 /** Fill of the sentence being read aloud. */
 const SPEECH_COLOR = 'var(--mejiro-speech-bg)';
-
-const NO_ANCHORS: readonly ReadingAnchor[] = [];
 
 /** The side sheets of the reader; at most one shows at a time. */
 type ReaderSheet = 'bookmarks' | 'search' | 'notes';
@@ -380,7 +340,6 @@ function MejiroReaderInner(
   const [userScroll, setUserScroll] = useState<{ layout: ChapterLayout; page: number } | null>(
     null,
   );
-  const [autoSingle, setAutoSingle] = useState(false);
   const floatingChrome = immersive && enableSurfaceTap;
 
   const [preferencesState, setPreferencesState] = useState<MejiroReaderPreferences>(
@@ -408,25 +367,7 @@ function MejiroReaderInner(
     if (floatingChrome && compactViewport()) setChromeHidden(true);
   }, [floatingChrome]);
 
-  useEffect(() => {
-    if (spreadMode !== 'auto') return;
-    const surface = surfaceRef.current;
-    if (!surface) return;
-    const update = () => {
-      const rect = surface.getBoundingClientRect();
-      // A `fit="width"` surface derives its height from the current mode, so
-      // its width is judged against the viewport height the host supplies.
-      setAutoSingle(rect.width < (fit === 'width' ? window.innerHeight : rect.height));
-    };
-    update();
-    window.addEventListener('resize', update);
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
-    observer?.observe(surface);
-    return () => {
-      window.removeEventListener('resize', update);
-      observer?.disconnect();
-    };
-  }, [spreadMode, fit]);
+  const autoSingle = useSurfaceOrientation(surfaceRef, { watch: spreadMode === 'auto', fit });
 
   const resolvedSpreadMode: ResolvedSpreadMode =
     spreadMode === 'single' || (spreadMode === 'auto' && autoSingle) ? 'single' : 'double';
@@ -825,17 +766,9 @@ function MejiroReaderInner(
   onChapterRef.current = onChapter;
 
   // ── Event bus + anchor handling ──
-  type EventName = keyof MejiroReaderEventMap;
-  type AnyListener = (payload: never) => void;
-  const listenersRef = useRef<Map<EventName, Set<AnyListener>>>(new Map());
-  const emit = useCallback(
-    <E extends EventName>(event: E, payload: Parameters<MejiroReaderEventMap[E]>[0]): void => {
-      const set = listenersRef.current.get(event);
-      if (!set) return;
-      for (const cb of set) (cb as MejiroReaderEventMap[E])(payload as never);
-    },
-    [],
-  );
+  const eventsRef = useRef<EventRegistry<MejiroReaderEventMap> | null>(null);
+  eventsRef.current ??= createEventRegistry<MejiroReaderEventMap>();
+  const { emit, subscribe } = eventsRef.current;
 
   // The layout only counts for `chapter` of the shown book once it was built
   // for them: after a chapter switch or a book swap the previous layout
@@ -1035,15 +968,7 @@ function MejiroReaderInner(
   const progression = resolvePageProgressionDirection(e?.pageProgressionDirection);
   const turnEffect = turnEffectOf(preferences);
   const motionTurn = turnEffect === 'curl' || turnEffect === 'slide';
-  const [reducedMotion, setReducedMotion] = useState(false);
-  useEffect(() => {
-    if (!motionTurn || typeof window.matchMedia !== 'function') return;
-    const query = window.matchMedia(REDUCED_MOTION_QUERY);
-    const update = () => setReducedMotion(query.matches === true);
-    update();
-    query.addEventListener?.('change', update);
-    return () => query.removeEventListener?.('change', update);
-  }, [motionTurn]);
+  const reducedMotion = useReducedMotion(motionTurn);
   // `fade` keeps the timed turn of useSpread; the other effects turn on the layer.
   const layered = turnEffect !== 'fade' && mode === 'paginated';
   const resolvedEffect: PageTurnEffect = layered
@@ -1116,42 +1041,27 @@ function MejiroReaderInner(
   const readerPrev = useCallback(() => turnPageRef.current('prev'), []);
 
   // ── Back stack: positions left by jumps, kept for the book they belong to ──
-  const [backStack, setBackStack] = useState<{ book: unknown; anchors: readonly ReadingAnchor[] }>({
-    book: bookKey,
-    anchors: NO_ANCHORS,
-  });
-  const backAnchors = backStack.book === bookKey ? backStack.anchors : NO_ANCHORS;
-  const backAnchorsRef = useRef(backAnchors);
-  backAnchorsRef.current = backAnchors;
   const bookKeyRef = useRef(bookKey);
   bookKeyRef.current = bookKey;
-
-  /** Pushes the position on screen onto the back stack. */
-  const rememberPosition = (): void => {
-    const inCh = anchorShown();
-    if (!inCh) return;
-    const anchors = [...backAnchorsRef.current, toReadingAnchor(inCh)].slice(-BACK_STACK_LIMIT);
-    backAnchorsRef.current = anchors;
-    setBackStack({ book: bookKey, anchors });
-  };
-  const rememberPositionRef = useRef(rememberPosition);
-  rememberPositionRef.current = rememberPosition;
+  const {
+    anchors: backAnchors,
+    remember: rememberPosition,
+    canGoBack,
+    goBack,
+  } = useBackStack({
+    bookKey,
+    currentAnchor: () => {
+      const inCh = anchorShown();
+      return inCh ? toReadingAnchor(inCh) : null;
+    },
+    requestAnchor,
+  });
 
   /** Opens `anchor` as a jump the back stack remembers. */
   const jumpTo = (anchor: ReadingAnchor): Promise<void> => {
     rememberPosition();
     return requestAnchor(anchor);
   };
-
-  const goBack = useCallback((): Promise<void> => {
-    const anchors = backAnchorsRef.current;
-    const anchor = anchors[anchors.length - 1];
-    if (!anchor) return Promise.resolve();
-    const rest = anchors.slice(0, -1);
-    backAnchorsRef.current = rest;
-    setBackStack({ book: bookKeyRef.current, anchors: rest });
-    return requestAnchor(anchor);
-  }, [requestAnchor]);
 
   /** A chapter switch from the reader's own chapter navigation, remembered for going back. */
   const onChapterNav = (index: number): void => {
@@ -1173,20 +1083,11 @@ function MejiroReaderInner(
     if (compactViewport()) setSheet(null);
   };
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchMatches, setSearchMatches] = useState<readonly BookSearchMatch[]>([]);
-  useEffect(() => {
-    if (!(showSearch && e && searchQuery)) {
-      setSearchMatches([]);
-      return;
-    }
-    const chapters = e.chapters;
-    const timer = setTimeout(
-      () => setSearchMatches(searchBook(chapters, searchQuery)),
-      SEARCH_DEBOUNCE_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [showSearch, e, searchQuery]);
+  const {
+    query: searchQuery,
+    setQuery: setSearchQuery,
+    matches: searchMatches,
+  } = useBookSearch({ enabled: showSearch, book: e });
 
   // The search hit stays marked until the position moves off the one it was opened at.
   const positionKey = `${chapter}:${spreadCtx.index}`;
@@ -1448,27 +1349,7 @@ function MejiroReaderInner(
 
   const autoTurnSeconds = preferences.autoTurnSeconds ?? null;
   const autoTurnOn = resolveIntervalMs(autoTurnSeconds) !== null;
-  const [pointerPressed, setPointerPressed] = useState(false);
-  const [documentHidden, setDocumentHidden] = useState(false);
-  useEffect(() => {
-    if (!autoTurnOn) return;
-    const surface = surfaceRef.current;
-    const press = (): void => setPointerPressed(true);
-    const release = (): void => setPointerPressed(false);
-    const visibility = (): void => setDocumentHidden(document.visibilityState === 'hidden');
-    visibility();
-    surface?.addEventListener('pointerdown', press);
-    window.addEventListener('pointerup', release);
-    window.addEventListener('pointercancel', release);
-    document.addEventListener('visibilitychange', visibility);
-    return () => {
-      surface?.removeEventListener('pointerdown', press);
-      window.removeEventListener('pointerup', release);
-      window.removeEventListener('pointercancel', release);
-      document.removeEventListener('visibilitychange', visibility);
-      setPointerPressed(false);
-    };
-  }, [autoTurnOn]);
+  const autoTurnHeld = useAutoTurnHold(surfaceRef, autoTurnOn);
 
   const atBookEnd =
     layout != null &&
@@ -1487,8 +1368,7 @@ function MejiroReaderInner(
   useAutoTurn({
     intervalSeconds: autoTurnSeconds,
     paused:
-      pointerPressed ||
-      documentHidden ||
+      autoTurnHeld ||
       settingsOpen ||
       openSheet !== null ||
       menu !== null ||
@@ -1557,19 +1437,9 @@ function MejiroReaderInner(
         };
       },
       goBack,
-      canGoBack: () => backAnchorsRef.current.length > 0,
+      canGoBack,
       updateOptions,
-      subscribe: <E extends EventName>(event: E, listener: MejiroReaderEventMap[E]) => {
-        let set = listenersRef.current.get(event);
-        if (!set) {
-          set = new Set();
-          listenersRef.current.set(event, set);
-        }
-        set.add(listener as AnyListener);
-        return () => {
-          listenersRef.current.get(event)?.delete(listener as AnyListener);
-        };
-      },
+      subscribe,
     }),
     [
       readerNext,
@@ -1584,20 +1454,14 @@ function MejiroReaderInner(
       layout,
       updateOptions,
       goBack,
+      canGoBack,
+      subscribe,
       requestAnchor,
       toReadingAnchor,
     ],
   );
 
-  const editable: EditableSettings = {
-    fontFamily: bookOptions.fontFamily,
-    fontSize: bookOptions.fontSize,
-    lineSpacing: bookOptions.lineSpacing ?? DEFAULT_BOOK_OPTIONS.lineSpacing,
-    kinsoku: bookOptions.kinsoku ?? DEFAULT_BOOK_OPTIONS.kinsoku,
-    enableHanging: bookOptions.enableHanging ?? DEFAULT_BOOK_OPTIONS.enableHanging,
-    letterSpacing: bookOptions.letterSpacing ?? DEFAULT_BOOK_OPTIONS.letterSpacing,
-    showRuby: bookOptions.showRuby ?? DEFAULT_BOOK_OPTIONS.showRuby,
-  };
+  const editable: EditableSettings = editableSettingsOf(bookOptions);
   const applySettings = useCallback(
     (next: EditableSettings) => {
       void updateOptions({
@@ -1614,26 +1478,14 @@ function MejiroReaderInner(
   );
 
   // A margin neither given nor edited shows as the layout drew it.
-  const drawn = layoutCtx.layout?.geometry;
-  const pagePadding: PagePadding = {
-    paddingX: pageGeometryInput?.paddingX ?? drawn?.paddingX ?? DEFAULT_PAGE_PADDING.paddingX,
-    paddingY: pageGeometryInput?.paddingY ?? drawn?.paddingY ?? DEFAULT_PAGE_PADDING.paddingY,
-    paddingBottom:
-      pageGeometryInput?.paddingBottom ??
-      (drawn
-        ? drawn.pageHeight - drawn.paddingY - drawn.contentHeight
-        : DEFAULT_PAGE_PADDING.paddingBottom),
-  };
+  const pagePadding: PagePadding = pagePaddingOf(pageGeometryInput, layoutCtx.layout?.geometry);
   const updatePagePadding = (patch: Partial<PagePadding>): void => {
     if (onPageGeometryChange) onPageGeometryChange({ ...pageGeometryProp, ...patch });
     else setEditedPadding((prev) => ({ ...prev, ...patch }));
   };
   // The panel reports the whole padding; only the fields it changed become edits.
   const onPanelPaddingChange = (next: PagePadding): void => {
-    const patch: Partial<PagePadding> = {};
-    for (const [key] of PADDING_KEYS) {
-      if (next[key] !== pagePadding[key]) patch[key] = next[key];
-    }
+    const patch = paddingPatch(next, pagePadding);
     if (Object.keys(patch).length > 0) updatePagePadding(patch);
   };
 
@@ -1652,34 +1504,32 @@ function MejiroReaderInner(
 
   const themeName: MejiroThemeName = typeof theme === 'string' ? theme : theme.name;
   const themeOverride = typeof theme === 'string' ? undefined : theme.override;
-  const paperColor = preferenceColor(preferences.paperColor);
-  const inkColor = preferenceColor(preferences.inkColor);
-  const themeStyle = useMemo<CSSProperties | undefined>(() => {
-    // Keep the page's *visual* padding (CSS vars) in sync with the *layout*
-    // padding (`pageGeometry.padding*`). Without this the text is laid out for
-    // one inset but clipped at another, so a custom padding overflows the page.
-    const styleVars: Record<string, string> = {};
-    if (pageGeometryInput?.paddingX != null) {
-      styleVars['--mejiro-page-pad-x'] = `${pageGeometryInput.paddingX}px`;
-    }
-    if (pageGeometryInput?.paddingY != null) {
-      styleVars['--mejiro-page-pad-y'] = `${pageGeometryInput.paddingY}px`;
-    }
-    if (pageGeometryInput?.paddingBottom != null) {
-      styleVars['--mejiro-page-pad-bottom'] = `${pageGeometryInput.paddingBottom}px`;
-    }
-    // In `fit="width"` the surface self-sizes from this aspect ratio.
-    if (fit === 'width') styleVars['--mejiro-surface-aspect'] = surfaceAspect;
-    // Reader colors go after the theme override, so they win over it.
-    if (paperColor) styleVars['--mejiro-bg-paper'] = paperColor;
-    if (inkColor) styleVars['--mejiro-ink'] = inkColor;
-    const hasVars = Object.keys(styleVars).length > 0;
-    if (!(themeOverride || hasVars)) return undefined;
-    return { ...themeOverride, ...styleVars } as CSSProperties;
-  }, [themeOverride, pageGeometryInput, fit, surfaceAspect, paperColor, inkColor]);
-  const customPaper = paperColor !== undefined || inkColor !== undefined;
-  const paperTexture =
-    typeof preferences.paperTexture === 'string' ? preferences.paperTexture : undefined;
+  const {
+    style: themeStyle,
+    customPaper,
+    paperTexture,
+  } = useMemo(
+    () =>
+      readerThemeStyle({
+        override: themeOverride,
+        padding: pageGeometryInput,
+        surfaceAspect: fit === 'width' ? surfaceAspect : undefined,
+        preferences: {
+          paperColor: preferences.paperColor,
+          inkColor: preferences.inkColor,
+          paperTexture: preferences.paperTexture,
+        },
+      }),
+    [
+      themeOverride,
+      pageGeometryInput,
+      fit,
+      surfaceAspect,
+      preferences.paperColor,
+      preferences.inkColor,
+      preferences.paperTexture,
+    ],
+  );
 
   const resolvedMessages = useI18n({ locale, messages });
   const effectiveSubtitle = subtitle ?? resolvedMessages.logoSubtitle;
@@ -1796,18 +1646,7 @@ function MejiroReaderInner(
   readingProgressRef.current = readingProgress;
 
   const clockShown = pageFurniture !== undefined && furnitureShowsClock(pageFurniture);
-  const [clock, setClock] = useState('');
-  useEffect(() => {
-    if (!clockShown) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const tick = (): void => {
-      setClock(formatClock(locale));
-      // Wake on the next minute boundary.
-      timer = setTimeout(tick, 60_000 - (Date.now() % 60_000));
-    };
-    tick();
-    return () => clearTimeout(timer);
-  }, [clockShown, locale]);
+  const clock = usePageClock({ locale, shown: clockShown });
 
   /** Furniture of page `pageIndex` of a chapter of `pageCount` pages. */
   const furnitureOf = (pageIndex: number, pageCount: number): ResolvedPageFurniture | undefined => {
@@ -1892,10 +1731,10 @@ function MejiroReaderInner(
     (fraction: number) => {
       const progress = readingProgressRef.current;
       if (!progress) return;
-      rememberPositionRef.current();
+      rememberPosition();
       void requestAnchor(progress.anchorAt(fraction));
     },
-    [requestAnchor],
+    [rememberPosition, requestAnchor],
   );
 
   const currentSpread = spreadCtx.spreadIndex;

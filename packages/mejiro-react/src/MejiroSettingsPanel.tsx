@@ -8,6 +8,8 @@ import type {
   PaperTexture,
 } from '@libraz/mejiro';
 import { DEFAULT_LINE_SPACING, LETTER_SPACING_MAX_EM } from '@libraz/mejiro';
+import type { BookOptions, ChapterLayout, FitPageSizeOptions } from '@libraz/mejiro/book';
+import { DEFAULT_BOOK_OPTIONS, DEFAULT_PAGE_PADDING } from '@libraz/mejiro/book';
 import { normalizeFontFamily } from '@libraz/mejiro/browser';
 import {
   type ComponentPropsWithoutRef,
@@ -46,6 +48,44 @@ export const PADDING_KEYS = [
   ['paddingY', 'settingsMarginY'],
   ['paddingBottom', 'settingsMarginBottom'],
 ] as const;
+
+/** The settings the panel edits, read from the options the book runs with. */
+export function editableSettingsOf(options: BookOptions): EditableSettings {
+  return {
+    fontFamily: options.fontFamily,
+    fontSize: options.fontSize,
+    lineSpacing: options.lineSpacing ?? DEFAULT_BOOK_OPTIONS.lineSpacing,
+    kinsoku: options.kinsoku ?? DEFAULT_BOOK_OPTIONS.kinsoku,
+    enableHanging: options.enableHanging ?? DEFAULT_BOOK_OPTIONS.enableHanging,
+    letterSpacing: options.letterSpacing ?? DEFAULT_BOOK_OPTIONS.letterSpacing,
+    showRuby: options.showRuby ?? DEFAULT_BOOK_OPTIONS.showRuby,
+  };
+}
+
+/** The margins the panel shows: those given, else as the layout drew them, else the defaults. */
+export function pagePaddingOf(
+  input: FitPageSizeOptions | undefined,
+  drawn: ChapterLayout['geometry'] | undefined,
+): PagePadding {
+  return {
+    paddingX: input?.paddingX ?? drawn?.paddingX ?? DEFAULT_PAGE_PADDING.paddingX,
+    paddingY: input?.paddingY ?? drawn?.paddingY ?? DEFAULT_PAGE_PADDING.paddingY,
+    paddingBottom:
+      input?.paddingBottom ??
+      (drawn
+        ? drawn.pageHeight - drawn.paddingY - drawn.contentHeight
+        : DEFAULT_PAGE_PADDING.paddingBottom),
+  };
+}
+
+/** The margins of `next` that differ from `current`. */
+export function paddingPatch(next: PagePadding, current: PagePadding): Partial<PagePadding> {
+  const patch: Partial<PagePadding> = {};
+  for (const [key] of PADDING_KEYS) {
+    if (next[key] !== current[key]) patch[key] = next[key];
+  }
+  return patch;
+}
 
 function clampNumber(value: number, min: number, max: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback;

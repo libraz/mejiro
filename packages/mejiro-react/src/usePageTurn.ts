@@ -508,3 +508,20 @@ export function usePageTurn(options: UsePageTurnOptions): UsePageTurnReturn {
     cancel: controller.cancel,
   };
 }
+
+/** Media query under which `curl` and `slide` turn without motion. */
+export const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+/** Whether the user asks for reduced motion; tracked only while `active`. */
+export function useReducedMotion(active: boolean): boolean {
+  const [reducedMotion, setReducedMotion] = useState(false);
+  useEffect(() => {
+    if (!active || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia(REDUCED_MOTION_QUERY);
+    const update = () => setReducedMotion(query.matches === true);
+    update();
+    query.addEventListener?.('change', update);
+    return () => query.removeEventListener?.('change', update);
+  }, [active]);
+  return reducedMotion;
+}

@@ -1,5 +1,5 @@
 import { AUTO_TURN_MAX_SECONDS, AUTO_TURN_MIN_SECONDS } from '@libraz/mejiro';
-import { useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 
 /** Options for {@link useAutoTurn}. */
 export interface UseAutoTurnOptions {
@@ -53,4 +53,33 @@ export function useAutoTurn(options: UseAutoTurnOptions): UseAutoTurnReturn {
   }, [running, intervalMs]);
 
   return { running };
+}
+
+/** True while a pointer is held on the surface or the document is hidden; tracked only while `enabled`. */
+export function useAutoTurnHold(
+  surfaceRef: RefObject<HTMLElement | null>,
+  enabled: boolean,
+): boolean {
+  const [pointerPressed, setPointerPressed] = useState(false);
+  const [documentHidden, setDocumentHidden] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    const surface = surfaceRef.current;
+    const press = (): void => setPointerPressed(true);
+    const release = (): void => setPointerPressed(false);
+    const visibility = (): void => setDocumentHidden(document.visibilityState === 'hidden');
+    visibility();
+    surface?.addEventListener('pointerdown', press);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      surface?.removeEventListener('pointerdown', press);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+      document.removeEventListener('visibilitychange', visibility);
+      setPointerPressed(false);
+    };
+  }, [surfaceRef, enabled]);
+  return pointerPressed || documentHidden;
 }

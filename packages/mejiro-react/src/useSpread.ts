@@ -110,7 +110,12 @@ export interface UseSpreadReturn {
  * already handled it, a modifier turns it into a different gesture, or it was
  * typed into an editable field (comment boxes, the bundled manuscript editor).
  */
-function ignoreNavigationKey(e: KeyboardEvent): boolean {
+export function ignoreNavigationKey(
+  e: Pick<
+    KeyboardEvent,
+    'defaultPrevented' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'target'
+  >,
+): boolean {
   if (e.defaultPrevented) return true;
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return true;
   const target = e.target as HTMLElement | null;
