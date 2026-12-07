@@ -1,4 +1,6 @@
+import { LETTER_SPACING_MAX_EM } from './letter-spacing.js';
 import type { InChapterAnchor, ReadingAnchor } from './types.js';
+import type { EditableSettings, MejiroReaderPreferences, PagePadding } from './ui-types.js';
 
 /**
  * Minimal key-value storage interface used by reader persistence helpers.
@@ -6,7 +8,8 @@ import type { InChapterAnchor, ReadingAnchor } from './types.js';
  * Structurally satisfied by the DOM `Storage` objects (`localStorage`,
  * `sessionStorage`), which is the intended default; a host swaps in its own
  * implementation to persist elsewhere. Values are opaque strings produced by
- * {@link serializeReadingPosition}, {@link serializeAnnotations} and {@link serializeBookmarks}.
+ * {@link serializeReadingPosition}, {@link serializeAnnotations}, {@link serializeBookmarks}
+ * and {@link serializeReaderSettings}.
  *
  * Implementations are allowed to throw — private-mode and quota-exhausted
  * browser storage does — and callers in the framework packages catch and degrade
@@ -439,4 +442,135 @@ export function toSortedBookmarks(bookmarks: readonly Bookmark[]): Bookmark[] {
 /** Creates a best-effort stable client-side bookmark id. */
 export function createBookmarkId(): string {
   return createId('bm');
+}
+
+/**
+ * Reader settings a reader changes and a host stores: type settings, appearance
+ * preferences and page margins. Each group holds only the keys that were set.
+ */
+export interface ReaderSettings {
+  /** Type settings, laid over the reader's `options`. */
+  options: Partial<EditableSettings>;
+  /** Appearance preferences, laid over the reader's `preferences`. */
+  preferences: MejiroReaderPreferences;
+  /** Page margins in pixels, laid over the reader's `pageGeometry`. */
+  pagePadding: Partial<PagePadding>;
+}
+
+const READER_SETTINGS_VERSION = 1;
+
+interface PersistedReaderSettings extends ReaderSettings {
+  version: typeof READER_SETTINGS_VERSION;
+}
+
+const KINSOKU_MODES: readonly unknown[] = ['strict', 'loose'];
+const TURN_EFFECTS: readonly unknown[] = ['curl', 'slide', 'fade', 'none'];
+const PAPER_TEXTURES: readonly unknown[] = ['grain', 'laid', 'none'];
+const PADDING_KEYS = ['paddingX', 'paddingY', 'paddingBottom'] as const;
+
+/**
+ * Parses stored reader settings.
+ *
+ * Reads the versioned envelope written by {@link serializeReaderSettings}. A
+ * field that is unknown or not valid for its key is dropped on its own, so one
+ * bad value does not cost the rest: a `fontSize` or `lineSpacing` that is not a
+ * positive finite number, a `letterSpacing` outside 0 to
+ * {@link LETTER_SPACING_MAX_EM}, a `fontFamily` that is neither a string nor an
+ * array of strings, an unknown `kinsoku`, `turnEffect` or `paperTexture`, an
+ * `autoTurnSeconds` that is neither a finite number nor `null`, and a margin
+ * that is not a finite number of at least 0.
+ *
+ * @param raw - The stored string, or `null` when nothing was stored.
+ * @returns The settings, with empty groups when nothing was stored; and `null`
+ *   when the payload cannot be read at all — invalid JSON, a non-object, or an
+ *   unknown `version` — so a caller can tell unreadable data from no settings.
+ */
+export function parseReaderSettings(raw: string | null): ReaderSettings | null {
+  if (!raw) return { options: {}, preferences: {}, pagePadding: {} };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed) || parsed.version !== READER_SETTINGS_VERSION) return null;
+  return {
+    options: readTypeSettings(parsed.options),
+    preferences: readPreferences(parsed.preferences),
+    pagePadding: readPagePadding(parsed.pagePadding),
+  };
+}
+
+function isPositiveFinite(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+function readTypeSettings(value: unknown): Partial<EditableSettings> {
+  const out: Partial<EditableSettings> = {};
+  if (!isRecord(value)) return out;
+  const { fontFamily, fontSize, lineSpacing, kinsoku, enableHanging, letterSpacing, showRuby } =
+    value;
+  if (
+    typeof fontFamily === 'string' ||
+    (Array.isArray(fontFamily) && fontFamily.every((name) => typeof name === 'string'))
+  ) {
+    out.fontFamily = typeof fontFamily === 'string' ? fontFamily : [...fontFamily];
+  }
+  if (isPositiveFinite(fontSize)) out.fontSize = fontSize;
+  if (isPositiveFinite(lineSpacing)) out.lineSpacing = lineSpacing;
+  if (KINSOKU_MODES.includes(kinsoku)) out.kinsoku = kinsoku as EditableSettings['kinsoku'];
+  if (typeof enableHanging === 'boolean') out.enableHanging = enableHanging;
+  if (
+    typeof letterSpacing === 'number' &&
+    letterSpacing >= 0 &&
+    letterSpacing <= LETTER_SPACING_MAX_EM
+  ) {
+    out.letterSpacing = letterSpacing;
+  }
+  if (typeof showRuby === 'boolean') out.showRuby = showRuby;
+  return out;
+}
+
+function readPreferences(value: unknown): MejiroReaderPreferences {
+  const out: MejiroReaderPreferences = {};
+  if (!isRecord(value)) return out;
+  const { turnEffect, paperColor, inkColor, paperTexture, autoTurnSeconds } = value;
+  if (TURN_EFFECTS.includes(turnEffect)) {
+    out.turnEffect = turnEffect as MejiroReaderPreferences['turnEffect'];
+  }
+  if (typeof paperColor === 'string') out.paperColor = paperColor;
+  if (typeof inkColor === 'string') out.inkColor = inkColor;
+  if (PAPER_TEXTURES.includes(paperTexture)) {
+    out.paperTexture = paperTexture as MejiroReaderPreferences['paperTexture'];
+  }
+  if (
+    autoTurnSeconds === null ||
+    (typeof autoTurnSeconds === 'number' && Number.isFinite(autoTurnSeconds))
+  ) {
+    out.autoTurnSeconds = autoTurnSeconds;
+  }
+  return out;
+}
+
+function readPagePadding(value: unknown): Partial<PagePadding> {
+  const out: Partial<PagePadding> = {};
+  if (!isRecord(value)) return out;
+  for (const key of PADDING_KEYS) {
+    const padding = value[key];
+    if (typeof padding === 'number' && Number.isFinite(padding) && padding >= 0) {
+      out[key] = padding;
+    }
+  }
+  return out;
+}
+
+/** Serializes reader settings with a version envelope. */
+export function serializeReaderSettings(settings: ReaderSettings): string {
+  const payload: PersistedReaderSettings = {
+    version: READER_SETTINGS_VERSION,
+    options: settings.options,
+    preferences: settings.preferences,
+    pagePadding: settings.pagePadding,
+  };
+  return JSON.stringify(payload);
 }

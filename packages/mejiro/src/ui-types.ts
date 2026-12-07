@@ -87,6 +87,89 @@ export interface MejiroReaderPreferences {
   autoTurnSeconds?: number | null;
 }
 
+/**
+ * Which controls and input behaviours a reader turns on. A key left out takes
+ * its `@defaultValue`.
+ */
+export interface MejiroReaderFeatures {
+  /** The settings panel and its header toggle. @defaultValue true */
+  settings?: boolean;
+  /** The layout statistics in the header. @defaultValue false */
+  stats?: boolean;
+  /**
+   * ArrowLeft / ArrowRight navigation while focus is inside the reader. The
+   * reader root takes focus for this. @defaultValue true
+   */
+  keyboard?: boolean;
+  /** The "n / total" indicator. @defaultValue true */
+  pageIndicator?: boolean;
+  /** The header button that places a sample image overlay. @defaultValue false */
+  imageOverlayButton?: boolean;
+  /**
+   * The drop zone affordance. SaaS-style readers should keep this off (the
+   * host controls which EPUB is delivered); turn it on to accept
+   * user-supplied books. @defaultValue false
+   */
+  dropZone?: boolean;
+  /**
+   * Surface-tap chrome toggling. Tapping the center of the spread (away from
+   * buttons) hides the header and chapter panel; tapping again shows them.
+   * @defaultValue true
+   */
+  surfaceTap?: boolean;
+  /**
+   * A reading-position slider over the whole book in a bar under the pages.
+   * Releasing it opens the chosen position. @defaultValue false
+   */
+  pageSlider?: boolean;
+  /**
+   * Page turns that cross chapters: a next turn on the last page opens the
+   * next chapter at its start, a previous turn on the first page opens the
+   * previous chapter at its end. Without it a turn stops at the chapter edge.
+   * @defaultValue false
+   */
+  chapterAdvance?: boolean;
+  /**
+   * A header button that opens the bookmark sheet: the reader's listed
+   * bookmarks, and a button that bookmarks the current page when the reader
+   * reports bookmark additions. Draws the header even without a `title` or
+   * `logo`. @defaultValue false
+   */
+  bookmarks?: boolean;
+  /**
+   * A header button that opens the search sheet, which searches every chapter
+   * of the book and opens the hit the user picks, marking it with
+   * `--mejiro-search-bg` until the next move. Also adds search to the
+   * selection menu. Draws the header even without a `title` or `logo`.
+   * @defaultValue false
+   */
+  search?: boolean;
+  /**
+   * Text selection in `paginated` mode: a touch or pen held still on the page,
+   * or a mouse press, starts a selection whose menu offers highlight, note,
+   * copy, search (with `search` on) and the reader's selection actions. A
+   * press that moves first still turns the page. Tapping a highlight that has
+   * an `id` opens its menu when the reader reports annotation updates or
+   * removals. @defaultValue false
+   */
+  selection?: boolean;
+  /**
+   * A header button that opens the list of the reader's highlights and notes;
+   * only annotations with an `id` are listed. Draws the header even without a
+   * `title` or `logo`. Named `…List` because `annotations` names the
+   * highlights being drawn. @defaultValue false
+   */
+  annotationList?: boolean;
+  /**
+   * Read-aloud buttons (start, pause, stop) in a bar under the pages. Reading
+   * starts at the top of the page on screen, marks the sentence being spoken
+   * with `--mejiro-speech-bg`, follows it across pages and continues into the
+   * next chapter. Where the browser cannot speak, the start button is
+   * disabled. @defaultValue false
+   */
+  readAloud?: boolean;
+}
+
 /** Page padding in pixels: the space between the page edge and the text. */
 export interface PagePadding {
   /** Horizontal padding on each side. */

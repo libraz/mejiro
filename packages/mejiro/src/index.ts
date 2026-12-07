@@ -61,15 +61,18 @@ export type {
   BookmarkInput,
   BookmarkPatch,
   MejiroStorage,
+  ReaderSettings,
 } from './persistence.js';
 export {
   createAnnotationId,
   createBookmarkId,
   parseAnnotations,
   parseBookmarks,
+  parseReaderSettings,
   parseReadingPosition,
   serializeAnnotations,
   serializeBookmarks,
+  serializeReaderSettings,
   serializeReadingPosition,
   toSortedAnnotations,
   toSortedBookmarks,
@@ -119,6 +122,7 @@ export {
 export type {
   EditableSettings,
   FontChoice,
+  MejiroReaderFeatures,
   MejiroReaderPreferences,
   MenuAnchorRect,
   PageHeaderData,
