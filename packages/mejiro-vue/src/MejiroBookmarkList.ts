@@ -34,7 +34,7 @@ export const MejiroBookmarkList = defineComponent({
     const instance = getCurrentInstance();
     function hasRemoveListener(): boolean {
       const vnodeProps = instance?.vnode.props as Record<string, unknown> | null | undefined;
-      return vnodeProps?.onBookmarkRemove != null;
+      return vnodeProps?.onBookmarkRemove != null || vnodeProps?.onBookmarkRemoveOnce != null;
     }
 
     return () => {

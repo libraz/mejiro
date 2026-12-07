@@ -48,7 +48,8 @@ export const MejiroAnnotationList = defineComponent({
     return () => {
       const m = messages.value;
       const vnodeProps = instance?.vnode.props as Record<string, unknown> | null | undefined;
-      const removable = vnodeProps?.onAnnotationRemove != null;
+      const removable =
+        vnodeProps?.onAnnotationRemove != null || vnodeProps?.onAnnotationRemoveOnce != null;
       return h(
         'div',
         { class: 'mejiro-reader-list' },
