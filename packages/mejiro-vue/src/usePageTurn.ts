@@ -17,6 +17,8 @@ import {
 import {
   computed,
   type MaybeRefOrGetter,
+  onBeforeUnmount,
+  onMounted,
   onScopeDispose,
   type Ref,
   shallowReadonly,
@@ -25,6 +27,9 @@ import {
   watch,
 } from 'vue';
 import { OVERLAY_SELECTOR } from './selectors.js';
+
+/** Media query whose match drops the overlay turn effects. */
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 /** Options for {@link usePageTurn}. */
 export interface UsePageTurnOptions {
@@ -520,4 +525,32 @@ export function usePageTurn(options: UsePageTurnOptions): UsePageTurnReturn {
     start: controller.start,
     cancel: controller.cancel,
   };
+}
+
+/** Whether the user asks for reduced motion; read after mount and only while `active` holds. */
+export function useReducedMotion(active: () => boolean): Readonly<Ref<boolean>> {
+  const reducedMotion = shallowRef(false);
+  let motionQuery: MediaQueryList | null = null;
+  function onMotionChange(e: MediaQueryListEvent): void {
+    reducedMotion.value = e.matches;
+  }
+  function stopMotionQuery(): void {
+    motionQuery?.removeEventListener('change', onMotionChange);
+    motionQuery = null;
+  }
+  onMounted(() => {
+    watch(
+      active,
+      (on) => {
+        stopMotionQuery();
+        if (!on) return;
+        motionQuery = window.matchMedia(REDUCED_MOTION_QUERY);
+        reducedMotion.value = motionQuery.matches;
+        motionQuery.addEventListener('change', onMotionChange);
+      },
+      { immediate: true },
+    );
+  });
+  onBeforeUnmount(stopMotionQuery);
+  return reducedMotion;
 }

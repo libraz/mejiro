@@ -8,12 +8,46 @@ import type {
   PaperTexture,
 } from '@libraz/mejiro';
 import { DEFAULT_LINE_SPACING, LETTER_SPACING_MAX_EM } from '@libraz/mejiro';
+import type { BookOptions, ChapterLayout, FitPageSizeOptions } from '@libraz/mejiro/book';
+import { DEFAULT_BOOK_OPTIONS, DEFAULT_PAGE_PADDING } from '@libraz/mejiro/book';
 import { normalizeFontFamily } from '@libraz/mejiro/browser';
 import * as Vue from 'vue';
 import { defineComponent, getCurrentInstance, h, type PropType, type VNode } from 'vue';
 import { formatMessage, type MejiroMessages, useI18n } from './i18n.js';
 
 export type { EditableSettings, FontChoice };
+
+/** The settings the panel edits, read from the book's options with defaults filled in. */
+export function editableSettingsOf(options: Readonly<BookOptions>): EditableSettings {
+  return {
+    fontFamily: options.fontFamily,
+    fontSize: options.fontSize,
+    lineSpacing: options.lineSpacing ?? DEFAULT_BOOK_OPTIONS.lineSpacing,
+    kinsoku: options.kinsoku ?? DEFAULT_BOOK_OPTIONS.kinsoku,
+    enableHanging: options.enableHanging ?? DEFAULT_BOOK_OPTIONS.enableHanging,
+    letterSpacing: options.letterSpacing ?? DEFAULT_BOOK_OPTIONS.letterSpacing,
+    showRuby: options.showRuby ?? DEFAULT_BOOK_OPTIONS.showRuby,
+  };
+}
+
+/**
+ * Margins in effect: the geometry's own values, else those the layout was
+ * fitted with (the stylesheet's, read when the page was sized).
+ */
+export function pagePaddingOf(
+  input: FitPageSizeOptions | undefined,
+  drawn: ChapterLayout['geometry'] | undefined,
+): PagePadding {
+  return {
+    paddingX: input?.paddingX ?? drawn?.paddingX ?? DEFAULT_PAGE_PADDING.paddingX,
+    paddingY: input?.paddingY ?? drawn?.paddingY ?? DEFAULT_PAGE_PADDING.paddingY,
+    paddingBottom:
+      input?.paddingBottom ??
+      (drawn
+        ? drawn.pageHeight - drawn.paddingY - drawn.contentHeight
+        : DEFAULT_PAGE_PADDING.paddingBottom),
+  };
+}
 
 const DEFAULT_FONTS: readonly FontChoice[] = [
   { value: 'serif', label: 'System Serif' },

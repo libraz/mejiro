@@ -7,6 +7,7 @@ import {
   onMounted,
   onScopeDispose,
   type Ref,
+  ref,
   shallowReadonly,
   toValue,
   type WatchStopHandle,
@@ -69,4 +70,47 @@ export function useAutoTurn(options: UseAutoTurnOptions): UseAutoTurnReturn {
   if (getCurrentScope()) onScopeDispose(() => stop?.());
 
   return { running: shallowReadonly(computed(() => intervalMs.value !== null)) };
+}
+
+/**
+ * Whether a press is held on `surface` or the document is hidden: the moments auto turn waits through.
+ * Both are tracked only while `on` is true, so nothing is attached while auto turn is off.
+ */
+export function useAutoTurnHold(
+  on: Readonly<Ref<boolean>>,
+  surface: Readonly<Ref<HTMLElement | null>>,
+): () => boolean {
+  const pointerDown = ref(false);
+  const documentHidden = ref(false);
+  function pressPointer(): void {
+    pointerDown.value = true;
+  }
+  function releasePointer(): void {
+    pointerDown.value = false;
+  }
+  function readVisibility(): void {
+    documentHidden.value = document.visibilityState === 'hidden';
+  }
+  onMounted(() => {
+    watch(
+      [on, surface],
+      ([active, el], _previous, onCleanup) => {
+        if (!active) return;
+        readVisibility();
+        el?.addEventListener('pointerdown', pressPointer);
+        window.addEventListener('pointerup', releasePointer);
+        window.addEventListener('pointercancel', releasePointer);
+        document.addEventListener('visibilitychange', readVisibility);
+        onCleanup(() => {
+          el?.removeEventListener('pointerdown', pressPointer);
+          window.removeEventListener('pointerup', releasePointer);
+          window.removeEventListener('pointercancel', releasePointer);
+          document.removeEventListener('visibilitychange', readVisibility);
+          pointerDown.value = false;
+        });
+      },
+      { immediate: true },
+    );
+  });
+  return () => pointerDown.value || documentHidden.value;
 }
