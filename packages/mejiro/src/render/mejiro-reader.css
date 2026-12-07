@@ -1458,6 +1458,7 @@
   /* A column beside the page; a phone takes the whole reader (see the compact block). */
   :where(.mejiro-reader) {
     --mejiro-search-bg: rgba(255, 138, 0, 0.4);
+    --mejiro-speech-bg: rgba(80, 160, 255, 0.3);
   }
 
   .mejiro-reader-sheet {
@@ -1544,7 +1545,8 @@
   }
 
   /* ── Back button (bottom bar) ── */
-  .mejiro-reader-back {
+  .mejiro-reader-back,
+  .mejiro-reader-aid {
     flex-shrink: 0;
     min-width: 44px;
     min-height: 44px;
@@ -1558,9 +1560,15 @@
     cursor: pointer;
   }
 
-  .mejiro-reader-back:focus-visible {
+  .mejiro-reader-back:focus-visible,
+  .mejiro-reader-aid:focus-visible {
     outline: 2px solid var(--mejiro-accent-soft);
     outline-offset: -2px;
+  }
+
+  .mejiro-reader-aid:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 
   /* ── Lists (the wrapper holds a `ul`; the search panel's `ul` carries the class itself) ── */

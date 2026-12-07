@@ -23,6 +23,8 @@
     font-size: calc(var(--mejiro-paragraph-scale) * 1em);
     margin-right: calc(0.4em / var(--mejiro-paragraph-scale));
     white-space: nowrap;
+    /* Set on the page root in flow and slot mode. */
+    letter-spacing: var(--mejiro-letter-spacing, 0);
   }
 
   .mejiro-paragraph:first-child {
@@ -160,6 +162,12 @@
   .mejiro-tcy {
     -webkit-text-combine: horizontal;
     text-combine-upright: all;
+    letter-spacing: 0;
+    margin-inline-end: var(--mejiro-letter-spacing, 0);
+  }
+
+  .mejiro-paragraph rt {
+    letter-spacing: 0;
   }
 
   .mejiro-page ruby {
