@@ -18,12 +18,12 @@ describe('MejiroEditor (Vue) — epubUrl failures', () => {
 
       await waitFor(() =>
         expect(container.querySelector('.mejiro-editor-error')?.textContent).toBe(
-          'Failed to load EPUB: 404',
+          'Failed to load EPUB: HTTP 404',
         ),
       );
       expect(onError).toHaveBeenCalledTimes(1);
       expect(onError.mock.calls[0][0]).toBeInstanceOf(Error);
-      expect(onError.mock.calls[0][0].message).toBe('Failed to load EPUB: 404');
+      expect(onError.mock.calls[0][0].message).toBe('Failed to load EPUB: HTTP 404');
     } finally {
       fetchSpy.mockRestore();
     }

@@ -18,7 +18,7 @@
  *   rejected the font specification.
  * - `font-load-failed` — loading a font face failed.
  * - `page-size-unset` — layout was requested before a page size was set.
- * - `fetch-failed` — fetching an EPUB by URL returned a failure status.
+ * - `fetch-failed` — fetching an EPUB by URL failed or returned a failure status.
  * - `asset-fetch-failed` — fetching an image asset returned a failure status.
  * - `analyzer-unavailable` — the morphological analyzer could not be loaded.
  * - `analyzer-disposed` — the analyzer was used after `dispose()`.

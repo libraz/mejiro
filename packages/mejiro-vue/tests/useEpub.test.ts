@@ -117,7 +117,7 @@ describe('useEpub (Vue)', () => {
     const { result, unmount } = withSetup(() => useEpub());
     const book = await result.loadUrl('/x.epub');
     expect(book).toBeNull();
-    expect(result.error.value?.message).toBe('offline');
+    expect(result.error.value?.message).toBe('Failed to load EPUB from /x.epub');
     fetchSpy.mockRestore();
     unmount();
   });
@@ -129,7 +129,7 @@ describe('useEpub (Vue)', () => {
     const book = await result.loadUrl('/x.epub');
     expect(book).toBeNull();
     expect(onError).toHaveBeenCalledTimes(1);
-    expect(onError.mock.calls[0][0].message).toBe('offline');
+    expect(onError.mock.calls[0][0].message).toBe('Failed to load EPUB from /x.epub');
     fetchSpy.mockRestore();
     unmount();
   });

@@ -13,14 +13,21 @@ export function toError(cause: unknown): Error {
 }
 
 /**
- * Fetches `url` as an `ArrayBuffer`, throwing on a network failure or a
- * non-2xx response so both reach the caller's error path.
- *
- * @throws MejiroError `fetch-failed` for a non-2xx response.
+ * Fetches `url` as an `ArrayBuffer`. A non-2xx response or a network failure
+ * rejects with `MejiroError` `fetch-failed`; an abort through `init.signal`
+ * rejects with the signal's reason.
  */
 export async function fetchEpubBuffer(url: string, init?: RequestInit): Promise<ArrayBuffer> {
-  const res = init ? await fetch(url, init) : await fetch(url);
-  if (!res.ok) throw new MejiroError('fetch-failed', `Failed to load EPUB: ${res.status}`);
+  let res: Response;
+  try {
+    res = init ? await fetch(url, init) : await fetch(url);
+  } catch (cause) {
+    if (init?.signal?.aborted) throw init.signal.reason;
+    throw new MejiroError('fetch-failed', `Failed to load EPUB from ${url}`, { cause });
+  }
+  if (!res.ok) {
+    throw new MejiroError('fetch-failed', `Failed to load EPUB: HTTP ${res.status}`);
+  }
   return res.arrayBuffer();
 }
 

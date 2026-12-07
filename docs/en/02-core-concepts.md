@@ -193,7 +193,7 @@ The rules below hold across every subpath and both framework packages, so a rule
 | `font-unavailable` | The font measures like the fallback under `strictFontCheck`, or the canvas rejects the font specification | `mejiro/browser`, `mejiro/book`, React, Vue |
 | `font-load-failed` | Loading a font face failed | `mejiro/browser`, `mejiro/book`, React, Vue |
 | `page-size-unset` | A chapter is laid out before a page size is set | `mejiro/book` |
-| `fetch-failed` | Fetching an EPUB by URL returned a failure status | React, Vue |
+| `fetch-failed` | Fetching an EPUB by URL failed or returned a failure status | React, Vue |
 | `asset-fetch-failed` | Fetching an image asset at export time returned a failure status | `mejiro/epub`, React, Vue |
 | `analyzer-unavailable` | `@libraz/suzume` is not installed or its module fails to load | `mejiro/analysis` |
 | `analyzer-disposed` | An analyzer is used after `dispose()` | `mejiro/analysis` |

@@ -482,8 +482,8 @@ describe('MejiroReader (Vue) — events', () => {
     });
 
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
-    expect(onError.mock.calls[0][0]).toBeInstanceOf(Error);
-    expect(onError.mock.calls[0][0].message).toBe('offline');
+    expect(onError.mock.calls[0][0]).toMatchObject({ name: 'MejiroError', code: 'fetch-failed' });
+    expect(onError.mock.calls[0][0].cause).toMatchObject({ message: 'offline' });
     fetchSpy.mockRestore();
   });
 });
@@ -2009,7 +2009,7 @@ describe('MejiroReader (Vue) — documented interaction parity', () => {
 
       await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
       expect(onError.mock.calls[0][0]).toBeInstanceOf(Error);
-      expect(onError.mock.calls[0][0].message).toBe('Failed to load EPUB: 404');
+      expect(onError.mock.calls[0][0].message).toBe('Failed to load EPUB: HTTP 404');
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(onError).toHaveBeenCalledTimes(1);
     } finally {

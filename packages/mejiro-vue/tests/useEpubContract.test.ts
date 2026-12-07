@@ -5,6 +5,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import { expectTypeErrors } from '../../mejiro/tests/type-probe.js';
+import { fetchEpubBuffer } from '../src/errors.js';
 import { type UseEpubOptions, type UseEpubReturn, useEpub } from '../src/index.js';
 
 /** Real EPUB bytes with one chapter, titled `title`. */
@@ -125,6 +126,30 @@ describe('useEpub (Vue) — inputs and failures', () => {
 
     expect(epub.error.value).toMatchObject({ name: 'MejiroError', code: 'fetch-failed' });
     expect(onError).toHaveBeenCalledWith(epub.error.value);
+  });
+
+  it('reports a rejected fetch as MejiroError fetch-failed', async () => {
+    const cause = new TypeError('Failed to fetch');
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(cause);
+    const onError = vi.fn();
+    const { epub } = harness({ onError });
+
+    await epub.loadUrl('/offline.epub');
+
+    expect(epub.error.value).toMatchObject({ name: 'MejiroError', code: 'fetch-failed' });
+    expect(epub.error.value?.cause).toBe(cause);
+    expect(onError).toHaveBeenCalledWith(epub.error.value);
+  });
+
+  it('rethrows the abort reason of an aborted signal instead of fetch-failed', async () => {
+    const reason = new DOMException('stopped', 'AbortError');
+    const controller = new AbortController();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      controller.abort(reason);
+      throw new TypeError('aborted');
+    });
+
+    await expect(fetchEpubBuffer('/a.epub', { signal: controller.signal })).rejects.toBe(reason);
   });
 
   it('passes a MejiroError from the parser through unchanged', async () => {

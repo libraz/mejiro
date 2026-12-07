@@ -191,7 +191,7 @@ verticalLineWidth(containerHeight, fontSize)
 | `font-unavailable` | `strictFontCheck` のもとでフォントが代替フォントと同じ幅に計測された、または canvas がフォント指定を拒否した | `mejiro/browser`、`mejiro/book`、React、Vue |
 | `font-load-failed` | フォントフェイスの読み込みに失敗した | `mejiro/browser`、`mejiro/book`、React、Vue |
 | `page-size-unset` | ページサイズを設定する前に章をレイアウトした | `mejiro/book` |
-| `fetch-failed` | URL からの EPUB の取得が失敗のステータスを返した | React、Vue |
+| `fetch-failed` | URL からの EPUB の取得が失敗した、または失敗のステータスを返した | React、Vue |
 | `asset-fetch-failed` | 書き出し時の画像資産の取得が失敗のステータスを返した | `mejiro/epub`、React、Vue |
 | `analyzer-unavailable` | `@libraz/suzume` が未インストール、またはモジュールの読み込みに失敗した | `mejiro/analysis` |
 | `analyzer-disposed` | `dispose()` 後に解析器を使った | `mejiro/analysis` |
