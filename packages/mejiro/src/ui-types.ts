@@ -107,10 +107,10 @@ export interface SelectionMenuItem {
 
 /** Rectangle a floating menu points at, in the local coordinates of the element the menu is positioned in. */
 export interface MenuAnchorRect {
-  /** Distance from the left edge. */
-  left: number;
-  /** Distance from the top edge. */
-  top: number;
+  /** Distance from the left edge of that element. */
+  x: number;
+  /** Distance from the top edge of that element. */
+  y: number;
   /** Width of the rectangle. */
   width: number;
   /** Height of the rectangle. */

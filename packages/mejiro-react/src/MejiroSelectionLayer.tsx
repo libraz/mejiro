@@ -25,10 +25,10 @@ export function unionRect(elements: Iterable<Element>, frame: DOMRect): MenuAnch
     right = Math.max(right, r.right);
     bottom = Math.max(bottom, r.bottom);
   }
-  if (left > right) return { left: 0, top: 0, width: 0, height: 0 };
+  if (left > right) return { x: 0, y: 0, width: 0, height: 0 };
   return {
-    left: left - frame.left,
-    top: top - frame.top,
+    x: left - frame.left,
+    y: top - frame.top,
     width: right - left,
     height: bottom - top,
   };

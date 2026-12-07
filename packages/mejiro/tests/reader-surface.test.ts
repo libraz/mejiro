@@ -190,7 +190,7 @@ describe('excerptAt length', () => {
 describe('render input objects', () => {
   it('places a menu from a named input', () => {
     const position = placeMenu({
-      anchor: { left: 100, top: 200, width: 20, height: 60 },
+      anchor: { x: 100, y: 200, width: 20, height: 60 },
       menu: { width: 100, height: 40 },
       parent: { width: 300, height: 400 },
     });
@@ -434,7 +434,7 @@ DEFAULT_PAGE_PADDING.paddingX = 1;
 import type { ExcerptOptions, PagePadding } from '@libraz/mejiro/book';
 import { AUTO_TURN_MAX_SECONDS, AUTO_TURN_MIN_SECONDS } from '@libraz/mejiro';
 export const box: BoxSize = { width: 1, height: 1 };
-export const anchor: MenuAnchorRect = { left: 0, top: 0, width: 1, height: 1 };
+export const anchor: MenuAnchorRect = { x: 0, y: 0, width: 1, height: 1 };
 export const place: PlaceMenuInput = { anchor, menu: box, parent: box };
 export const options: ResolveTurnEffectOptions = { reducedMotion: true };
 export const spring: SpringInput = { offset: 1, velocity: 0, elapsedMs: 0 };

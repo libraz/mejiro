@@ -1198,7 +1198,7 @@ function MejiroReaderInner(
     setMenu({
       kind: 'highlight',
       id,
-      rect: { left: tap.x - frame.left, top: tap.y - frame.top, width: 0, height: 0 },
+      rect: { x: tap.x - frame.left, y: tap.y - frame.top, width: 0, height: 0 },
     });
   };
 

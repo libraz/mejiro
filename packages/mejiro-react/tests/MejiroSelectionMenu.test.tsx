@@ -13,7 +13,7 @@ const ITEMS = [
   { id: 'copy', label: 'Copy' },
   { id: 'dict', label: 'Dictionary' },
 ];
-const ANCHOR: MenuAnchorRect = { left: 100, top: 200, width: 50, height: 30 };
+const ANCHOR: MenuAnchorRect = { x: 100, y: 200, width: 50, height: 30 };
 
 // Laid-out sizes: the menu is 200x40 inside a 360x600 parent; the menu keeps an 8px gap.
 const MENU_SIZE = { width: 200, height: 40 };
@@ -183,11 +183,11 @@ describe('MejiroSelectionMenu (React)', () => {
     });
 
     it('goes below the anchor when there is no room above', () => {
-      expect(at({ left: 100, top: 20, width: 50, height: 30 })).toEqual(['25px', `${50 + GAP}px`]);
+      expect(at({ x: 100, y: 20, width: 50, height: 30 })).toEqual(['25px', `${50 + GAP}px`]);
     });
 
     it('stays inside the right edge of the parent', () => {
-      expect(at({ left: 330, top: 200, width: 20, height: 30 })[0]).toBe(`${360 - 200}px`);
+      expect(at({ x: 330, y: 200, width: 20, height: 30 })[0]).toBe(`${360 - 200}px`);
     });
 
     it('re-measures when a label changes and the item count does not', () => {
@@ -199,7 +199,7 @@ describe('MejiroSelectionMenu (React)', () => {
             : sizeOf(this, 'width');
         },
       );
-      const anchorRect = { left: 300, top: 200, width: 20, height: 30 };
+      const anchorRect = { x: 300, y: 200, width: 20, height: 30 };
       const props = { anchorRect, onItemSelect: () => {}, onDismiss: () => {} };
       const { container, rerender } = render(
         <div className="host">
@@ -218,11 +218,11 @@ describe('MejiroSelectionMenu (React)', () => {
     });
 
     it('stays inside the left edge of the parent', () => {
-      expect(at({ left: 0, top: 200, width: 10, height: 30 })[0]).toBe('0px');
+      expect(at({ x: 0, y: 200, width: 10, height: 30 })[0]).toBe('0px');
     });
 
     it('stays inside the bottom edge when neither side has room', () => {
-      expect(at({ left: 100, top: 30, width: 50, height: 560 })[1]).toBe(`${600 - 40}px`);
+      expect(at({ x: 100, y: 30, width: 50, height: 560 })[1]).toBe(`${600 - 40}px`);
     });
   });
 

@@ -44,9 +44,9 @@ function finiteOrZero(value: number): number {
  */
 export function placeMenu(input: PlaceMenuInput): MenuPosition {
   const { anchor, menu, parent } = input;
-  const above = anchor.top - MENU_GAP_PX - menu.height;
-  const top = above >= 0 ? above : anchor.top + anchor.height + MENU_GAP_PX;
-  const left = anchor.left + anchor.width / 2 - menu.width / 2;
+  const above = anchor.y - MENU_GAP_PX - menu.height;
+  const top = above >= 0 ? above : anchor.y + anchor.height + MENU_GAP_PX;
+  const left = anchor.x + anchor.width / 2 - menu.width / 2;
   return {
     left: finiteOrZero(Math.max(0, Math.min(left, parent.width - menu.width))),
     top: finiteOrZero(Math.max(0, Math.min(top, parent.height - menu.height))),

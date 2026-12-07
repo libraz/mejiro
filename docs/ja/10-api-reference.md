@@ -523,7 +523,7 @@ EPUB が宣言するページ進行方向（`EpubBook.pageProgressionDirection`�
 
 **`MenuAnchorRect`** — 浮動メニューが指す矩形。メニューを置く要素のローカル座標です:
 
-- `left: number` / `top: number` / `width: number` / `height: number`
+- `x: number` / `y: number` / `width: number` / `height: number`
 
 **`ManuscriptToken` / `ManuscriptTokenKind`** — `tokenizeManuscriptSource()` が返す、ソース位置での記法範囲。各トークンはソースの UTF-16 オフセットで `startOffset`（含む）から `endOffset`（含まない）までです。
 

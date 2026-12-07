@@ -67,7 +67,7 @@ export const MejiroSelectionMenu = forwardRef<HTMLDivElement, MejiroSelectionMen
     );
     const swatches = colors ?? [];
 
-    const { left, top, width, height } = anchorRect;
+    const { x, y, width, height } = anchorRect;
     const seen = new Set<string>();
     const unique = items.filter((item) => !seen.has(item.id) && seen.add(item.id));
     const contentKey = [...unique.flatMap((item) => [item.id, item.label]), ...swatches].join(
@@ -80,12 +80,12 @@ export const MejiroSelectionMenu = forwardRef<HTMLDivElement, MejiroSelectionMen
       const parent = el.parentElement;
       setPosition(
         placeMenu({
-          anchor: { left, top, width, height },
+          anchor: { x, y, width, height },
           menu: { width: el.offsetWidth, height: el.offsetHeight },
           parent: parent ? { width: parent.clientWidth, height: parent.clientHeight } : UNBOUNDED,
         }),
       );
-    }, [left, top, width, height, contentKey]);
+    }, [x, y, width, height, contentKey]);
 
     useEffect(() => {
       rootRef.current?.querySelector<HTMLElement>(ITEM_SELECTOR)?.focus({ preventScroll: true });

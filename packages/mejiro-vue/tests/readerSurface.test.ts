@@ -557,7 +557,7 @@ bookmarks.update('id', bookmarkPatch);
 const segments: readonly SpeechSegment[] = [];
 readAloud.speak(segments);
 const spread: SpreadResult = view.spread;
-const left: number = rect.left;
+const x: number = rect.x;
 const title: string | undefined = epub.chapters[0].title;
 const badPatch: AnnotationPatch = { color: 1 };`,
       { fails: ['const badPatch'] },

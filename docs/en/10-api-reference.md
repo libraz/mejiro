@@ -525,7 +525,7 @@ Slots come out in reading order, and a column may contribute several slots or no
 
 **`MenuAnchorRect`** — The rectangle a floating menu points at, in the local coordinates of the element the menu is placed in:
 
-- `left: number` / `top: number` / `width: number` / `height: number`
+- `x: number` / `y: number` / `width: number` / `height: number`
 
 **`ManuscriptToken` / `ManuscriptTokenKind`** — Source-position notation ranges returned by `tokenizeManuscriptSource()`. Each token spans `startOffset` (inclusive) to `endOffset` (exclusive) in UTF-16 offsets of the source.
 

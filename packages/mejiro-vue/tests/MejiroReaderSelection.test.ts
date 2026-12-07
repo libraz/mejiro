@@ -314,8 +314,8 @@ describe('MejiroReader (Vue) — selection menu', () => {
     const m = await mountReader({ enableSelection: true });
     await longPress(m, 105);
     const anchorRect = {
-      left: LIVE_BOX.left - SURFACE_BOX.left,
-      top: LIVE_BOX.top - SURFACE_BOX.top,
+      x: LIVE_BOX.left - SURFACE_BOX.left,
+      y: LIVE_BOX.top - SURFACE_BOX.top,
       width: LIVE_BOX.width,
       height: LIVE_BOX.height,
     };

@@ -227,7 +227,7 @@ const SEARCH_HIT_COLOR = 'var(--mejiro-search-bg)';
 /** Fill of the sentence being read aloud. */
 const SPEECH_HIT_COLOR = 'var(--mejiro-speech-bg)';
 
-const NO_RECT: MenuAnchorRect = { left: 0, top: 0, width: 0, height: 0 };
+const NO_RECT: MenuAnchorRect = { x: 0, y: 0, width: 0, height: 0 };
 
 /** Panel shown in the reader's sheet. */
 type ReaderSheet = 'bookmarks' | 'search' | 'notes';
@@ -1527,8 +1527,8 @@ export const MejiroReader = defineComponent({
       if (!box) return NO_RECT;
       const origin = surface.getBoundingClientRect();
       return {
-        left: box.left - origin.left,
-        top: box.top - origin.top,
+        x: box.left - origin.left,
+        y: box.top - origin.top,
         width: box.right - box.left,
         height: box.bottom - box.top,
       };
@@ -1567,7 +1567,7 @@ export const MejiroReader = defineComponent({
       menu.value = {
         kind: 'highlight',
         id,
-        anchorRect: { left: tap.x - origin.left, top: tap.y - origin.top, width: 0, height: 0 },
+        anchorRect: { x: tap.x - origin.left, y: tap.y - origin.top, width: 0, height: 0 },
       };
     }
 

@@ -63,14 +63,14 @@ export const MejiroSelectionMenu = defineComponent({
 
     watch(
       () => {
-        const { left, top, width, height } = props.anchorRect;
+        const { x, y, width, height } = props.anchorRect;
         const seen = new Set<string>();
         const content = props.items
           .filter((item) => !seen.has(item.id) && seen.add(item.id))
           .map((item) => `${item.id}\u0000${item.label}`)
           .concat(props.colors ?? [])
           .join('\u0000');
-        return [left, top, width, height, content].join('\u0000');
+        return [x, y, width, height, content].join('\u0000');
       },
       measure,
       { flush: 'post' },
