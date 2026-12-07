@@ -182,6 +182,22 @@ interface PersistedAnnotations {
  *   an empty list and avoid overwriting it.
  */
 export function parseAnnotations(raw: string | null): Annotation[] | null {
+  const entries = parseEnvelope(raw, 'annotations', [
+    ANNOTATIONS_VERSION,
+    LEGACY_ANNOTATIONS_VERSION,
+  ]);
+  return entries && validAnnotations(entries);
+}
+
+/**
+ * Reads the entries of a stored payload: a bare array, or an envelope holding
+ * an array under `key` with one of `versions`. `null` when it cannot be read.
+ */
+function parseEnvelope(
+  raw: string | null,
+  key: string,
+  versions: readonly number[],
+): unknown[] | null {
   if (!raw) return [];
   let parsed: unknown;
   try {
@@ -189,22 +205,36 @@ export function parseAnnotations(raw: string | null): Annotation[] | null {
   } catch {
     return null;
   }
-  if (Array.isArray(parsed)) return validAnnotations(parsed);
-  if (!(isRecord(parsed) && Array.isArray(parsed.annotations))) return null;
-  if (parsed.version === ANNOTATIONS_VERSION || parsed.version === LEGACY_ANNOTATIONS_VERSION) {
-    return validAnnotations(parsed.annotations);
-  }
-  return null;
+  if (Array.isArray(parsed)) return parsed;
+  if (!(isRecord(parsed) && Array.isArray(parsed[key]))) return null;
+  return versions.includes(parsed.version as number) ? parsed[key] : null;
+}
+
+/** Keeps the valid entries, the first one per id. */
+function dedupeById<T extends { id: string }>(
+  entries: readonly unknown[],
+  isValid: (entry: unknown) => entry is T,
+): T[] {
+  const seen = new Set<string>();
+  return entries.filter((entry): entry is T => {
+    if (!isValid(entry) || seen.has(entry.id)) return false;
+    seen.add(entry.id);
+    return true;
+  });
+}
+
+/** Whether `id` is a non-empty string and `createdAt`, when present, is finite. */
+function hasValidIdAndCreatedAt(value: Record<string, unknown>): boolean {
+  return (
+    typeof value.id === 'string' &&
+    value.id !== '' &&
+    (value.createdAt === undefined || Number.isFinite(value.createdAt))
+  );
 }
 
 /** Keeps well-formed entries, the first one per id, reading either key spelling. */
 function validAnnotations(entries: readonly unknown[]): Annotation[] {
-  const seen = new Set<string>();
-  return entries.map(fromLegacyAnnotation).filter((entry): entry is Annotation => {
-    if (!isAnnotation(entry) || seen.has(entry.id)) return false;
-    seen.add(entry.id);
-    return true;
-  });
+  return dedupeById(entries.map(fromLegacyAnnotation), isAnnotation);
 }
 
 /** Spells a release-0.10 entry with the current keys; any other value passes through. */
@@ -226,10 +256,8 @@ function fromLegacyAnchor(anchor: unknown): unknown {
 }
 
 function isAnnotation(value: unknown): value is Annotation {
-  if (!isRecord(value)) return false;
-  if (typeof value.id !== 'string' || !value.id || !isNonNegativeInteger(value.chapterIndex)) {
-    return false;
-  }
+  if (!(isRecord(value) && hasValidIdAndCreatedAt(value))) return false;
+  if (!isNonNegativeInteger(value.chapterIndex)) return false;
   if (!(isAnchor(value.start) && isAnchor(value.end))) return false;
   if (
     value.end.paragraphIndex < value.start.paragraphIndex ||
@@ -239,8 +267,7 @@ function isAnnotation(value: unknown): value is Annotation {
     return false;
   }
   if (value.color !== undefined && typeof value.color !== 'string') return false;
-  if (value.note !== undefined && typeof value.note !== 'string') return false;
-  return value.createdAt === undefined || Number.isFinite(value.createdAt);
+  return value.note === undefined || typeof value.note === 'string';
 }
 
 function isAnchor(value: unknown): value is InChapterAnchor {
@@ -369,31 +396,12 @@ interface PersistedBookmarks {
  *   an empty list and avoid overwriting it.
  */
 export function parseBookmarks(raw: string | null): Bookmark[] | null {
-  if (!raw) return [];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  if (Array.isArray(parsed)) return validBookmarks(parsed);
-  if (!(isRecord(parsed) && Array.isArray(parsed.bookmarks))) return null;
-  return parsed.version === BOOKMARKS_VERSION ? validBookmarks(parsed.bookmarks) : null;
-}
-
-/** Keeps well-formed entries, the first one per id. */
-function validBookmarks(entries: readonly unknown[]): Bookmark[] {
-  const seen = new Set<string>();
-  return entries.filter((entry): entry is Bookmark => {
-    if (!isBookmark(entry) || seen.has(entry.id)) return false;
-    seen.add(entry.id);
-    return true;
-  });
+  const entries = parseEnvelope(raw, 'bookmarks', [BOOKMARKS_VERSION]);
+  return entries && dedupeById(entries, isBookmark);
 }
 
 function isBookmark(value: unknown): value is Bookmark {
-  if (!isRecord(value)) return false;
-  if (typeof value.id !== 'string' || !value.id) return false;
+  if (!(isRecord(value) && hasValidIdAndCreatedAt(value))) return false;
   if (
     !(
       isNonNegativeInteger(value.chapterIndex) &&
@@ -404,8 +412,7 @@ function isBookmark(value: unknown): value is Bookmark {
     return false;
   }
   if (value.label !== undefined && typeof value.label !== 'string') return false;
-  if (value.excerpt !== undefined && typeof value.excerpt !== 'string') return false;
-  return value.createdAt === undefined || Number.isFinite(value.createdAt);
+  return value.excerpt === undefined || typeof value.excerpt === 'string';
 }
 
 /** Serializes bookmarks with a version envelope. */

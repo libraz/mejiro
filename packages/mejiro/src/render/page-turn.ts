@@ -125,8 +125,12 @@ export function turnDirectionOfDrag(
  */
 export function turnProgressOfDrag(input: TurnDragInput): number {
   const { travel, layerWidth } = input;
-  if (!(Number.isFinite(travel) && Number.isFinite(layerWidth)) || layerWidth <= 0) return 0;
-  return clamp(travel / layerWidth, 0, 1);
+  if (!(Number.isFinite(travel) && Number.isFinite(layerWidth))) return 0;
+  return progressOf(travel, layerWidth);
+}
+
+function progressOf(travel: number, layerWidth: number): number {
+  return layerWidth <= 0 ? 0 : clamp(travel / layerWidth, 0, 1);
 }
 
 /**
@@ -143,7 +147,7 @@ export function shouldCommitTurn(input: TurnReleaseInput): boolean {
     return false;
   }
   if (Math.abs(velocity) >= FLING_SPEED && Math.abs(travel) >= FLING_MIN_PX) return velocity > 0;
-  return turnProgressOfDrag({ travel, layerWidth }) >= TURN_COMMIT_PROGRESS;
+  return progressOf(travel, layerWidth) >= TURN_COMMIT_PROGRESS;
 }
 
 /**
@@ -158,10 +162,12 @@ export function shouldCommitTurn(input: TurnReleaseInput): boolean {
  */
 export function turnFrame(input: TurnFrameInput): TurnFrame {
   const { effect, direction, pageProgressionDirection, progress, pageWidth, layerWidth } = input;
-  if (!(Number.isFinite(progress) && Number.isFinite(pageWidth) && Number.isFinite(layerWidth))) {
+  if (
+    !(Number.isFinite(progress) && Number.isFinite(pageWidth) && Number.isFinite(layerWidth)) ||
+    pageWidth <= 0
+  ) {
     return zeroFrame(direction);
   }
-  if (pageWidth <= 0) return zeroFrame(direction);
   const p = clamp(progress, 0, 1);
   const q = direction === 'next' ? p : 1 - p;
   const m = q * pageWidth;

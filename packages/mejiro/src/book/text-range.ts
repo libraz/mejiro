@@ -1,7 +1,8 @@
 import { normalizeText } from '../text.js';
 import type { ChapterSource } from '../types.js';
-import type { AnchorRange, InChapterAnchor } from './anchor.js';
+import { type AnchorRange, type InChapterAnchor, orderAnchorRange } from './anchor.js';
 import { countOption } from './search.js';
+import { toIndex } from './to-index.js';
 
 /** Default length of {@link excerptAt}, in code points. */
 const DEFAULT_EXCERPT_LENGTH = 30;
@@ -16,33 +17,39 @@ export interface ExcerptOptions {
   length?: number;
 }
 
-/** A position resolved against the chapter's paragraphs. */
-interface ResolvedAnchor {
-  paragraph: number;
-  char: number;
-}
-
-function toIndex(value: number): number {
-  return Number.isNaN(value) ? 0 : Math.floor(value);
+/** Normalized code points of a chapter's paragraphs, read on first use. */
+function codePointReader(chapter: ChapterSource): (index: number) => string[] {
+  const cache = new Map<number, string[]>();
+  return (index) => {
+    let cps = cache.get(index);
+    if (!cps) {
+      cps = [...normalizeText(chapter.paragraphs[index].text)];
+      cache.set(index, cps);
+    }
+    return cps;
+  };
 }
 
 /**
  * Clamps an anchor to the chapter: a negative paragraph is the chapter start,
  * one past the last paragraph is the end of the last paragraph.
  */
-function resolve(paragraphs: readonly string[][], anchor: InChapterAnchor): ResolvedAnchor {
-  const paragraph = toIndex(anchor.paragraphIndex);
-  if (paragraph < 0) return { paragraph: 0, char: 0 };
-  if (paragraph >= paragraphs.length) {
-    const last = paragraphs.length - 1;
-    return { paragraph: last, char: paragraphs[last].length };
+function resolve(
+  count: number,
+  codePoints: (index: number) => string[],
+  anchor: InChapterAnchor,
+): InChapterAnchor {
+  const paragraphIndex = toIndex(anchor.paragraphIndex);
+  if (paragraphIndex < 0) return { paragraphIndex: 0, charIndex: 0 };
+  if (paragraphIndex >= count) {
+    const last = count - 1;
+    return { paragraphIndex: last, charIndex: codePoints(last).length };
   }
-  const char = Math.min(paragraphs[paragraph].length, Math.max(0, toIndex(anchor.charIndex)));
-  return { paragraph, char };
-}
-
-function codePointsOf(chapter: ChapterSource): string[][] {
-  return chapter.paragraphs.map((p) => [...normalizeText(p.text)]);
+  const charIndex = Math.min(
+    codePoints(paragraphIndex).length,
+    Math.max(0, toIndex(anchor.charIndex)),
+  );
+  return { paragraphIndex, charIndex };
 }
 
 /**
@@ -57,19 +64,21 @@ function codePointsOf(chapter: ChapterSource): string[][] {
  * @returns The text, or an empty string for an empty range or a chapter without paragraphs.
  */
 export function textOfRange(chapter: ChapterSource, range: AnchorRange): string {
-  const paragraphs = codePointsOf(chapter);
-  if (paragraphs.length === 0) return '';
-  let from = resolve(paragraphs, range.start);
-  let to = resolve(paragraphs, range.end);
-  if (from.paragraph > to.paragraph || (from.paragraph === to.paragraph && from.char > to.char)) {
-    [from, to] = [to, from];
+  const count = chapter.paragraphs.length;
+  if (count === 0) return '';
+  const codePoints = codePointReader(chapter);
+  const { start: from, end: to } = orderAnchorRange({
+    start: resolve(count, codePoints, range.start),
+    end: resolve(count, codePoints, range.end),
+  });
+  if (from.paragraphIndex === to.paragraphIndex) {
+    return codePoints(from.paragraphIndex).slice(from.charIndex, to.charIndex).join('');
   }
-  if (from.paragraph === to.paragraph) {
-    return paragraphs[from.paragraph].slice(from.char, to.char).join('');
+  const parts = [codePoints(from.paragraphIndex).slice(from.charIndex).join('')];
+  for (let i = from.paragraphIndex + 1; i < to.paragraphIndex; i++) {
+    parts.push(codePoints(i).join(''));
   }
-  const parts = [paragraphs[from.paragraph].slice(from.char).join('')];
-  for (let i = from.paragraph + 1; i < to.paragraph; i++) parts.push(paragraphs[i].join(''));
-  parts.push(paragraphs[to.paragraph].slice(0, to.char).join(''));
+  parts.push(codePoints(to.paragraphIndex).slice(0, to.charIndex).join(''));
   return parts.join('\n');
 }
 
@@ -90,8 +99,11 @@ export function excerptAt(
   options: ExcerptOptions = {},
 ): string {
   const count = countOption(options.length, 0, DEFAULT_EXCERPT_LENGTH, 'excerptAt: length');
-  const paragraphs = codePointsOf(chapter);
-  if (paragraphs.length === 0) return '';
-  const { paragraph, char } = resolve(paragraphs, anchor);
-  return paragraphs[paragraph].slice(char, char + count).join('');
+  const total = chapter.paragraphs.length;
+  if (total === 0) return '';
+  const codePoints = codePointReader(chapter);
+  const { paragraphIndex, charIndex } = resolve(total, codePoints, anchor);
+  return codePoints(paragraphIndex)
+    .slice(charIndex, charIndex + count)
+    .join('');
 }

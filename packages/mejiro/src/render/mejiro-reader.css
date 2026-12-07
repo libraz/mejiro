@@ -1342,8 +1342,7 @@
   .mejiro-turn:not([data-mejiro-turn-phase="idle"]) .mejiro-turn-destination,
   .mejiro-turn:not([data-mejiro-turn-phase="idle"]) .mejiro-turn-destination-inner,
   .mejiro-turn:not([data-mejiro-turn-phase="idle"]) .mejiro-turn-flap,
-  .mejiro-turn:not([data-mejiro-turn-phase="idle"]) .mejiro-turn-flap-inner,
-  .mejiro-turn:not([data-mejiro-turn-phase="idle"]) .mejiro-turn-shadow {
+  .mejiro-turn:not([data-mejiro-turn-phase="idle"]) .mejiro-turn-flap-inner {
     will-change: transform;
   }
 

@@ -47,6 +47,22 @@ export const DEFAULT_PAGE_GEOMETRY: Readonly<
   gutterOffset: 48,
 };
 
+/** Page-fit tuning of a full-bleed page, which has no cap and reserves no chrome. */
+export const FULL_BLEED_GEOMETRY: Readonly<
+  Pick<typeof DEFAULT_PAGE_GEOMETRY, 'maxHeight' | 'headerOffset' | 'gutterOffset'>
+> = {
+  maxHeight: Number.POSITIVE_INFINITY,
+  headerOffset: 0,
+  gutterOffset: 0,
+};
+
+/**
+ * Smallest content box, in square ems, a page is shrunk to so that it fits its
+ * container: about fifty characters at the default line spacing. Below it one
+ * chapter paginates into thousands of pages, so the minimum page is kept.
+ */
+export const MIN_FITTED_CONTENT_EMS = 100;
+
 /**
  * Sensible defaults for {@link BookOptions}. Used by framework components
  * when no `options` prop is supplied so `<MejiroReader />` works out of the

@@ -53,7 +53,7 @@ export function createReadingProgress(chapters: readonly ChapterSource[]): Readi
   return {
     weight,
     fractionAt(anchor) {
-      if (chapters.length === 0 || weight === 0) return 0;
+      if (chapters.length === 0) return 0;
       const chapter = clampIndex(anchor.chapterIndex, chapters.length - 1);
       const paragraphs = lengths[chapter];
       const paragraph = clampIndex(anchor.paragraphIndex, Math.max(0, paragraphs.length - 1));

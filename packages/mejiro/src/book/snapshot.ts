@@ -1,5 +1,5 @@
-import { MAX_LETTER_SPACING } from '../browser/integration.js';
 import { MejiroError } from '../errors.js';
+import { MAX_LETTER_SPACING } from '../letter-spacing.js';
 import type { HeadingStyle } from '../render/measures.js';
 import type { RubyType } from '../ruby.js';
 import type { TcyAnnotation } from '../tcy.js';

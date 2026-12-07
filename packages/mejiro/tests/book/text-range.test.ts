@@ -105,3 +105,32 @@ describe('excerptAt', () => {
     expect(excerptAt(chapter('a𠮷b'), at(0, 1), { length: 2 })).toBe('𠮷b');
   });
 });
+
+describe('paragraph reads', () => {
+  function counted(texts: string[]) {
+    const reads = new Array<number>(texts.length).fill(0);
+    const source: ChapterSource = {
+      paragraphs: texts.map((text, i) => ({
+        get text() {
+          reads[i]++;
+          return text;
+        },
+      })),
+    };
+    return { source, total: () => reads.reduce((a, b) => a + b, 0) };
+  }
+
+  const TEXTS = ['あいうえお', 'かきく', 'さしすせそ', 'たちつ', 'なにぬねの', 'はひふ'];
+
+  it('textOfRange reads only the paragraphs it returns', () => {
+    const { source, total } = counted(TEXTS);
+    expect(textOfRange(source, { start: at(1, 1), end: at(2, 2) })).toBe('きく\nさし');
+    expect(total()).toBe(2);
+  });
+
+  it('excerptAt reads only the anchor paragraph', () => {
+    const { source, total } = counted(TEXTS);
+    expect(excerptAt(source, at(4, 1), { length: 3 })).toBe('にぬね');
+    expect(total()).toBe(1);
+  });
+});

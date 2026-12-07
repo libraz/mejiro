@@ -110,19 +110,35 @@ export function countOption(
   return Math.floor(value);
 }
 
+/** Distance from a fullwidth digit or Latin letter to its ASCII counterpart. */
+const FULLWIDTH_TO_ASCII_OFFSET = 0xfee0;
+
+/** Distance from a katakana letter to its hiragana counterpart. */
+const KATAKANA_TO_HIRAGANA_OFFSET = 0x60;
+
+/** Fullwidth digits, uppercase and lowercase Latin letters. */
+function isFullwidthAlnum(code: number): boolean {
+  return (
+    (code >= 0xff10 && code <= 0xff19) ||
+    (code >= 0xff21 && code <= 0xff3a) ||
+    (code >= 0xff41 && code <= 0xff5a)
+  );
+}
+
+/** Katakana letters ァ..ヶ and the iteration marks ヽヾ, which all have a hiragana pair. */
+function isFoldableKatakana(code: number): boolean {
+  return (code >= 0x30a1 && code <= 0x30f6) || code === 0x30fd || code === 0x30fe;
+}
+
 /** Maps one code point to one code point; never changes the length of the text. */
 function foldCodePoint(char: string, caseSensitive: boolean, foldWidthAndKana: boolean): string {
   let folded = char;
   if (foldWidthAndKana) {
     const code = char.codePointAt(0) as number;
-    if (
-      (code >= 0xff10 && code <= 0xff19) ||
-      (code >= 0xff21 && code <= 0xff3a) ||
-      (code >= 0xff41 && code <= 0xff5a)
-    ) {
-      folded = String.fromCodePoint(code - 0xfee0);
-    } else if ((code >= 0x30a1 && code <= 0x30f6) || code === 0x30fd || code === 0x30fe) {
-      folded = String.fromCodePoint(code - 0x60);
+    if (isFullwidthAlnum(code)) {
+      folded = String.fromCodePoint(code - FULLWIDTH_TO_ASCII_OFFSET);
+    } else if (isFoldableKatakana(code)) {
+      folded = String.fromCodePoint(code - KATAKANA_TO_HIRAGANA_OFFSET);
     }
   }
   if (!caseSensitive) {

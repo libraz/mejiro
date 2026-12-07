@@ -1,5 +1,6 @@
 import { MejiroError } from '../errors.js';
 import { computeBreaks } from '../layout.js';
+import { resolveLetterSpacing } from '../letter-spacing.js';
 import { normalizeAnnotatedText } from '../normalize.js';
 import type { RubyAnnotation } from '../ruby.js';
 import type { TcyAnnotation } from '../tcy.js';
@@ -21,6 +22,8 @@ import type {
 } from './types.js';
 import { toFontSpec } from './types.js';
 import type { WidthCacheStats } from './width-cache.js';
+
+export { MAX_LETTER_SPACING, resolveLetterSpacing } from '../letter-spacing.js';
 
 /**
  * Safety margin ratio for vertical line width.
@@ -47,25 +50,6 @@ const VERTICAL_SAFETY_RATIO = 0.5;
  */
 export function verticalLineWidth(containerHeight: number, fontSize: number): number {
   return containerHeight - fontSize * VERTICAL_SAFETY_RATIO;
-}
-
-/** @internal Largest letter spacing, in em. */
-export const MAX_LETTER_SPACING = 0.5;
-
-/**
- * @internal Checks a letter spacing in em; `undefined` is 0.
- *
- * @throws TypeError when `value` is not a number.
- * @throws RangeError when `value` is not finite or lies outside [0, {@link MAX_LETTER_SPACING}].
- */
-export function resolveLetterSpacing(value: unknown): number {
-  if (value === undefined) return 0;
-  if (typeof value !== 'number') throw new TypeError('letterSpacing must be a number.');
-  if (!(Number.isFinite(value) && value >= 0 && value <= MAX_LETTER_SPACING)) {
-    throw new RangeError(`letterSpacing must be a finite number from 0 to 0.5, got ${value}.`);
-  }
-  // `+ 0` folds -0 into 0.
-  return value + 0;
 }
 
 /** @internal Advances and tate-chu-yoko spans with a letter spacing applied. */
@@ -265,7 +249,26 @@ export async function layoutText(options: LayoutTextOptions): Promise<BreakResul
     rubyAnnotations = buildRubyAnnotations(inlineAnnotations, rubyFontSpec, measurer);
     tcyAnnotations = buildTcyAnnotations(inlineAnnotations, options.fontSize);
   }
-  const spacing = options.fontSize * resolveLetterSpacing(options.letterSpacing);
+  return breakSpaced(
+    options,
+    codepoints,
+    advances,
+    options.fontSize,
+    rubyAnnotations,
+    tcyAnnotations,
+  );
+}
+
+/** Applies the letter spacing to measured advances, then breaks the text into lines. */
+function breakSpaced(
+  options: LayoutTextOptions | LayoutOptions,
+  codepoints: Uint32Array,
+  advances: Float32Array,
+  fontSize: number,
+  rubyAnnotations: RubyAnnotation[] | undefined,
+  tcyAnnotations: TcyAnnotation[] | undefined,
+): BreakResult {
+  const spacing = fontSize * resolveLetterSpacing(options.letterSpacing);
   const spaced = letterSpacedAdvances(codepoints, advances, spacing, tcyAnnotations);
 
   return computeBreaks({
@@ -411,26 +414,7 @@ export class MejiroBrowser {
       rubyAnnotations = buildRubyAnnotations(inlineAnnotations, rubyFontSpec, this.measurer);
       tcyAnnotations = buildTcyAnnotations(inlineAnnotations, fontSize);
     }
-    const spacing = fontSize * resolveLetterSpacing(options.letterSpacing);
-    const spaced = letterSpacedAdvances(codepoints, advances, spacing, tcyAnnotations);
-
-    return computeBreaks({
-      text: codepoints,
-      advances: spaced.advances,
-      lineWidth: options.lineWidth + spacing,
-      kinsoku: options.kinsoku,
-      enableHanging: options.enableHanging,
-      rubyAnnotations,
-      tcyAnnotations: spaced.tcyAnnotations,
-      tokenBoundaries: options.tokenBoundaries,
-      // Hint clusters go in as the *base* cluster IDs. `computeBreaks` hands
-      // them to the tate-chu-yoko preprocessor and then to the ruby one, each
-      // of which overwrites the IDs inside its own span, so an annotated run
-      // wins over a hint cluster covering the same range.
-      clusterIds: options.hints?.clusterIds,
-      breakPenalties: options.hints?.breakPenalties,
-      breakCost: options.breakCost,
-    });
+    return breakSpaced(options, codepoints, advances, fontSize, rubyAnnotations, tcyAnnotations);
   }
 
   /**

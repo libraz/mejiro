@@ -1,6 +1,7 @@
 import { normalizeText } from '../text.js';
 import type { BookParagraph, ChapterSource } from '../types.js';
 import type { InChapterAnchor } from './anchor.js';
+import { toIndex } from './to-index.js';
 
 /** Characters that end a sentence. */
 const TERMINATORS = new Set(['。', '！', '？', '!', '?']);
@@ -43,10 +44,6 @@ interface RubyRange {
   reading: string;
 }
 
-function toIndex(value: number): number {
-  return Number.isNaN(value) ? 0 : Math.floor(value);
-}
-
 /** Valid, non-overlapping ruby annotations of a paragraph, in text order. */
 function rubyRanges(paragraph: BookParagraph, length: number): RubyRange[] {
   const ranges: RubyRange[] = [];
@@ -82,6 +79,32 @@ function sentenceSpans(cps: readonly string[], interior: Uint8Array): [number, n
   return spans;
 }
 
+/** Narrows `[start, end)` past leading and trailing whitespace. */
+function trimSpan(cps: readonly string[], start: number, end: number): [number, number] {
+  while (start < end && WHITESPACE.test(cps[start])) start++;
+  while (end > start && WHITESPACE.test(cps[end - 1])) end--;
+  return [start, end];
+}
+
+/** Text of `[start, end)` with each overlapping ruby base swapped for its reading when asked. */
+function spokenText(
+  cps: readonly string[],
+  rubies: readonly RubyRange[],
+  start: number,
+  end: number,
+  useRubyReading: boolean,
+): string {
+  let text = '';
+  let at = start;
+  for (const r of rubies) {
+    if (r.end <= start || r.start >= end) continue;
+    text += cps.slice(at, r.start).join('');
+    text += useRubyReading ? r.reading : cps.slice(r.start, r.end).join('');
+    at = r.end;
+  }
+  return text + cps.slice(at, end).join('');
+}
+
 /**
  * Splits a chapter into sentences for speech synthesis.
  *
@@ -100,9 +123,9 @@ export function buildSpeechSegments(
 ): SpeechSegment[] {
   const useRubyReading = options.useRubyReading ?? true;
   const from = options.from;
-  const fromParagraph = from ? Math.max(0, toIndex(from.paragraphIndex)) : 0;
-  const fromChar =
-    from && toIndex(from.paragraphIndex) >= 0 ? Math.max(0, toIndex(from.charIndex)) : 0;
+  const fromParagraphIndex = from ? toIndex(from.paragraphIndex) : 0;
+  const fromParagraph = Math.max(0, fromParagraphIndex);
+  const fromChar = from && fromParagraphIndex >= 0 ? Math.max(0, toIndex(from.charIndex)) : 0;
   const segments: SpeechSegment[] = [];
 
   for (let p = fromParagraph; p < chapter.paragraphs.length; p++) {
@@ -113,24 +136,12 @@ export function buildSpeechSegments(
     for (const r of rubies) interior.fill(1, r.start + 1, r.end);
 
     for (const [spanStart, spanEnd] of sentenceSpans(cps, interior)) {
-      let start = spanStart;
-      let end = spanEnd;
-      while (start < end && WHITESPACE.test(cps[start])) start++;
-      while (end > start && WHITESPACE.test(cps[end - 1])) end--;
+      const [start, end] = trimSpan(cps, spanStart, spanEnd);
       if (start === end) continue;
       if (p === fromParagraph && end <= fromChar) continue;
 
-      let text = '';
-      let at = start;
-      for (const r of rubies) {
-        if (r.end <= start || r.start >= end) continue;
-        text += cps.slice(at, r.start).join('');
-        text += useRubyReading ? r.reading : cps.slice(r.start, r.end).join('');
-        at = r.end;
-      }
-      text += cps.slice(at, end).join('');
       segments.push({
-        text,
+        text: spokenText(cps, rubies, start, end, useRubyReading),
         start: { paragraphIndex: p, charIndex: start },
         end: { paragraphIndex: p, charIndex: end },
       });

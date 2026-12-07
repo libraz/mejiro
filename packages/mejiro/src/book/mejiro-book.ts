@@ -2,7 +2,6 @@ import {
   letterSpacedAdvances,
   MejiroBrowser,
   measurerOf,
-  resolveLetterSpacing,
   verticalLineWidth,
 } from '../browser/integration.js';
 import type { CharMeasurer } from '../browser/measure.js';
@@ -11,6 +10,7 @@ import type { FontFamily } from '../browser/types.js';
 import { toFontSpec } from '../browser/types.js';
 import type { WidthCacheStats } from '../browser/width-cache.js';
 import { MejiroError } from '../errors.js';
+import { resolveLetterSpacing } from '../letter-spacing.js';
 import { type ManuscriptDialect, parseManuscript } from '../manuscript.js';
 import { manuscriptParagraphs, parseInlineImageMarker } from '../manuscript-paragraphs.js';
 import { normalizeAnnotatedText } from '../normalize.js';
@@ -42,7 +42,12 @@ import {
   paragraphFontSize,
   visibleAnnotations,
 } from './chapter-layout.js';
-import { DEFAULT_PAGE_GEOMETRY, DEFAULT_PAGE_PADDING } from './constants.js';
+import {
+  DEFAULT_PAGE_GEOMETRY,
+  DEFAULT_PAGE_PADDING,
+  FULL_BLEED_GEOMETRY,
+  MIN_FITTED_CONTENT_EMS,
+} from './constants.js';
 import { type ChapterLayoutSnapshot, readChapterLayoutSnapshot } from './snapshot.js';
 import type {
   BookOptions,
@@ -120,6 +125,19 @@ function buildLayoutRubyAnnotations(
       jukugoSplitPoints: ann.jukugoSplitPoints,
     };
   });
+}
+
+/** Builds each font spec once per size, for the paragraphs of one measurement pass. */
+function fontSpecCache(fontFamily: FontFamily): (fontSize: number) => string {
+  const specs = new Map<number, string>();
+  return (fontSize) => {
+    let spec = specs.get(fontSize);
+    if (spec === undefined) {
+      spec = toFontSpec(fontFamily, fontSize);
+      specs.set(fontSize, spec);
+    }
+    return spec;
+  };
 }
 
 /** True when two analyzer identities describe the same analyzer, absence included. */
@@ -440,10 +458,17 @@ export class MejiroBook {
   /** Re-measures one layout at `cfg` and adopts `cfg`. */
   private remeasureLayout(layout: ChapterLayout, cfg: LayoutConfig): void {
     const channel = chapterLayoutChannel(layout);
+    const specOf = fontSpecCache(cfg.fontFamily);
     for (const para of channel.cachedParagraphs()) {
       Object.assign(
         para,
-        this.measureParagraph(para.text, para.inlineAnnotations, paragraphFontSize(para, cfg), cfg),
+        this.measureParagraph(
+          para.text,
+          para.inlineAnnotations,
+          paragraphFontSize(para, cfg),
+          cfg,
+          specOf,
+        ),
       );
     }
     channel.recomputeAfterMeasurement(cfg);
@@ -459,9 +484,10 @@ export class MejiroBook {
     annotations: readonly InlineAnnotation[],
     pFontSize: number,
     cfg: Pick<LayoutConfig, 'fontFamily' | 'letterSpacing' | 'showRuby'>,
+    specOf: (fontSize: number) => string,
   ): Pick<CachedParagraph, 'advances' | 'layoutRubyAnnotations' | 'layoutTcyAnnotations'> {
     const visible = visibleAnnotations(annotations, cfg.showRuby);
-    const measured = this.measurer.measureAll(toFontSpec(cfg.fontFamily, pFontSize), text);
+    const measured = this.measurer.measureAll(specOf(pFontSize), text);
     // The combined box is one em of the paragraph's own size, so it has to
     // be rebuilt whenever that size changes.
     const spaced = letterSpacedAdvances(
@@ -675,13 +701,10 @@ export class MejiroBook {
     const minWidth = options?.minWidth ?? DEFAULT_PAGE_GEOMETRY.minWidth;
     const minHeight = options?.minHeight ?? DEFAULT_PAGE_GEOMETRY.minHeight;
     const fullBleed = options?.fullBleed ?? drawn.fullBleed ?? false;
-    const maxHeight =
-      options?.maxHeight ??
-      (fullBleed ? Number.POSITIVE_INFINITY : DEFAULT_PAGE_GEOMETRY.maxHeight);
-    const headerOffset =
-      options?.headerOffset ?? (fullBleed ? 0 : DEFAULT_PAGE_GEOMETRY.headerOffset);
-    const gutterOffset =
-      options?.gutterOffset ?? (fullBleed ? 0 : DEFAULT_PAGE_GEOMETRY.gutterOffset);
+    const base = fullBleed ? FULL_BLEED_GEOMETRY : DEFAULT_PAGE_GEOMETRY;
+    const maxHeight = options?.maxHeight ?? base.maxHeight;
+    const headerOffset = options?.headerOffset ?? base.headerOffset;
+    const gutterOffset = options?.gutterOffset ?? base.gutterOffset;
     const columns = options?.columns ?? 2;
     const { fontSize } = this.opts;
 
@@ -797,12 +820,13 @@ export class MejiroBook {
     }));
 
     // Cache paragraph data for re-layout on resize/exclusion
+    const specOf = fontSpecCache(opts.fontFamily);
     const cached: CachedParagraph[] = chapter.paragraphs.map((p, i) => {
       const { text, inlineAnnotations, paragraphFontSize, hints } = normalized[i];
       const codepoints = toCodepoints(text);
       return {
         text: codepoints,
-        ...this.measureParagraph(codepoints, inlineAnnotations, paragraphFontSize, opts),
+        ...this.measureParagraph(codepoints, inlineAnnotations, paragraphFontSize, opts, specOf),
         chars: result.paragraphs[i].chars,
         inlineAnnotations,
         headingLevel: p.headingLevel,
@@ -978,13 +1002,6 @@ export class MejiroBook {
     return this.browser.cacheStats();
   }
 }
-
-/**
- * Smallest content box, in square ems, a page is shrunk to so that it fits its
- * container: about fifty characters at the default line spacing. Below it one
- * chapter paginates into thousands of pages, so the minimum page is kept.
- */
-const MIN_FITTED_CONTENT_EMS = 100;
 
 /**
  * Page padding the reader stylesheet draws, and whether it has the page fill

@@ -34,7 +34,7 @@ import type {
 } from '../types.js';
 import type { AnchorLocation, AnchorRange, AnchorRect, InChapterAnchor } from './anchor.js';
 import { ColumnFlow, type SpreadLayoutInfo } from './column-flow.js';
-import type { FindTextOptions, SearchMatch } from './search.js';
+import { countOption, type FindTextOptions, type SearchMatch } from './search.js';
 import type {
   ChapterLayoutSnapshot,
   LayoutRubySnapshot,
@@ -971,11 +971,13 @@ export class ChapterLayout {
    */
   findText(query: string | RegExp, options: FindTextOptions = {}): SearchMatch[] {
     const { caseSensitive = false, maxResults } = options;
-    if (maxResults !== undefined && !(maxResults >= 1)) {
-      throw new RangeError('ChapterLayout.findText: maxResults must be at least 1');
-    }
+    const limit = countOption(
+      maxResults,
+      1,
+      Number.POSITIVE_INFINITY,
+      'ChapterLayout.findText: maxResults',
+    );
     const isRegExp = query instanceof RegExp;
-    const limit = maxResults === undefined ? Number.POSITIVE_INFINITY : Math.floor(maxResults);
     if (!(isRegExp || query)) return [];
 
     if (isRegExp) assertSafeRegexSearch(query.source);
