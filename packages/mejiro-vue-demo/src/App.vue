@@ -85,6 +85,7 @@ const showBookmarks = ref(true);
 const showSearch = ref(true);
 const showAnnotationList = ref(true);
 const enableSelection = ref(true);
+const showReadAloud = ref(true);
 const spreadMode = ref<MejiroSpreadMode>(COMPACT_AT_LOAD ? 'single' : 'double');
 const spreadModes: MejiroSpreadMode[] = ['double', 'single', 'auto'];
 const preferences = ref<MejiroReaderPreferences>({
@@ -117,6 +118,7 @@ const chromeOptions = [
   { key: 'showSearch', model: showSearch },
   { key: 'showAnnotationList', model: showAnnotationList },
   { key: 'enableSelection', model: enableSelection },
+  { key: 'showReadAloud', model: showReadAloud },
 ];
 
 const headerDependentOptions = ['showSettings', 'showImageOverlayButton', 'showStats'];
@@ -364,6 +366,7 @@ function setPreviewChapter(nextChapter: number): void {
         :show-search="showSearch"
         :show-annotation-list="showAnnotationList"
         :enable-selection="enableSelection"
+        :show-read-aloud="showReadAloud"
         :annotations="savedHighlights"
         @bookmark-add="bookmarks.add"
         @bookmark-remove="bookmarks.remove"
@@ -518,6 +521,7 @@ function setPreviewChapter(nextChapter: number): void {
   :show-search="{{ showSearch }}"
   :show-annotation-list="{{ showAnnotationList }}"
   :enable-selection="{{ enableSelection }}"
+  :show-read-aloud="{{ showReadAloud }}"
   :annotations="highlights.annotations"
   @bookmark-add="bookmarks.add"
   @bookmark-remove="bookmarks.remove"

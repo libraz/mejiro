@@ -68,6 +68,7 @@ type ReaderChromeOptions = {
   showSearch: boolean;
   showAnnotationList: boolean;
   enableSelection: boolean;
+  showReadAloud: boolean;
 };
 
 const DEFAULT_CHROME_OPTIONS: ReaderChromeOptions = {
@@ -85,6 +86,7 @@ const DEFAULT_CHROME_OPTIONS: ReaderChromeOptions = {
   showSearch: true,
   showAnnotationList: true,
   enableSelection: true,
+  showReadAloud: true,
 };
 
 /** Storage keys of the sample book's bookmarks and highlights. */
@@ -362,6 +364,7 @@ export default function App() {
             showSearch={chrome.showSearch}
             showAnnotationList={chrome.showAnnotationList}
             enableSelection={chrome.enableSelection}
+            showReadAloud={chrome.showReadAloud}
             annotations={highlights.annotations}
             onAnnotationAdd={highlights.add}
             onAnnotationUpdate={highlights.update}
@@ -563,6 +566,7 @@ export default function App() {
   showSearch={${chrome.showSearch}}
   showAnnotationList={${chrome.showAnnotationList}}
   enableSelection={${chrome.enableSelection}}
+  showReadAloud={${chrome.showReadAloud}}
   annotations={highlights.annotations}
   onAnnotationAdd={highlights.add}
   onAnnotationUpdate={highlights.update}
