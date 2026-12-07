@@ -75,6 +75,7 @@ const epub = await parseEpub(buffer, { limits: { maxTotalBytes: 1024 * 1024 * 10
 
 ## Documentation
 
+- [Migrating to 0.13](https://github.com/libraz/mejiro/tree/main/docs/en/12-migrating-to-0.13.md) — every breaking change from 0.12, before → after
 - [Migrating to 0.11](https://github.com/libraz/mejiro/tree/main/docs/en/11-migrating-to-0.11.md) — every breaking change from 0.10, before → after
 - [Project README](https://github.com/libraz/mejiro)
 - [Getting started](https://github.com/libraz/mejiro/tree/main/docs/en/01-getting-started.md)

@@ -85,7 +85,7 @@ const text = '吾輩は猫である。名前はまだ無い。';
 // 1. Lay out text (fontFamily/fontSize use instance defaults)
 const result = await mejiro.layout({
   text,
-  lineWidth: mejiro.verticalLineWidth(600), // effective line width from container height
+  lineWidth: mejiro.verticalLineWidth({ containerHeight: 600 }), // effective line width from container height
 });
 
 // 2. Get line ranges → [[start, end), ...] (break points count NFC codepoints)
@@ -195,7 +195,7 @@ Guides and the full API reference live in [`docs/en/`](docs/en/)
 
 - **Learn** — [Getting started](docs/en/01-getting-started.md) · [Core concepts](docs/en/02-core-concepts.md) · [Line breaking](docs/en/03-line-breaking.md) · [Ruby](docs/en/04-ruby.md)
 - **Build** — [Browser integration](docs/en/05-browser-integration.md) · [EPUB](docs/en/06-epub.md) · [Pagination and rendering](docs/en/07-pagination-and-rendering.md) · [React and Vue](docs/en/08-react-and-vue.md)
-- **Details** — [Advanced](docs/en/09-advanced.md) · [API reference](docs/en/10-api-reference.md) · [Migrating to 0.11](docs/en/11-migrating-to-0.11.md)
+- **Details** — [Advanced](docs/en/09-advanced.md) · [API reference](docs/en/10-api-reference.md) · [Migrating to 0.13](docs/en/12-migrating-to-0.13.md) · [Migrating to 0.11](docs/en/11-migrating-to-0.11.md)
 
 ## Design decisions
 

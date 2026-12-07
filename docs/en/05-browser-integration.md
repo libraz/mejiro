@@ -82,7 +82,7 @@ const result = await mejiro.layout({
   text: '吾輩は猫である。名前はまだ無い。',
   fontFamily: '"Noto Serif JP"', // Optional if the MejiroBrowser has a fontFamily
   fontSize: 16, // Optional if the MejiroBrowser has a fontSize
-  lineWidth: verticalLineWidth(600, 16),
+  lineWidth: verticalLineWidth({ containerHeight: 600, fontSize: 16 }),
   kinsoku: 'strict',
   enableHanging: true,
   inlineAnnotations: [],
@@ -127,7 +127,7 @@ const result = await mejiro.layoutParagraphs({
   ],
   fontFamily: '"Noto Serif JP"',
   fontSize: 16,
-  lineWidth: verticalLineWidth(600, 16),
+  lineWidth: verticalLineWidth({ containerHeight: 600, fontSize: 16 }),
   kinsoku: 'strict',
   enableHanging: true,
 });
@@ -179,7 +179,7 @@ Computes the effective line width for vertical text layout. This compensates for
 ```ts
 import { verticalLineWidth } from '@libraz/mejiro/browser';
 
-const lineWidth = verticalLineWidth(600, 16);
+const lineWidth = verticalLineWidth({ containerHeight: 600, fontSize: 16 });
 // Returns: 600 - 16 * 0.5 = 592
 ```
 
@@ -188,7 +188,7 @@ const lineWidth = verticalLineWidth(600, 16);
 The `MejiroBrowser` instance also exposes this as a method, using its `fontSize` when set:
 
 ```ts
-const lineWidth = mejiro.verticalLineWidth(600);
+const lineWidth = mejiro.verticalLineWidth({ containerHeight: 600 });
 ```
 
 ## 7. layoutText() -- Standalone Function
@@ -218,7 +218,7 @@ The `@libraz/mejiro/browser` subpath also exports lower-level building blocks:
 | `CharMeasurer` | Low-level character measurement via `Canvas.measureText()`. |
 | `MejiroError` | The error class for failures that are not argument errors: `font-unavailable` under `strictFontCheck`, `font-load-failed` from `FontLoader`, `environment-unsupported` when no canvas is available. |
 | `WidthCache` | Width cache with `Map<fontSpec, Map<codepoint, width>>` structure. |
-| `deriveRubyFont(fontFamily, fontSize)` | Derives the ruby font spec (typically half the base font size). |
+| `deriveRubyFont({ fontFamily, fontSize }, options?)` | Derives the ruby font spec (typically half the base font size). |
 | `toFontSpec(fontFamily, fontSize)` | Composes a CSS font spec string (e.g., `'16px "Noto Serif JP"'`). |
 
 ---

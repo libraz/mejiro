@@ -82,7 +82,7 @@ const result = await mejiro.layout({
   text: '吾輩は猫である。名前はまだ無い。',
   fontFamily: '"Noto Serif JP"', // MejiroBrowser に fontFamily を指定していれば省略可
   fontSize: 16, // MejiroBrowser に fontSize を指定していれば省略可
-  lineWidth: verticalLineWidth(600, 16),
+  lineWidth: verticalLineWidth({ containerHeight: 600, fontSize: 16 }),
   kinsoku: 'strict',
   enableHanging: true,
   inlineAnnotations: [],
@@ -127,7 +127,7 @@ const result = await mejiro.layoutParagraphs({
   ],
   fontFamily: '"Noto Serif JP"',
   fontSize: 16,
-  lineWidth: verticalLineWidth(600, 16),
+  lineWidth: verticalLineWidth({ containerHeight: 600, fontSize: 16 }),
   kinsoku: 'strict',
   enableHanging: true,
 });
@@ -179,7 +179,7 @@ pageElement.style.setProperty('--mejiro-letter-spacing', `${letterSpacing}em`);
 ```ts
 import { verticalLineWidth } from '@libraz/mejiro/browser';
 
-const lineWidth = verticalLineWidth(600, 16);
+const lineWidth = verticalLineWidth({ containerHeight: 600, fontSize: 16 });
 // 返却値: 600 - 16 * 0.5 = 592
 ```
 
@@ -188,7 +188,7 @@ const lineWidth = verticalLineWidth(600, 16);
 `MejiroBrowser`インスタンスは、`fontSize`が設定されている場合にそれを使用するメソッドとしてもこれを公開しています:
 
 ```ts
-const lineWidth = mejiro.verticalLineWidth(600);
+const lineWidth = mejiro.verticalLineWidth({ containerHeight: 600 });
 ```
 
 ## 7. layoutText() -- スタンドアロン関数
@@ -218,7 +218,7 @@ const result = await layoutText({
 | `CharMeasurer` | `Canvas.measureText()`を使用した低レベルの文字幅計測。 |
 | `MejiroError` | 引数の誤り以外の失敗を表すエラークラス。`strictFontCheck` のもとでの `font-unavailable`、`FontLoader` の `font-load-failed`、canvas が使えないときの `environment-unsupported`。 |
 | `WidthCache` | `Map<fontSpec, Map<codepoint, width>>`構造の幅キャッシュ。 |
-| `deriveRubyFont(fontFamily, fontSize)` | ルビ用フォント指定を導出する（通常はベースフォントサイズの半分）。 |
+| `deriveRubyFont({ fontFamily, fontSize }, options?)` | ルビ用フォント指定を導出する（通常はベースフォントサイズの半分）。 |
 | `toFontSpec(fontFamily, fontSize)` | CSSフォント指定文字列を生成する（例: `'16px "Noto Serif JP"'`）。 |
 
 ---

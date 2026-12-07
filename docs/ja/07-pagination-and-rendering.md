@@ -276,7 +276,7 @@ const result = await mejiro.layoutParagraphs({
     { text: '第一章', fontSize: headingSize },
     { text: '吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。' },
   ],
-  lineWidth: mejiro.verticalLineWidth(600),
+  lineWidth: mejiro.verticalLineWidth({ containerHeight: 600 }),
 });
 
 // 3. RenderEntry を作る

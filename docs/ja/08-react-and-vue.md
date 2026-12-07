@@ -56,7 +56,7 @@ import { MejiroReader } from '@libraz/mejiro-react';
 
 #### 読書位置の props
 
-`chapterIndex`、`spreadIndex`、`anchor` はリーダーを開く位置を決めます。対応するハンドラ（`onChapterIndexChange`、`onSpreadIndexChange`、`onAnchorChange`）を渡すと、その値は controlled になります。リーダーは移動のたびにハンドラで報告し、prop が示す位置を表示します。ハンドラがなければ、prop は開始位置にすぎません。
+`chapterIndex`、`spreadIndex`、`anchor` はリーダーを開く位置を決めます。対応するハンドラ（`onChapterIndexChange`、`onSpreadIndexChange`、`onAnchorChange`）を渡すと、その値は controlled になります。リーダーは移動のたびにハンドラで報告し、prop が示す位置を表示します。ハンドラがなければ、prop は開始位置にすぎません。`anchor` を渡すと章と見開きは `anchor` で決まり、3 つのハンドラのどれか 1 つを渡した時点で、リーダーはその位置を保ちます。
 
 - `spreadIndex` は単ページ表示でも常に章レイアウト上の見開きを数えます。単ページ表示で `spreadIndex` だけを渡すと、その見開きの右ページ（読み順で先）を開きます。1 つの見開きの中で右ページから左ページへ送っても見開きは変わらないので、`onSpreadIndexChange` は発火しません。ページ単位で追従したいときは `onAnchorChange` を使ってください。
 - `anchor`（`ReadingAnchor`）は `chapterIndex` と `spreadIndex` に優先し、見開きの番号と違って再レイアウトしても失われません。
@@ -92,7 +92,7 @@ reader.current?.goToSpread(12);
 | `getSpreadPosition` | `() => SpreadPosition` | 現在の `{ chapterIndex, spreadIndex, spreadCount, pageCount }` を取得。 |
 | `goToAnchor` | `(anchor: ReadingAnchor) => Promise<void>` | `ReadingAnchor` へ、ページめくりのアニメーションなしで移動。章が異なれば章を切り替えてからアンカー解決。書籍の読み込み前に呼んだ場合は、読み込み後に適用されます。Promise は見開きが適用された時点で resolve し、アンカーの章や位置が書籍に存在しない場合は移動せずに resolve します。続けて別の `goToAnchor` が呼ばれた場合、先の Promise は即座に resolve（supersede）。アンマウント時も resolve するので `await` がハングしません。戻るスタックには積みません。 |
 | `getAnchor` | `() => ReadingAnchor \| null` | 現在の見開きに表示中の本文の先頭の `ReadingAnchor`。レイアウト未確定時は `null`。画像がページ全体を覆っているときは、本文のある次のページから取ります。 |
-| `getVisibleRange` | `() => ReadingAnchorRange \| null` | 見開きに表示中のアンカー半開区間（`end` は本文のある次の見開きの本文先頭、なければ章末）。 |
+| `getVisibleRange` | `() => ReadingAnchorRange \| null` | 見開きに表示中の半開区間で、形は `{ chapterIndex, start, end }`（`end` は本文のある次の見開きの本文先頭、なければ章末）。 |
 | `goBack` | `() => Promise<void>` | 直前の移動で離れた位置に戻り（[戻る](#戻る) を参照）、その位置を戻るスタックから取り除きます。`goToAnchor` と同じように解決し、戻る先がなければすぐに解決します。 |
 | `canGoBack` | `() => boolean` | `goBack` で戻れる位置があるかどうか。リーダー自身のジャンプ、`goBack`、本の差し替えで変わるので、`spreadIndexChange` の購読の中で読み直してください。表示中の見開きから動かないジャンプや `goBack`、本の差し替えではイベントが出ません。 |
 | `updateOptions` | `(patch: BookOptionsPatch) => Promise<void>` | フォントや行間などを実行時変更。再計測・再レイアウトを伴います。 |

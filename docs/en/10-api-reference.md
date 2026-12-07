@@ -50,9 +50,9 @@ Returns a copy of the default strict kinsoku rule set. Pass it to `extendKinsoku
 |---|---|
 | `buildKinsokuRules` | `(source: KinsokuRuleSource) => KinsokuRules` |
 | `extendKinsokuRules` | `(base: KinsokuRules, additions: Partial<KinsokuRuleSource>) => KinsokuRules` |
-| `isUnbreakablePair` | `(left: number, right: number, options?: KinsokuCheckOptions) => boolean` |
+| `isUnbreakablePair` | `(pair: CodepointPair, options?: KinsokuCheckOptions) => boolean` |
 
-`buildKinsokuRules` creates a `KinsokuRules` object from raw codepoint lists; the lists are copied and frozen. `extendKinsokuRules` returns rules prohibiting everything `base` does plus `additions`, leaving `base` unchanged. `isUnbreakablePair` tests whether a break between two adjacent codepoints is forbidden by the pair rules (`‥‥`, `……`, `——`, `――` by default).
+`buildKinsokuRules` creates a `KinsokuRules` object from raw codepoint lists; the lists are copied and frozen. `extendKinsokuRules` returns rules prohibiting everything `base` does plus `additions`, leaving `base` unchanged. `isUnbreakablePair` tests whether a break between two adjacent codepoints, passed as `CodepointPair` (`left`, `right`), is forbidden by the pair rules (`‥‥`, `……`, `——`, `――` by default).
 
 ### Hanging Punctuation
 
@@ -64,9 +64,9 @@ Tests if a codepoint is eligible for hanging (U+3002, U+3001, U+FF0C, U+FF0E, U+
 
 | Export | Signature |
 |---|---|
-| `computeHangingAdjustment` | `(cp: number, advance: number) => number` |
+| `computeHangingAdjustment` | `(input: HangingAdjustmentInput) => number` |
 
-Computes the hanging protrusion amount. Returns the advance if the character is a hanging target, 0 otherwise.
+Computes the hanging protrusion amount. `HangingAdjustmentInput` is `{ codepoint, advance }`. Returns the advance if the character is a hanging target, 0 otherwise.
 
 ### Ruby (Furigana) Preprocessing
 
@@ -199,18 +199,18 @@ Convenience function. Equivalent to creating an `ExclusionEngine`, adding all im
 
 | Export | Signature |
 |---|---|
-| `computeLineWidths` | `(baseLineWidth: number, lineCount: number, exclusions: readonly ExclusionZone[]) => Float32Array` |
+| `computeLineWidths` | `(input: ComputeLineWidthsInput) => Float32Array` |
 
-Low-level API. Computes per-line widths by subtracting exclusion zones from the base width; every width is finite and at least 1px. Throws `RangeError` when `baseLineWidth` is not finite or is below 1px, when a zone's `blockStart` or `blockEnd` is `NaN`, or when a zone's `inlineSize` is not finite or is negative.
+Low-level API. Computes per-line widths by subtracting exclusion zones from the base width. `ComputeLineWidthsInput` is `{ baseLineWidth, lineCount, exclusions }`; every width is finite and at least 1px. Throws `RangeError` when `baseLineWidth` is not finite or is below 1px, when a zone's `blockStart` or `blockEnd` is `NaN`, or when a zone's `inlineSize` is not finite or is negative.
 
 ### Overlay Helpers
 
 | Export | Signature |
 |---|---|
 | `moveImageOverlayRect` | `(rect: ImageOverlayRect, deltaX: number, deltaY: number) => ImageOverlayRect` |
-| `resizeImageOverlayRect` | `(rect: ImageOverlayRect, deltaX: number, deltaY: number, minSize?: number) => ImageOverlayRect` |
+| `resizeImageOverlayRect` | `(rect: ImageOverlayRect, deltaX: number, deltaY: number, options?: ResizeImageOverlayOptions) => ImageOverlayRect` |
 
-Pure helpers used by image overlay UIs to move and resize overlay rectangles without mutating the input.
+Pure helpers used by image overlay UIs to move and resize overlay rectangles without mutating the input. `ResizeImageOverlayOptions.minSize` is the lower bound for width and height (default 40).
 
 Only the rectangle arithmetic lives here: it is DOM-free, so it belongs in core. The gesture that drives it — `createOverlayDragSession` — touches `document`, `requestAnimationFrame` and `setPointerCapture`, so it ships from `@libraz/mejiro/browser` instead.
 
@@ -508,10 +508,11 @@ Slots come out in reading order, and a column may contribute several slots or no
 - `paddingY: number` — Padding at the top
 - `paddingBottom: number` — Padding at the bottom
 
-**`ReadingAnchorRange`** — A half-open range of reading anchors, as `MejiroReaderHandle.getVisibleRange()` returns it; `start` and `end` lie in the same chapter, in reading order:
+**`ReadingAnchorRange`** — A half-open range of text inside one chapter, in reading order, as `MejiroReaderHandle.getVisibleRange()` returns it. It has the fields `useAnnotations().add` takes, so `add({ ...range, color })` annotates it:
 
-- `start: ReadingAnchor` — First position (inclusive)
-- `end: ReadingAnchor` — Position just past the last character (exclusive)
+- `chapterIndex: number` — Zero-based index of the chapter the range lies in
+- `start: InChapterAnchor` — First position (inclusive)
+- `end: InChapterAnchor` — Position just past the last character (exclusive)
 
 **`ReaderSelection`** — The text a reader selected, passed to the reader's `onSelectionAction`:
 
@@ -587,7 +588,7 @@ The one error class every package throws for a failure that is not a programming
 - `layout(options: LayoutOptions): Promise<BreakResult>` -- Layout single paragraph. Rejects with `TypeError` when no font family or size is given here or on the instance, with `MejiroError` `font-unavailable` under `strictFontCheck` when the font falls back, and with `environment-unsupported` when no canvas is available, and with `TypeError` for a non-number `letterSpacing` or `RangeError` for a non-finite or out-of-range one, before any font is loaded
 - `layoutParagraphs(options: ChapterLayoutOptions): Promise<ParagraphsLayoutResult>` -- Layout multiple paragraphs
 - `preloadFont(fontFamily?: FontFamily, fontSize?: number): Promise<void>` -- Preload font
-- `verticalLineWidth(containerHeight: number, fontSize?: number): number` -- Compute effective line width
+- `verticalLineWidth(input: BrowserVerticalLineWidthInput): number` -- Compute effective line width from `{ containerHeight, fontSize? }`
 - `clearCache(fontSpec?: string): void` -- Clear the width cache, for one CSS font specification or entirely
 - `cacheStats(): WidthCacheStats` -- Current width cache size
 - `dispose(): void` -- Release the `document.fonts` subscription so an unused instance can be collected with its width cache. The instance stays usable and subscribes again on its next layout, refreshing its widths once on that reuse, since a font may have loaded while it was not listening. Idempotent
@@ -600,16 +601,16 @@ The one error class every package throws for a failure that is not a programming
 
 | Export | Signature |
 |---|---|
-| `verticalLineWidth` | `(containerHeight: number, fontSize: number) => number` |
+| `verticalLineWidth` | `(input: VerticalLineWidthInput) => number` |
 
-Compute effective line width for vertical text. Formula: `containerHeight - fontSize * 0.5`.
+Compute effective line width for vertical text from `VerticalLineWidthInput` (`containerHeight`, `fontSize`). Formula: `containerHeight - fontSize * 0.5`.
 
 ### Font and Measurement
 
 - `FontLoader` -- Font loading via FontFace API; see below
 - `CharMeasurer` -- Character measurement via Canvas.measureText with codepoint caching
 - `WidthCache` -- `Map<fontSpec, Map<codepoint, width>>`; see below
-- `deriveRubyFont(fontFamily: FontFamily, fontSize: number, ratio?: number): string` -- Ruby font spec (half-size by default)
+- `deriveRubyFont(input: DeriveRubyFontInput, options?: DeriveRubyFontOptions): string` -- Ruby font spec from `{ fontFamily, fontSize }`; `options.ratio` defaults to 0.5
 - `normalizeFontFamily(family: FontFamily): string` -- Normalize a string or family-name array to a CSS font-family string
 - `toFontSpec(fontFamily: FontFamily, fontSize: number): string` -- CSS font spec
 
@@ -935,10 +936,10 @@ Computes paragraph measures for pagination. A paragraph containing ruby or empha
 | `buildRenderPage` | `(slices: readonly PageSlice[], entries: readonly RenderEntry[]) => RenderPage` |
 | `renderEpubStatic` | `(chapter: ChapterSource, options?: RenderEpubStaticOptions) => string` |
 | `buildLineMetrics` | `(entries: readonly RenderEntry[], options: MeasureOptions) => LineMetricsResult` |
-| `countPageLines` | `(metrics: readonly LineMetric[], startIndex: number, pageWidth: number) => number` |
+| `countPageLines` | `(input: CountPageLinesInput) => number` |
 | `buildColumnSlots` | `(input: BuildColumnSlotsInput) => ColumnSlot[]` |
 | `adjustExclusionSlots` | `(input: AdjustExclusionSlotsInput) => ColumnSlot[]` |
-| `getImageXOffset` | `(offsets: Float32Array, spreadStartLine: number, col: number) => number` |
+| `getImageXOffset` | `(input: ImageXOffsetInput) => number` |
 | `findPhysicalColumn` | `(input: FindPhysicalColumnInput) => number` |
 | `paragraphClassName` | `(kind: ParagraphKind \| undefined, headingLevel?: HeadingLevel) => string` |
 | `pageNumberFor` | `(pageNumbers: PageNumberDisplay, pageIndex: number) => number \| null` |
@@ -950,7 +951,7 @@ markup before the client reader hydrates. Its wrapper carries `mejiro-page--stat
 which the bundled `mejiro.css` lets paragraphs wrap natively, and annotation offsets index
 each paragraph's text as given, normalized to NFC together with it exactly as `MejiroBook`
 does.
-The metric/slot helpers are low-level utilities for slot-based rendering and image-exclusion layout. `countPageLines` returns how many lines from `startIndex` fit in `pageWidth`. The three object inputs are `BuildColumnSlotsInput` (`metrics`, `startIndex`, `count`, `columnHeight`), `AdjustExclusionSlotsInput` (`slots`, `metrics`, `startIndex`, `basePitch`, `contentWidth?`) and `FindPhysicalColumnInput` (`offsets`, `spreadStartLine`, `fromRight`, `basePitch`). Pass `contentWidth` to `adjustExclusionSlots`; without it a slot whose column is widened by a heading can overflow the page edge.
+The metric/slot helpers are low-level utilities for slot-based rendering and image-exclusion layout. `countPageLines` returns how many lines from `startIndex` fit in `pageWidth`. The object inputs are `CountPageLinesInput` (`metrics: readonly LineMetric[]`, `startIndex`, `pageWidth`), `ImageXOffsetInput` (`offsets`, `spreadStartLine`, `column`), `BuildColumnSlotsInput` (`metrics`, `startIndex`, `count`, `columnHeight`), `AdjustExclusionSlotsInput` (`slots`, `metrics`, `startIndex`, `basePitch`, `contentWidth?`) and `FindPhysicalColumnInput` (`offsets`, `spreadStartLine`, `fromRight`, `basePitch`). Pass `contentWidth` to `adjustExclusionSlots`; without it a slot whose column is widened by a heading can overflow the page edge.
 `paragraphClassName` builds the `mejiro-paragraph …` class string the bundled stylesheets
 expect from a paragraph's `kind` and `headingLevel` — use it instead of assembling the
 modifier names by hand.
@@ -964,7 +965,7 @@ modifier names by hand.
 | Export | Signature |
 |---|---|
 | `segmentToInlineNode` | `(segment: RenderSegment) => InlineRenderNode` |
-| `buildInlineNodes` | `(chars: readonly string[], annotations: readonly InlineAnnotation[], start?: number, end?: number) => InlineNode[]` |
+| `buildInlineNodes` | `(chars: readonly string[], annotations: readonly InlineAnnotation[], options?: BuildInlineNodesOptions) => InlineNode[]` |
 
 `segmentToInlineNode` resolves any of the eight `RenderSegment` variants — nested
 `children` and unsafe link URLs included — into an `InlineRenderNode` tree
@@ -989,7 +990,7 @@ function appendInlineNode(parent: Node, node: InlineRenderNode): void {
 }
 ```
 
-`buildInlineNodes` is the layer below: it turns a character range plus its annotations
+`buildInlineNodes` is the layer below (`BuildInlineNodesOptions` is `{ start?, end? }`, the whole paragraph by default): it turns a character range plus its annotations
 into the nested `InlineNode` tree that `buildRenderPage()` converts into segments. `InlineNode` keys its variants by `type` like `RenderSegment` does, with `children` always present. Which
 annotations survive is decided on the whole paragraph, so a partially overlapping pair is
 dropped identically however the paragraph is split into lines.
@@ -1534,9 +1535,9 @@ Creates an analyzer backed by the suzume WebAssembly tokenizer. The module and i
 
 | Export | Signature |
 |---|---|
-| `alignMorphemeOffsets` | `(text: string, normalizedText: string, morphemes: readonly MorphemeLike[]) => Pick<TextAnalysis, 'morphemes' \| 'warnings'> \| null` |
+| `alignMorphemeOffsets` | `(input: AlignMorphemeOffsetsInput) => Pick<TextAnalysis, 'morphemes' \| 'warnings'> \| null` |
 
-Maps morpheme offsets from an analyzer's normalized text back onto the text the layout engine will break. An analyzer indexes its output against the text its own normalizer produced, and that normalizer can only shorten its input, so the mapping is either the identity — the fast path ordinary prose takes — or a single monotone walk. It succeeds completely or not at all: a partial mapping would move hints onto the wrong characters, so `null` comes back instead. Morphemes whose mapped span falls outside the text or fails to describe its own surface are dropped and reported in `warnings`. Use it when adapting an analyzer of your own to the `TextAnalyzer` interface.
+Maps morpheme offsets from an analyzer's normalized text back onto the text the layout engine will break. `AlignMorphemeOffsetsInput` is `{ text, normalizedText, morphemes }`. An analyzer indexes its output against the text its own normalizer produced, and that normalizer can only shorten its input, so the mapping is either the identity — the fast path ordinary prose takes — or a single monotone walk. It succeeds completely or not at all: a partial mapping would move hints onto the wrong characters, so `null` comes back instead. Morphemes whose mapped span falls outside the text or fails to describe its own surface are dropped and reported in `warnings`. Use it when adapting an analyzer of your own to the `TextAnalyzer` interface.
 
 **`SuzumeInstance`** — The part of a suzume instance the analyzer uses: `version: string`, `analyzeWithNormalizedText(text: string): SuzumeAnalysis`, `destroy(): void`. **`SuzumeAnalysis`** — `normalizedText: string` / `morphemes: readonly SuzumeMorpheme[]`. **`SuzumeMorpheme`** — `surface`, `pos`, `extendedPos`, and `start` / `end` as suzume reports them, indexed into `normalizedText`.
 
@@ -1649,11 +1650,11 @@ Every component exports a matching props type; `MejiroSettingsPanel` additionall
 
 - **`MejiroReaderProps`** — Discriminated union of the four source modes, so TypeScript rejects passing more than one source at once: `MejiroReaderParsedProps` (`epub: EpubBook | null`), `MejiroReaderUrlProps` (`epubUrl: string`), `MejiroReaderPickerProps` (no source; the reader exposes its drop zone / file picker), and `MejiroReaderManuscriptProps` (`manuscript: readonly ManuscriptChapter[]`, `dialect?: ManuscriptDialect`). Each variant extends **`MejiroReaderCommonProps`**, which carries everything else. A source given by the host (`epub` or `manuscript`) owns the book, so the reader then hides its drop zone and its Open button, even with `enableDropZone`.
 - **`MejiroReaderCommonProps.options`** — `Partial<BookOptions>`, the book options; unset fields take `DEFAULT_BOOK_OPTIONS`. Construction-time keys (`strictFontCheck`, `analyzer`, `wordAwareBreaking`, `keepWholePos`, `keepWholePenalty`, `breakCost`, `pageSize`, `onError`) are read once, when the reader mounts.
-- **Position props** — `chapterIndex` / `onChapterIndexChange`, `spreadIndex` / `onSpreadIndexChange` and `anchor` / `onAnchorChange`. A value prop alone is the starting position; passing its `on…Change` handler makes the reader controlled for that value. `spreadIndex` always counts layout spreads, also in single-page mode; see [React & Vue](./08-react-and-vue.md#reading-position-props).
+- **Position props** — `chapterIndex` / `onChapterIndexChange`, `spreadIndex` / `onSpreadIndexChange` and `anchor` / `onAnchorChange`. A value prop alone is the starting position; passing its `on…Change` handler makes the reader controlled for that value, and a given `anchor` is held once any of the three handlers is passed. `spreadIndex` always counts layout spreads, also in single-page mode; see [React & Vue](./08-react-and-vue.md#reading-position-props).
 - **`MejiroReaderHandle`** — Imperative handle from `ref`: `goToSpread`, `next`, `prev`, `goToChapter`, `getSpreadPosition(): SpreadPosition`, `goToAnchor(): Promise<void>`, `getAnchor()`, `getVisibleRange(): ReadingAnchorRange | null`, `goBack(): Promise<void>`, `canGoBack(): boolean`, `updateOptions(): Promise<void>`, `subscribe()`. `goToAnchor` is not pushed onto the back stack; `goBack` returns only from the reader's own jumps. `canGoBack()` changes when the reader makes such a jump, on `goBack`, and when the book changes, which clears the stack; re-read it on `spreadIndexChange`. No event fires for a jump or `goBack` that stays on the spread shown, nor for a book change.
 - **`MejiroReaderEventMap`** — Listeners for `subscribe`: `spreadIndexChange(event: MejiroReaderSpreadIndexChangeEvent)` (`{ chapterIndex, spreadIndex }`), `turnStart(event: MejiroReaderTurnStartEvent)` (`{ from }`), `turnEnd(event: MejiroReaderTurnEndEvent)` (`{ to }`), `chapterFinished(event: MejiroReaderChapterFinishedEvent)` (`{ chapterIndex }`). An event name is the matching prop name without `on`.
 - **`SpreadPosition`** — `{ chapterIndex, spreadIndex, spreadCount, pageCount }` returned by `getSpreadPosition()`.
-- **`ReadingAnchorRange`** — `{ start: ReadingAnchor; end: ReadingAnchor }` returned by `getVisibleRange()`.
+- **`ReadingAnchorRange`** — `{ chapterIndex: number; start: InChapterAnchor; end: InChapterAnchor }` returned by `getVisibleRange()`.
 - **`MejiroReaderSettingsSlot`** — Context for the `renderSettings` render prop: `{ settings: EditableSettings; update; open; toggle; preferences; updatePreferences; pagePadding; updatePagePadding }`. `settings` holds the type settings (font, size, line spacing, letter spacing, ruby, kinsoku, hanging punctuation), `preferences` the page turn, auto turn and paper, and `pagePadding` the page padding in effect. `updatePreferences(patch)` merges the patch into the preferences, and `updatePagePadding(patch)` into the page padding before laying the chapter out again. When the host controls `preferences` or `pageGeometry`, the merged value is only reported through the change callback.
 - **`MejiroTheme`** — `MejiroThemeName` or `{ name, override }` to layer custom CSS variables on a preset. **`MejiroThemeName`** is `'light' | 'dark' | 'sepia' | 'high-contrast' | 'auto'`.
 - **`MejiroReaderMode`** — `'paginated' | 'scroll'`. **`MejiroSpreadMode`** — `'double' | 'single' | 'auto'`; the reader resolves `'auto'` and hands `useSpread` / `MejiroSpread` a `ResolvedSpreadMode` (`'single' | 'double'`). **`MejiroReaderFit`** — `'fill' | 'width'`. **`PageNumberDisplay`** — `'both' | 'right' | 'left' | 'none'`. **`MejiroChapterNavMode`** — `'select' | 'panel' | 'both' | 'none'`.

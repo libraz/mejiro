@@ -146,7 +146,7 @@ mejiro のコアは決定的に動作します。
 `verticalLineWidth()`関数は、フォントサイズに比例したセーフティマージンを差し引くことで補正します:
 
 ```ts
-verticalLineWidth(containerHeight, fontSize)
+verticalLineWidth({ containerHeight, fontSize })
 // containerHeight - fontSize * 0.5 を返す
 ```
 
@@ -256,7 +256,7 @@ verticalLineWidth(containerHeight, fontSize)
 
 ### ドキュメント
 
-JSDoc とこれらのページは現在の契約だけを書きます。バージョン間を比べるのは [0.11 への移行](11-migrating-to-0.11.md) のページだけです。
+JSDoc とこれらのページは現在の契約だけを書きます。バージョン間を比べるのは移行のページ（[0.11](11-migrating-to-0.11.md)、[0.13](12-migrating-to-0.13.md)）だけです。
 
 ---
 

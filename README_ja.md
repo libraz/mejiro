@@ -73,7 +73,7 @@ const text = '吾輩は猫である。名前はまだ無い。';
 // 1. テキストをレイアウト（fontFamily / fontSize はインスタンスの既定値）
 const result = await mejiro.layout({
   text,
-  lineWidth: mejiro.verticalLineWidth(600), // コンテナ高さから実効行長を求める
+  lineWidth: mejiro.verticalLineWidth({ containerHeight: 600 }), // コンテナ高さから実効行長を求める
 });
 
 // 2. 行範囲を取得 → [[start, end), ...]（改行位置は NFC 正規化後のコードポイント単位）
@@ -160,7 +160,7 @@ Vue でも `@libraz/mejiro-vue` から同じコンポーネントを使えます
 
 - **学ぶ** — [はじめかた](docs/ja/01-getting-started.md) · [コアの考え方](docs/ja/02-core-concepts.md) · [改行処理](docs/ja/03-line-breaking.md) · [ルビ](docs/ja/04-ruby.md)
 - **組み込む** — [ブラウザ連携](docs/ja/05-browser-integration.md) · [EPUB](docs/ja/06-epub.md) · [ページ分割とレンダリング](docs/ja/07-pagination-and-rendering.md) · [React と Vue](docs/ja/08-react-and-vue.md)
-- **詳細** — [応用](docs/ja/09-advanced.md) · [API リファレンス](docs/ja/10-api-reference.md) · [0.11 への移行](docs/ja/11-migrating-to-0.11.md)
+- **詳細** — [応用](docs/ja/09-advanced.md) · [API リファレンス](docs/ja/10-api-reference.md) · [0.13 への移行](docs/ja/12-migrating-to-0.13.md) · [0.11 への移行](docs/ja/11-migrating-to-0.11.md)
 
 ## 設計方針
 

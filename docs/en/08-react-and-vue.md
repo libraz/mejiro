@@ -58,7 +58,7 @@ The arrow keys and Escape act on the reader root once it has focus, so several r
 
 #### Reading position props
 
-`chapterIndex`, `spreadIndex` and `anchor` set where the reader opens. Passing the matching handler — `onChapterIndexChange`, `onSpreadIndexChange`, `onAnchorChange` — makes that value controlled: the reader reports each move through the handler and shows what the prop says. Without the handler the prop is only the starting position.
+`chapterIndex`, `spreadIndex` and `anchor` set where the reader opens. Passing the matching handler — `onChapterIndexChange`, `onSpreadIndexChange`, `onAnchorChange` — makes that value controlled: the reader reports each move through the handler and shows what the prop says. Without the handler the prop is only the starting position. A given `anchor` decides the chapter and spread, and the reader holds it as soon as any of the three handlers is passed.
 
 - `spreadIndex` always counts spreads of the chapter layout, also in single-page mode. Given alone in single-page mode, the reader opens the right page of that spread (the first in reading order). Turning from the right to the left page of one spread keeps the spread, so `onSpreadIndexChange` does not fire; follow `onAnchorChange` for page-level changes.
 - `anchor` (a `ReadingAnchor`) wins over `chapterIndex` and `spreadIndex` when both are given, and survives re-layout, which a spread index does not.
@@ -94,7 +94,7 @@ reader.current?.goToSpread(12);
 | `getSpreadPosition` | `() => SpreadPosition` | Returns `{ chapterIndex, spreadIndex, spreadCount, pageCount }`. |
 | `goToAnchor` | `(anchor: ReadingAnchor) => Promise<void>` | Navigate to a `ReadingAnchor`, without the page-turn animation; switches chapters first if needed. A call made before the book has loaded is applied once it has. The promise resolves once the spread is applied, or without moving when the anchor's chapter or position does not exist in the book. If a later `goToAnchor` supersedes the previous call, the earlier promise resolves immediately. The promise also resolves on unmount so `await` cannot hang. Not pushed onto the back stack. |
 | `getAnchor` | `() => ReadingAnchor \| null` | Anchor at the start of the text on the current spread, or `null` before layout is ready. When an image covers a whole page, the anchor comes from the next page with text. |
-| `getVisibleRange` | `() => ReadingAnchorRange \| null` | Half-open anchor range visible on the current spread; `end` points at the start of the text on the next spread that has any (or the end of the chapter). |
+| `getVisibleRange` | `() => ReadingAnchorRange \| null` | Half-open range visible on the current spread, as `{ chapterIndex, start, end }`; `end` points at the start of the text on the next spread that has any (or the end of the chapter). |
 | `goBack` | `() => Promise<void>` | Return to the position left by the latest jump (see [Going back](#going-back)) and drop it from the back stack. Resolves like `goToAnchor`, and at once when there is nothing to return to. |
 | `canGoBack` | `() => boolean` | Whether `goBack` has a position to return to. It changes on the reader's own jumps, on `goBack` and when the book changes; re-read it on `spreadIndexChange`. No event fires for a jump or `goBack` that stays on the spread shown, nor for a book change. |
 | `updateOptions` | `(patch: BookOptionsPatch) => Promise<void>` | Change fonts / sizes at runtime; re-measures and re-lays out asynchronously. |

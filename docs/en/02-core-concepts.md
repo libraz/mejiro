@@ -148,7 +148,7 @@ There is a subtle discrepancy between `Canvas.measureText` (which returns horizo
 The `verticalLineWidth()` function compensates by subtracting a safety margin proportional to the font size:
 
 ```ts
-verticalLineWidth(containerHeight, fontSize)
+verticalLineWidth({ containerHeight, fontSize })
 // returns containerHeight - fontSize * 0.5
 ```
 
@@ -258,7 +258,7 @@ A value prop is the starting value; the component becomes controlled for it only
 
 ### Documentation
 
-The JSDoc and these pages describe the current contract. [Migrating to 0.11](11-migrating-to-0.11.md) is the one page that compares versions.
+The JSDoc and these pages describe the current contract. The migration pages ([0.11](11-migrating-to-0.11.md), [0.13](12-migrating-to-0.13.md)) are the only ones that compare versions.
 
 ---
 

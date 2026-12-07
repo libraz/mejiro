@@ -17,6 +17,7 @@ Japanese vertical text layout engine for the web — line breaking, kinsoku shor
 | 09 | [Advanced](09-advanced.md) | Custom kinsoku, token boundaries, performance, server-side usage, custom rendering, image exclusion, novel-posting site integration |
 | 10 | [API Reference](10-api-reference.md) | Complete API reference |
 | 11 | [Migrating to 0.11](11-migrating-to-0.11.md) | Every breaking change, behaviour change and stored-format change, before → after |
+| 12 | [Migrating to 0.13](12-migrating-to-0.13.md) | Every breaking change and behaviour change from 0.12, before → after |
 
 ## What Should I Read?
 
@@ -43,6 +44,9 @@ Japanese vertical text layout engine for the web — line breaking, kinsoku shor
 
 **I am upgrading from 0.10**
 → [Migrating to 0.11](11-migrating-to-0.11.md)
+
+**I am upgrading from 0.12**
+→ [Migrating to 0.13](12-migrating-to-0.13.md)
 
 ---
 

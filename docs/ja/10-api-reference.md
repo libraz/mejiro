@@ -50,9 +50,9 @@
 |---|---|
 | `buildKinsokuRules` | `(source: KinsokuRuleSource) => KinsokuRules` |
 | `extendKinsokuRules` | `(base: KinsokuRules, additions: Partial<KinsokuRuleSource>) => KinsokuRules` |
-| `isUnbreakablePair` | `(left: number, right: number, options?: KinsokuCheckOptions) => boolean` |
+| `isUnbreakablePair` | `(pair: CodepointPair, options?: KinsokuCheckOptions) => boolean` |
 
-`buildKinsokuRules` は生のコードポイント列から `KinsokuRules` オブジェクトを作成します。渡した配列はコピーされて凍結されます。`extendKinsokuRules` は `base` の禁則すべてに `additions` を加えたルールを返し、`base` は変更しません。`isUnbreakablePair` は隣接する 2 コードポイントの間での改行がペア規則で禁止されているかを判定します（既定は `‥‥`、`……`、`——`、`――`）。
+`buildKinsokuRules` は生のコードポイント列から `KinsokuRules` オブジェクトを作成します。渡した配列はコピーされて凍結されます。`extendKinsokuRules` は `base` の禁則すべてに `additions` を加えたルールを返し、`base` は変更しません。`isUnbreakablePair` は隣接する 2 コードポイント（`CodepointPair` の `left`、`right`）の間での改行がペア規則で禁止されているかを判定します（既定は `‥‥`、`……`、`——`、`――`）。
 
 ### ぶら下げ組み
 
@@ -64,9 +64,9 @@
 
 | エクスポート | シグネチャ |
 |---|---|
-| `computeHangingAdjustment` | `(cp: number, advance: number) => number` |
+| `computeHangingAdjustment` | `(input: HangingAdjustmentInput) => number` |
 
-ぶら下げの突出量を計算します。ぶら下げ対象文字の場合はadvanceを返し、それ以外は0を返します。
+ぶら下げの突出量を計算します。`HangingAdjustmentInput` は `{ codepoint, advance }` です。ぶら下げ対象文字の場合はadvanceを返し、それ以外は0を返します。
 
 ### ルビ（振り仮名）前処理
 
@@ -199,18 +199,18 @@
 
 | エクスポート | シグネチャ |
 |---|---|
-| `computeLineWidths` | `(baseLineWidth: number, lineCount: number, exclusions: readonly ExclusionZone[]) => Float32Array` |
+| `computeLineWidths` | `(input: ComputeLineWidthsInput) => Float32Array` |
 
-低レベルAPI。除外ゾーンを基準幅から差し引いて行ごとの幅を計算する。どの幅も有限で 1px 以上です。`baseLineWidth` が有限でないか 1px 未満のとき、ゾーンの `blockStart` または `blockEnd` が `NaN` のとき、ゾーンの `inlineSize` が有限でないか負のときは `RangeError` を投げます。
+低レベルAPI。除外ゾーンを基準幅から差し引いて行ごとの幅を計算する。`ComputeLineWidthsInput` は `{ baseLineWidth, lineCount, exclusions }` です。どの幅も有限で 1px 以上です。`baseLineWidth` が有限でないか 1px 未満のとき、ゾーンの `blockStart` または `blockEnd` が `NaN` のとき、ゾーンの `inlineSize` が有限でないか負のときは `RangeError` を投げます。
 
 ### オーバーレイ補助
 
 | エクスポート | シグネチャ |
 |---|---|
 | `moveImageOverlayRect` | `(rect: ImageOverlayRect, deltaX: number, deltaY: number) => ImageOverlayRect` |
-| `resizeImageOverlayRect` | `(rect: ImageOverlayRect, deltaX: number, deltaY: number, minSize?: number) => ImageOverlayRect` |
+| `resizeImageOverlayRect` | `(rect: ImageOverlayRect, deltaX: number, deltaY: number, options?: ResizeImageOverlayOptions) => ImageOverlayRect` |
 
-画像オーバーレイUIで、入力を変更せずに矩形を移動・リサイズする純粋関数です。
+画像オーバーレイUIで、入力を変更せずに矩形を移動・リサイズする純粋関数です。`ResizeImageOverlayOptions.minSize` は幅と高さの下限です（既定 40）。
 
 ここにあるのは矩形の演算だけです。DOM に依存しないのでコアに置いています。これを駆動するジェスチャ側の `createOverlayDragSession` は `document` / `requestAnimationFrame` / `setPointerCapture` を触るため、`@libraz/mejiro/browser` から提供されます。
 
@@ -506,10 +506,11 @@ EPUB が宣言するページ進行方向（`EpubBook.pageProgressionDirection`�
 - `paddingY: number` — 上のパディング
 - `paddingBottom: number` — 下のパディング
 
-**`ReadingAnchorRange`** — 読書アンカーの半開区間。`MejiroReaderHandle.getVisibleRange()` が返す形で、`start` と `end` は同じ章にあり、読む順に並びます:
+**`ReadingAnchorRange`** — 1 つの章の中にある本文の半開区間で、読む順に並びます。`MejiroReaderHandle.getVisibleRange()` が返す形です。`useAnnotations().add` が受け取るフィールドを持つので、`add({ ...range, color })` でそのまま注釈にできます:
 
-- `start: ReadingAnchor` — 最初の位置（含む）
-- `end: ReadingAnchor` — 最後の文字の直後の位置（含まない）
+- `chapterIndex: number` — 区間がある章の 0 始まりの添字
+- `start: InChapterAnchor` — 最初の位置（含む）
+- `end: InChapterAnchor` — 最後の文字の直後の位置（含まない）
 
 **`ReaderSelection`** — 読み手が選択した本文。リーダーの `onSelectionAction` に渡されます:
 
@@ -585,7 +586,7 @@ EPUB が宣言するページ進行方向（`EpubBook.pageProgressionDirection`�
 - `layout(options: LayoutOptions): Promise<BreakResult>` -- 単一段落のレイアウト。フォントファミリーかサイズが呼び出しにもインスタンスにもなければ `TypeError`、`strictFontCheck` のもとでフォントが代替に落ちていれば `MejiroError` `font-unavailable`、canvas が使えなければ `environment-unsupported` で reject する。`letterSpacing` が不正なときは、フォントを読み込む前に、数値でなければ `TypeError`、有限でない値か範囲外なら `RangeError` で reject する
 - `layoutParagraphs(options: ChapterLayoutOptions): Promise<ParagraphsLayoutResult>` -- 複数段落のレイアウト
 - `preloadFont(fontFamily?: FontFamily, fontSize?: number): Promise<void>` -- フォントの先読み
-- `verticalLineWidth(containerHeight: number, fontSize?: number): number` -- 有効な行幅を計算
+- `verticalLineWidth(input: BrowserVerticalLineWidthInput): number` -- `{ containerHeight, fontSize? }` から有効な行幅を計算
 - `clearCache(fontSpec?: string): void` -- 幅キャッシュをクリア。CSS フォント指定 1 つ分、または全体
 - `cacheStats(): WidthCacheStats` -- 現在の幅キャッシュの大きさ
 - `dispose(): void` -- `document.fonts` の購読を解除し、使わなくなったインスタンスを幅キャッシュごと回収できるようにする。解除後も使え、次のレイアウトで再び購読する。購読していない間にフォントが読み込まれた可能性があるため、その再利用時に幅を一度更新する。何度呼んでもよい
@@ -598,16 +599,16 @@ EPUB が宣言するページ進行方向（`EpubBook.pageProgressionDirection`�
 
 | エクスポート | シグネチャ |
 |---|---|
-| `verticalLineWidth` | `(containerHeight: number, fontSize: number) => number` |
+| `verticalLineWidth` | `(input: VerticalLineWidthInput) => number` |
 
-縦書きテキストの有効な行幅を計算します。計算式: `containerHeight - fontSize * 0.5`。
+`VerticalLineWidthInput`（`containerHeight`、`fontSize`）から縦書きテキストの有効な行幅を計算します。計算式: `containerHeight - fontSize * 0.5`。
 
 ### フォントと計測
 
 - `FontLoader` -- FontFace APIによるフォント読み込み。下記を参照
 - `CharMeasurer` -- Canvas.measureTextによる文字計測（コードポイントキャッシュ付き）
 - `WidthCache` -- `Map<fontSpec, Map<codepoint, width>>`。下記を参照
-- `deriveRubyFont(fontFamily: FontFamily, fontSize: number, ratio?: number): string` -- ルビフォント仕様（既定は半分サイズ）
+- `deriveRubyFont(input: DeriveRubyFontInput, options?: DeriveRubyFontOptions): string` -- `{ fontFamily, fontSize }` からルビフォント仕様を導出。`options.ratio` の既定は 0.5
 - `normalizeFontFamily(family: FontFamily): string` -- 文字列またはフォントファミリー配列を CSS font-family 文字列へ正規化
 - `toFontSpec(fontFamily: FontFamily, fontSize: number): string` -- CSSフォント仕様
 
@@ -933,10 +934,10 @@ XHTML 文書の文字列から段落とルビ注釈を取り出します。ホ�
 | `buildRenderPage` | `(slices: readonly PageSlice[], entries: readonly RenderEntry[]) => RenderPage` |
 | `renderEpubStatic` | `(chapter: ChapterSource, options?: RenderEpubStaticOptions) => string` |
 | `buildLineMetrics` | `(entries: readonly RenderEntry[], options: MeasureOptions) => LineMetricsResult` |
-| `countPageLines` | `(metrics: readonly LineMetric[], startIndex: number, pageWidth: number) => number` |
+| `countPageLines` | `(input: CountPageLinesInput) => number` |
 | `buildColumnSlots` | `(input: BuildColumnSlotsInput) => ColumnSlot[]` |
 | `adjustExclusionSlots` | `(input: AdjustExclusionSlotsInput) => ColumnSlot[]` |
-| `getImageXOffset` | `(offsets: Float32Array, spreadStartLine: number, col: number) => number` |
+| `getImageXOffset` | `(input: ImageXOffsetInput) => number` |
 | `findPhysicalColumn` | `(input: FindPhysicalColumnInput) => number` |
 | `paragraphClassName` | `(kind: ParagraphKind \| undefined, headingLevel?: HeadingLevel) => string` |
 | `pageNumberFor` | `(pageNumbers: PageNumberDisplay, pageIndex: number) => number \| null` |
@@ -945,7 +946,7 @@ XHTML 文書の文字列から段落とルビ注釈を取り出します。ホ�
 ページスライスとエントリをレンダリング可能なページ構造に変換します。`renderEpubStatic`
 は単一 chapter の HTML 文字列を返し、クライアント reader が hydrate する前の
 SSR fallback markup として使えます。ラッパーには `mejiro-page--static` が付き、同梱の `mejiro.css` はその中の段落をブラウザの折り返しに任せます。注釈のオフセットは各段落のテキストをそのまま数えたもので、`MejiroBook` と同じくテキストと一緒に NFC へ正規化されます。
-metric / slot helpers は、スロットベース表示と画像回り込みレイアウト向けの低レベルユーティリティです。`countPageLines` は `startIndex` から `pageWidth` に収まる行数を返します。オブジェクト入力は `BuildColumnSlotsInput`（`metrics`、`startIndex`、`count`、`columnHeight`）、`AdjustExclusionSlotsInput`（`slots`、`metrics`、`startIndex`、`basePitch`、`contentWidth?`）、`FindPhysicalColumnInput`（`offsets`、`spreadStartLine`、`fromRight`、`basePitch`）です。`adjustExclusionSlots` には `contentWidth` を渡してください。渡さないと、見出しによって広がった列のスロットがページ端をはみ出すことがあります。
+metric / slot helpers は、スロットベース表示と画像回り込みレイアウト向けの低レベルユーティリティです。`countPageLines` は `startIndex` から `pageWidth` に収まる行数を返します。オブジェクト入力は `CountPageLinesInput`（`metrics: readonly LineMetric[]`、`startIndex`、`pageWidth`）、`ImageXOffsetInput`（`offsets`、`spreadStartLine`、`column`）、`BuildColumnSlotsInput`（`metrics`、`startIndex`、`count`、`columnHeight`）、`AdjustExclusionSlotsInput`（`slots`、`metrics`、`startIndex`、`basePitch`、`contentWidth?`）、`FindPhysicalColumnInput`（`offsets`、`spreadStartLine`、`fromRight`、`basePitch`）です。`adjustExclusionSlots` には `contentWidth` を渡してください。渡さないと、見出しによって広がった列のスロットがページ端をはみ出すことがあります。
 `paragraphClassName` は段落の `kind` と `headingLevel` から、同梱スタイルシートが前提とする `mejiro-paragraph …` のクラス文字列を組み立てます。修飾子名を手で組み立てず、この関数を使ってください。
 `pageNumberFor` は、0 始まりの `pageIndex` のページがランニングヘッドに印字する 1 始まりのページ番号を返します。`pageNumbers`（`PageNumberDisplay`: `'both' | 'right' | 'left' | 'none'`）で非表示になるページでは `null` を返します。偶数の添字は右側のページです。ページ送り表示とスクロール表示のリーダーは、この規則を共有します。
 `renderEpubStatic` は `ChapterSource`（`{ paragraphs: readonly BookParagraph[] }`。`@libraz/mejiro` からの再エクスポート）を受け取ります。`EpubChapter` でも手で組んだオブジェクトでも満たせます。
@@ -957,7 +958,7 @@ metric / slot helpers は、スロットベース表示と画像回り込みレ�
 | エクスポート | シグネチャ |
 |---|---|
 | `segmentToInlineNode` | `(segment: RenderSegment) => InlineRenderNode` |
-| `buildInlineNodes` | `(chars: readonly string[], annotations: readonly InlineAnnotation[], start?: number, end?: number) => InlineNode[]` |
+| `buildInlineNodes` | `(chars: readonly string[], annotations: readonly InlineAnnotation[], options?: BuildInlineNodesOptions) => InlineNode[]` |
 
 `segmentToInlineNode` は `RenderSegment` の 8 バリアントすべてを、入れ子の `children` や安全でないリンク URL も含めて `InlineRenderNode` のツリー（`{ type: 'text' }` または `{ type: 'element', tag, className?, href?, title?, children }`）に解決します。サードパーティの描画側は、mejiro の注釈解決ポリシーを再実装せずに再利用できます。
 
@@ -979,7 +980,7 @@ function appendInlineNode(parent: Node, node: InlineRenderNode): void {
 }
 ```
 
-`buildInlineNodes` はその 1 段下の層で、文字範囲と注釈から `buildRenderPage()` がセグメントへ変換する `InlineNode` ツリーを組み立てます。`InlineNode` は `RenderSegment` と同じく `type` で要素を区別し、`children` を常に持ちます。どの注釈を残すかは段落全体で決めるので、部分的に重なる注釈の組は、段落がどこで改行されても同じように捨てられます。
+`buildInlineNodes` はその 1 段下の層（`BuildInlineNodesOptions` は `{ start?, end? }` で、既定は段落全体）で、文字範囲と注釈から `buildRenderPage()` がセグメントへ変換する `InlineNode` ツリーを組み立てます。`InlineNode` は `RenderSegment` と同じく `type` で要素を区別し、`children` を常に持ちます。どの注釈を残すかは段落全体で決めるので、部分的に重なる注釈の組は、段落がどこで改行されても同じように捨てられます。
 
 ### ページめくり
 
@@ -1518,9 +1519,9 @@ suzume の WebAssembly トークナイザを使う解析器を作ります。Web
 
 | エクスポート | シグネチャ |
 |---|---|
-| `alignMorphemeOffsets` | `(text: string, normalizedText: string, morphemes: readonly MorphemeLike[]) => Pick<TextAnalysis, 'morphemes' \| 'warnings'> \| null` |
+| `alignMorphemeOffsets` | `(input: AlignMorphemeOffsetsInput) => Pick<TextAnalysis, 'morphemes' \| 'warnings'> \| null` |
 
-解析器の正規化済みテキスト上のオフセットを、レイアウトエンジンが実際に改行するテキストへ写します。解析器は自前の正規化器が作った文字列を基準に添字を振りますが、その正規化器は入力を短くすることしかしません。したがって写像は恒等（通常の文章が通る高速パス）か、単調な 1 回の走査のどちらかになります。結果は全体が成功するか、まったく成功しないかのどちらかです。中途半端に写すとヒントが別の文字に付いてしまうため、その場合は `null` を返します。写した範囲がテキストの外に出るもの、自身の表層形を再現できないものは捨てられ、`warnings` に記録されます。独自の解析器を `TextAnalyzer` に適合させるときに使います。
+解析器の正規化済みテキスト上のオフセットを、レイアウトエンジンが実際に改行するテキストへ写します。`AlignMorphemeOffsetsInput` は `{ text, normalizedText, morphemes }` です。解析器は自前の正規化器が作った文字列を基準に添字を振りますが、その正規化器は入力を短くすることしかしません。したがって写像は恒等（通常の文章が通る高速パス）か、単調な 1 回の走査のどちらかになります。結果は全体が成功するか、まったく成功しないかのどちらかです。中途半端に写すとヒントが別の文字に付いてしまうため、その場合は `null` を返します。写した範囲がテキストの外に出るもの、自身の表層形を再現できないものは捨てられ、`warnings` に記録されます。独自の解析器を `TextAnalyzer` に適合させるときに使います。
 
 **`SuzumeInstance`** — 解析器が使う suzume インスタンスの部分: `version: string`、`analyzeWithNormalizedText(text: string): SuzumeAnalysis`、`destroy(): void`。**`SuzumeAnalysis`** — `normalizedText: string` / `morphemes: readonly SuzumeMorpheme[]`。**`SuzumeMorpheme`** — `surface`、`pos`、`extendedPos` と、suzume が返すままの `start` / `end`（`normalizedText` 上の位置）。
 
@@ -1633,11 +1634,11 @@ peer dependency は `react >= 18` です。TypeScript のプロジェクトで�
 
 - **`MejiroReaderProps`** — 4 つのソースモードの判別共用体で、複数のソースを同時に渡すと TypeScript が拒否します: `MejiroReaderParsedProps`（`epub: EpubBook | null`）、`MejiroReaderUrlProps`（`epubUrl: string`）、`MejiroReaderPickerProps`（ソースなし。リーダーがドロップゾーン / ファイル選択を出す）、`MejiroReaderManuscriptProps`（`manuscript: readonly ManuscriptChapter[]`、`dialect?: ManuscriptDialect`）。どの要素も、それ以外のすべてを持つ **`MejiroReaderCommonProps`** を拡張します。ホストが渡すソース（`epub` か `manuscript`）は本を所有するので、そのときリーダーは `enableDropZone` があってもドロップゾーンと「開く」ボタンを隠します。
 - **`MejiroReaderCommonProps.options`** — `Partial<BookOptions>`。book のオプションで、未指定のフィールドは `DEFAULT_BOOK_OPTIONS` になります。構築時専用のキー（`strictFontCheck`、`analyzer`、`wordAwareBreaking`、`keepWholePos`、`keepWholePenalty`、`breakCost`、`pageSize`、`onError`）はリーダーのマウント時に一度だけ読みます。
-- **位置 props** — `chapterIndex` / `onChapterIndexChange`、`spreadIndex` / `onSpreadIndexChange`、`anchor` / `onAnchorChange`。値の prop だけなら開始位置で、対応する `on…Change` ハンドラを渡すとその値について controlled になります。`spreadIndex` は単ページ表示でも常にレイアウト上の見開きを数えます。[React & Vue](./08-react-and-vue.md#読書位置の-props) を参照してください。
+- **位置 props** — `chapterIndex` / `onChapterIndexChange`、`spreadIndex` / `onSpreadIndexChange`、`anchor` / `onAnchorChange`。値の prop だけなら開始位置で、対応する `on…Change` ハンドラを渡すとその値について controlled になります。`anchor` を渡した場合は、3 つのハンドラのどれか 1 つを渡せばその位置を保ちます。`spreadIndex` は単ページ表示でも常にレイアウト上の見開きを数えます。[React & Vue](./08-react-and-vue.md#読書位置の-props) を参照してください。
 - **`MejiroReaderHandle`** — `ref` から得る命令的ハンドル: `goToSpread`、`next`、`prev`、`goToChapter`、`getSpreadPosition(): SpreadPosition`、`goToAnchor(): Promise<void>`、`getAnchor()`、`getVisibleRange(): ReadingAnchorRange | null`、`goBack(): Promise<void>`、`canGoBack(): boolean`、`updateOptions(): Promise<void>`、`subscribe()`。`goToAnchor` は戻るスタックに積まず、`goBack` はリーダー自身のジャンプからだけ戻ります。`canGoBack()` の値は、リーダーがそうしたジャンプをしたとき、`goBack` のとき、本が変わってスタックが空になったときに変わるので、`spreadIndexChange` の購読の中で読み直してください。表示中の見開きから動かないジャンプや `goBack`、本の差し替えではイベントが出ません。
 - **`MejiroReaderEventMap`** — `subscribe` のリスナー: `spreadIndexChange(event: MejiroReaderSpreadIndexChangeEvent)`（`{ chapterIndex, spreadIndex }`）、`turnStart(event: MejiroReaderTurnStartEvent)`（`{ from }`）、`turnEnd(event: MejiroReaderTurnEndEvent)`（`{ to }`）、`chapterFinished(event: MejiroReaderChapterFinishedEvent)`（`{ chapterIndex }`）。イベント名は対応する prop 名から `on` を除いたものです。
 - **`SpreadPosition`** — `getSpreadPosition()` が返す `{ chapterIndex, spreadIndex, spreadCount, pageCount }`。
-- **`ReadingAnchorRange`** — `getVisibleRange()` が返す `{ start: ReadingAnchor; end: ReadingAnchor }`。
+- **`ReadingAnchorRange`** — `getVisibleRange()` が返す `{ chapterIndex: number; start: InChapterAnchor; end: InChapterAnchor }`。
 - **`MejiroReaderSettingsSlot`** — render prop `renderSettings` に渡す文脈: `{ settings: EditableSettings; update; open; toggle; preferences; updatePreferences; pagePadding; updatePagePadding }`。`settings` は組版の設定（フォント、サイズ、行間、字間、ルビ、禁則、ぶら下げ）、`preferences` はめくり・自動めくり・紙、`pagePadding` は実際に効いているページのパディングです。`updatePreferences(patch)` は preferences に、`updatePagePadding(patch)` はページのパディングにパッチをマージし、後者は章を組み直します。ホストが `preferences` や `pageGeometry` を controlled にしているときは、マージした値を変更のコールバックで知らせるだけです。
 - **`MejiroTheme`** — `MejiroThemeName`、またはプリセットに独自の CSS 変数を重ねる `{ name, override }`。**`MejiroThemeName`** は `'light' | 'dark' | 'sepia' | 'high-contrast' | 'auto'`。
 - **`MejiroReaderMode`** — `'paginated' | 'scroll'`。**`MejiroSpreadMode`** — `'double' | 'single' | 'auto'`。`'auto'` はリーダーが解決し、`useSpread` / `MejiroSpread` には `ResolvedSpreadMode`（`'single' | 'double'`）を渡します。**`MejiroReaderFit`** — `'fill' | 'width'`。**`PageNumberDisplay`** — `'both' | 'right' | 'left' | 'none'`。**`MejiroChapterNavMode`** — `'select' | 'panel' | 'both' | 'none'`。

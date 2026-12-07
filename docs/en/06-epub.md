@@ -213,7 +213,7 @@ const result = await mejiro.layoutParagraphs({
     inlineAnnotations: p.inlineAnnotations,
     fontSize: p.headingLevel ? headingSize(p.headingLevel) : undefined,
   })),
-  lineWidth: mejiro.verticalLineWidth(600),
+  lineWidth: mejiro.verticalLineWidth({ containerHeight: 600 }),
 });
 
 const entries: RenderEntry[] = chapter.paragraphs.map((p, i) => ({
