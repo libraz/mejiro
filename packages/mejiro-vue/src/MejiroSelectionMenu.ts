@@ -88,19 +88,28 @@ export const MejiroSelectionMenu = defineComponent({
     });
 
     function moveFocus(e: KeyboardEvent): void {
-      const root = e.currentTarget as HTMLElement;
-      const all = [...root.querySelectorAll<HTMLElement>(ITEM_SELECTOR)];
+      const menuEl = e.currentTarget as HTMLElement;
+      const all = [...menuEl.querySelectorAll<HTMLElement>(ITEM_SELECTOR)];
       const at = all.indexOf(document.activeElement as HTMLElement);
-      const targets = new Map([
-        ['ArrowDown', at + 1],
-        ['ArrowRight', at + 1],
-        ['ArrowUp', at - 1],
-        ['ArrowLeft', at - 1],
-        ['Home', 0],
-        ['End', all.length - 1],
-      ]);
-      const next = targets.get(e.key);
-      if (next === undefined) return;
+      let next: number;
+      switch (e.key) {
+        case 'ArrowDown':
+        case 'ArrowRight':
+          next = at + 1;
+          break;
+        case 'ArrowUp':
+        case 'ArrowLeft':
+          next = at - 1;
+          break;
+        case 'Home':
+          next = 0;
+          break;
+        case 'End':
+          next = all.length - 1;
+          break;
+        default:
+          return;
+      }
       e.preventDefault();
       all[(next + all.length) % all.length]?.focus();
     }

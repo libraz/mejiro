@@ -178,14 +178,19 @@ function createReadAloudController(host: ReadAloudHost): ReadAloudController {
     settings.onSegmentStart?.(segment, position);
   }
 
+  /** Finishes the run, then reports the end to the host. */
+  function complete(): void {
+    const onEnd = host.settings().onEnd;
+    finish();
+    onEnd?.();
+  }
+
   function advance(): void {
     if (index + 1 < segments.length) {
       speakAt(index + 1);
       return;
     }
-    const onEnd = host.settings().onEnd;
-    finish();
-    onEnd?.();
+    complete();
   }
 
   function onVisibilityChange(): void {
@@ -223,9 +228,7 @@ function createReadAloudController(host: ReadAloudHost): ReadAloudController {
       generation++;
       segments = next;
       if (next.length === 0) {
-        const onEnd = host.settings().onEnd;
-        finish();
-        onEnd?.();
+        complete();
         return;
       }
       speakAt(0);
@@ -300,9 +303,9 @@ export function useReadAloud(options: UseReadAloudOptions = {}): UseReadAloudRet
     supported: shallowReadonly(supported),
     speaking: shallowReadonly(speaking),
     paused: shallowReadonly(paused),
-    speak: (segments) => controller.speak(segments),
-    pause: () => controller.pause(),
-    resume: () => controller.resume(),
-    stop: () => controller.stop(),
+    speak: controller.speak,
+    pause: controller.pause,
+    resume: controller.resume,
+    stop: controller.stop,
   };
 }

@@ -123,7 +123,7 @@ export interface UseSpreadReturn {
  * already handled it, a modifier turns it into a different gesture, or it was
  * typed into an editable field (comment boxes, the bundled manuscript editor).
  */
-function ignoreNavigationKey(e: KeyboardEvent): boolean {
+export function ignoreNavigationKey(e: KeyboardEvent): boolean {
   if (e.defaultPrevented) return true;
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return true;
   const target = e.target as HTMLElement | null;
@@ -139,8 +139,18 @@ function navigationCount(pageCount: number, single: boolean): number {
 }
 
 /** First page shown at navigation index `index`. */
-function firstPageOf(index: number, single: boolean): number {
+export function firstPageOf(index: number, single: boolean): number {
   return single ? index : index * 2;
+}
+
+/** Side of the spread that page `page` sits on: even pages are the right-hand page. */
+export function sideOfPage(page: number): 'right' | 'left' {
+  return page % 2 === 0 ? 'right' : 'left';
+}
+
+/** Index of the two-page spread holding page `page`. */
+export function spreadOfPage(page: number): number {
+  return Math.floor(page / 2);
 }
 
 /** Navigation index that shows page `pageIndex`. */
@@ -154,7 +164,7 @@ function indexOfPageIn(pageIndex: number, single: boolean): number {
  */
 function firstTextAnchorFrom(layout: ChapterLayout, page: number): InChapterAnchor | null {
   for (let p = page; p < layout.pageCount; p++) {
-    const anchor = layout.anchorAt(Math.floor(p / 2), { side: p % 2 === 0 ? 'right' : 'left' });
+    const anchor = layout.anchorAt(spreadOfPage(p), { side: sideOfPage(p) });
     if (anchor) return anchor;
   }
   return null;
@@ -197,9 +207,9 @@ export function useSpread(
   const count = computed(() => navigationCount(pageCount.value, single.value));
   const spreadCount = computed(() => Math.ceil(pageCount.value / 2));
   const firstPage = computed(() => firstPageOf(index.value, single.value));
-  const spreadIndex = computed(() => Math.floor(firstPage.value / 2));
+  const spreadIndex = computed(() => spreadOfPage(firstPage.value));
   const singleSide = computed<'right' | 'left' | null>(() =>
-    single.value ? (firstPage.value % 2 === 0 ? 'right' : 'left') : null,
+    single.value ? sideOfPage(firstPage.value) : null,
   );
 
   function refresh(): void {
@@ -338,8 +348,8 @@ export function useSpread(
     if (at < 0 || at >= navigationCount(l.pageCount, single.value)) return null;
     const page = firstPageOf(at, single.value);
     return {
-      spread: l.getSpread(Math.floor(page / 2)),
-      singleSide: single.value ? (page % 2 === 0 ? 'right' : 'left') : null,
+      spread: l.getSpread(spreadOfPage(page)),
+      singleSide: single.value ? sideOfPage(page) : null,
     };
   }
 

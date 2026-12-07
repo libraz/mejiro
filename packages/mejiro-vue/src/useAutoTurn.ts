@@ -34,13 +34,8 @@ export interface UseAutoTurnReturn {
 }
 
 /** Interval in milliseconds, or `null` when auto turn is off. */
-function resolveIntervalMs(seconds: number | null | undefined): number | null {
-  if (
-    seconds === undefined ||
-    seconds === null ||
-    !Number.isFinite(seconds) ||
-    seconds < AUTO_TURN_MIN_SECONDS
-  )
+export function resolveIntervalMs(seconds: number | null | undefined): number | null {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < AUTO_TURN_MIN_SECONDS)
     return null;
   return Math.min(seconds, AUTO_TURN_MAX_SECONDS) * 1000;
 }

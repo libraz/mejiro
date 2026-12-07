@@ -10,26 +10,8 @@ import {
   toSortedAnnotations,
 } from '@libraz/mejiro';
 import { orderAnchorRange } from '@libraz/mejiro/book';
-import {
-  type MaybeRefOrGetter,
-  onScopeDispose,
-  type Ref,
-  shallowReadonly,
-  shallowRef,
-  toValue,
-  watch,
-} from 'vue';
-import { nonFatalReporter } from './errors.js';
-import {
-  createPendingWrite,
-  flushOnPageHide,
-  mergeDefined,
-  readStorage,
-  removeStorage,
-  resolveDebounceMs,
-  resolveDefaultStorage,
-  writeStorage,
-} from './persistence.js';
+import type { MaybeRefOrGetter, Ref } from 'vue';
+import { usePersistedList } from './usePersistedList.js';
 
 /**
  * A user-authored annotation on a book — a half-open range of in-chapter
@@ -113,42 +95,16 @@ function parseSorted(raw: string | null): readonly Annotation[] | null {
  * ```
  */
 export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsReturn {
-  const debounceMs = resolveDebounceMs(options.debounceMs, 250);
-  const storage = options.storage ?? resolveDefaultStorage();
-  const report = nonFatalReporter(options.onError);
-
-  // The list is always replaced wholesale; a shallow ref keeps elements plain
-  // (structured-cloneable) for `onAnnotationsChange` and consumers.
-  const annotations = shallowRef<readonly Annotation[]>(
-    readStorage(storage, toValue(options.key), parseSorted, [], report),
-  );
-  const pending = createPendingWrite();
-
-  watch(
-    () => toValue(options.key),
-    (next) => {
-      // A write scheduled under the previous key must land there, not in the new book's slot.
-      pending.flush();
-      annotations.value = readStorage(storage, next, parseSorted, [], report);
-    },
-  );
-
-  // Closing the tab or disposing the scope mid-debounce must not lose the last mutation.
-  const detachPageHide = flushOnPageHide(pending.flush);
-  onScopeDispose(() => {
-    detachPageHide();
-    pending.flush();
+  const list = usePersistedList<Annotation>({
+    key: options.key,
+    storage: options.storage,
+    debounceMs: options.debounceMs,
+    onError: options.onError,
+    onChange: (next) => options.onAnnotationsChange?.(next),
+    parse: parseSorted,
+    serialize: serializeAnnotations,
+    sort: toSortedAnnotations,
   });
-
-  function commit(next: readonly Annotation[]): void {
-    if (storage) {
-      const keyAtCommit = toValue(options.key);
-      pending.schedule(() => {
-        writeStorage(storage, keyAtCommit, serializeAnnotations(next), report);
-      }, debounceMs);
-    }
-    options.onAnnotationsChange?.(next);
-  }
 
   function add(input: AnnotationInput): Annotation {
     const { start, end } = orderAnchorRange(input);
@@ -159,42 +115,15 @@ export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsRe
       id: input.id ?? createAnnotationId(),
       createdAt: input.createdAt ?? Date.now(),
     };
-    const others = annotations.value.filter((existing) => existing.id !== annotation.id);
-    const next = toSortedAnnotations([...others, annotation]);
-    annotations.value = next;
-    commit(next);
+    list.put(annotation);
     return annotation;
   }
 
-  function remove(id: string): void {
-    const next = annotations.value.filter((annotation) => annotation.id !== id);
-    if (next.length !== annotations.value.length) {
-      annotations.value = next;
-      commit(next);
-    }
-  }
-
-  function update(id: string, patch: AnnotationPatch): void {
-    let changed = false;
-    const next = annotations.value.map((annotation) => {
-      if (annotation.id !== id) return annotation;
-      changed = true;
-      return { ...mergeDefined(annotation, patch), id };
-    });
-    if (changed) {
-      const sorted = toSortedAnnotations(next);
-      annotations.value = sorted;
-      commit(sorted);
-    }
-  }
-
-  function clear(): void {
-    if (annotations.value.length === 0) return;
-    annotations.value = [];
-    pending.cancel();
-    removeStorage(storage, toValue(options.key), report);
-    options.onAnnotationsChange?.([]);
-  }
-
-  return { annotations: shallowReadonly(annotations), add, remove, update, clear };
+  return {
+    annotations: list.items,
+    add,
+    remove: list.remove,
+    update: list.update,
+    clear: list.clear,
+  };
 }

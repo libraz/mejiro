@@ -17,6 +17,7 @@ import { MejiroPageView } from './MejiroPageView.js';
 import { MejiroSelectionLayer } from './MejiroSelectionLayer.js';
 import type { SelectionRect } from './MejiroSpread.js';
 import { type MultiImageItem, overlayPageSide } from './useImageOverlay.js';
+import { sideOfPage } from './useSpread.js';
 
 /**
  * Continuous-scroll variant of {@link MejiroSpread} for Vue. Stacks every
@@ -298,7 +299,7 @@ export const MejiroScrollView = defineComponent({
                       rectsByPage.value[i]
                         ? h(MejiroSelectionLayer, {
                             rects: rectsByPage.value[i],
-                            side: i % 2 === 0 ? 'right' : 'left',
+                            side: sideOfPage(i),
                           })
                         : null,
                     ],

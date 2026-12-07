@@ -10,7 +10,7 @@ import type {
 import { normalizeFontFamily } from '@libraz/mejiro/browser';
 import * as Vue from 'vue';
 import { defineComponent, getCurrentInstance, h, type PropType, type VNode } from 'vue';
-import { formatMessage, useI18n } from './i18n.js';
+import { formatMessage, type MejiroMessages, useI18n } from './i18n.js';
 
 export type { EditableSettings, FontChoice };
 
@@ -145,17 +145,66 @@ export const MejiroSettingsPanel = defineComponent({
       emit('update:preferences', next);
     }
 
-    return () => {
-      const s = props.settings;
-      const m = messages.value;
-      // Show the active font even when the host's `fonts` list doesn't include
-      // it, so the selector never renders blank (e.g. an embed that sets a
-      // custom family but passes no matching choice).
-      const current = normalizeFontFamily(s.fontFamily);
-      const fontOptions = props.fonts.some((f) => f.value === current)
-        ? props.fonts
-        : [{ value: current, label: fontLabelFromCss(current) }, ...props.fonts];
-      const prefs = props.preferences ?? {};
+    function renderTurnGroup(m: MejiroMessages, prefs: MejiroReaderPreferences): VNode {
+      // A stored interval outside the preset list stays selectable so the select never mismatches.
+      const autoTurn = prefs.autoTurnSeconds ?? null;
+      const autoTurnChoices: readonly number[] =
+        autoTurn === null || AUTO_TURN_CHOICES.some((n) => n === autoTurn)
+          ? AUTO_TURN_CHOICES
+          : [...AUTO_TURN_CHOICES, autoTurn].sort((a, b) => a - b);
+      return h('div', { class: 'mejiro-reader-settings-group' }, [
+        h('span', { class: 'mejiro-reader-settings-group-title' }, m.settingsTurnEffect),
+        h('div', { class: 'mejiro-reader-control' }, [
+          h(
+            'select',
+            {
+              'aria-label': m.settingsTurnEffect,
+              value: prefs.turnEffect ?? 'fade',
+              onChange: (e: Event) =>
+                patchPrefs({
+                  turnEffect: (e.target as HTMLSelectElement).value as PageTurnEffect,
+                }),
+            },
+            [
+              h('option', { value: 'curl' }, m.turnEffectCurl),
+              h('option', { value: 'slide' }, m.turnEffectSlide),
+              h('option', { value: 'fade' }, m.turnEffectFade),
+              h('option', { value: 'none' }, m.turnEffectNone),
+            ],
+          ),
+        ]),
+        h('div', { class: 'mejiro-reader-control' }, [
+          h(
+            'label',
+            { class: 'mejiro-reader-control-label', for: `${uid}-auto-turn` },
+            m.settingsAutoTurn,
+          ),
+          h(
+            'select',
+            {
+              id: `${uid}-auto-turn`,
+              value: autoTurn === null ? '' : String(autoTurn),
+              onChange: (e: Event) => {
+                const value = (e.target as HTMLSelectElement).value;
+                patchPrefs({ autoTurnSeconds: value === '' ? null : Number(value) });
+              },
+            },
+            [
+              h('option', { value: '' }, m.autoTurnOff),
+              ...autoTurnChoices.map((seconds) =>
+                h(
+                  'option',
+                  { key: seconds, value: String(seconds) },
+                  formatMessage(m.autoTurnSeconds, { seconds }),
+                ),
+              ),
+            ],
+          ),
+        ]),
+      ]);
+    }
+
+    function renderPaperGroup(m: MejiroMessages, prefs: MejiroReaderPreferences): VNode {
       const colorControl = (
         key: 'paperColor' | 'inkColor',
         label: string,
@@ -177,134 +226,86 @@ export const MejiroSettingsPanel = defineComponent({
           ),
         ]);
       };
-      // A stored interval outside the preset list stays selectable so the select never mismatches.
-      const autoTurn = prefs.autoTurnSeconds ?? null;
-      const autoTurnChoices: readonly number[] =
-        autoTurn === null || AUTO_TURN_CHOICES.some((n) => n === autoTurn)
-          ? AUTO_TURN_CHOICES
-          : [...AUTO_TURN_CHOICES, autoTurn].sort((a, b) => a - b);
+      return h('div', { class: 'mejiro-reader-settings-group' }, [
+        h('span', { class: 'mejiro-reader-settings-group-title' }, m.settingsPaper),
+        colorControl('paperColor', m.settingsPaperColor, '#ffffff'),
+        colorControl('inkColor', m.settingsInkColor, '#000000'),
+        h('div', { class: 'mejiro-reader-control' }, [
+          h(
+            'label',
+            { class: 'mejiro-reader-control-label', for: `${uid}-texture` },
+            m.settingsPaperTexture,
+          ),
+          h(
+            'select',
+            {
+              id: `${uid}-texture`,
+              value: prefs.paperTexture ?? 'grain',
+              onChange: (e: Event) =>
+                patchPrefs({
+                  paperTexture: (e.target as HTMLSelectElement).value as PaperTexture,
+                }),
+            },
+            [
+              h('option', { value: 'grain' }, m.paperTextureGrain),
+              h('option', { value: 'laid' }, m.paperTextureLaid),
+              h('option', { value: 'none' }, m.paperTextureNone),
+            ],
+          ),
+        ]),
+      ]);
+    }
+
+    function renderMarginsGroup(m: MejiroMessages): VNode {
+      const padding: PagePadding = {
+        paddingX: props.pagePadding?.paddingX ?? 0,
+        paddingY: props.pagePadding?.paddingY ?? 0,
+        paddingBottom: props.pagePadding?.paddingBottom ?? 0,
+      };
+      return h('div', { class: 'mejiro-reader-settings-group' }, [
+        h('span', { class: 'mejiro-reader-settings-group-title' }, m.settingsMargins),
+        ...PADDING_KEYS.map(([key, labelKey]) =>
+          h('div', { class: 'mejiro-reader-control', key }, [
+            h('label', { class: 'mejiro-reader-control-label', for: `${uid}-${key}` }, m[labelKey]),
+            h('input', {
+              id: `${uid}-${key}`,
+              type: 'number',
+              value: padding[key],
+              min: 0,
+              max: PADDING_MAX,
+              step: 2,
+              onChange: (e: Event) => {
+                const input = e.target as HTMLInputElement;
+                if (input.value.trim() === '' || !Number.isFinite(Number(input.value))) {
+                  input.value = String(padding[key]);
+                  return;
+                }
+                const value = clampNumber(Number(input.value), 0, PADDING_MAX, padding[key]);
+                input.value = String(value);
+                emit('update:pagePadding', { ...padding, [key]: value });
+              },
+            }),
+          ]),
+        ),
+      ]);
+    }
+
+    return () => {
+      const s = props.settings;
+      const m = messages.value;
+      // Show the active font even when the host's `fonts` list doesn't include
+      // it, so the selector never renders blank (e.g. an embed that sets a
+      // custom family but passes no matching choice).
+      const current = normalizeFontFamily(s.fontFamily);
+      const fontOptions = props.fonts.some((f) => f.value === current)
+        ? props.fonts
+        : [{ value: current, label: fontLabelFromCss(current) }, ...props.fonts];
+      const prefs = props.preferences ?? {};
       const groups: VNode[] = [];
       if (hasListener('onUpdate:preferences')) {
-        groups.push(
-          h('div', { class: 'mejiro-reader-settings-group' }, [
-            h('span', { class: 'mejiro-reader-settings-group-title' }, m.settingsTurnEffect),
-            h('div', { class: 'mejiro-reader-control' }, [
-              h(
-                'select',
-                {
-                  'aria-label': m.settingsTurnEffect,
-                  value: prefs.turnEffect ?? 'fade',
-                  onChange: (e: Event) =>
-                    patchPrefs({
-                      turnEffect: (e.target as HTMLSelectElement).value as PageTurnEffect,
-                    }),
-                },
-                [
-                  h('option', { value: 'curl' }, m.turnEffectCurl),
-                  h('option', { value: 'slide' }, m.turnEffectSlide),
-                  h('option', { value: 'fade' }, m.turnEffectFade),
-                  h('option', { value: 'none' }, m.turnEffectNone),
-                ],
-              ),
-            ]),
-            h('div', { class: 'mejiro-reader-control' }, [
-              h(
-                'label',
-                { class: 'mejiro-reader-control-label', for: `${uid}-auto-turn` },
-                m.settingsAutoTurn,
-              ),
-              h(
-                'select',
-                {
-                  id: `${uid}-auto-turn`,
-                  value: autoTurn === null ? '' : String(autoTurn),
-                  onChange: (e: Event) => {
-                    const value = (e.target as HTMLSelectElement).value;
-                    patchPrefs({ autoTurnSeconds: value === '' ? null : Number(value) });
-                  },
-                },
-                [
-                  h('option', { value: '' }, m.autoTurnOff),
-                  ...autoTurnChoices.map((seconds) =>
-                    h(
-                      'option',
-                      { key: seconds, value: String(seconds) },
-                      formatMessage(m.autoTurnSeconds, { seconds }),
-                    ),
-                  ),
-                ],
-              ),
-            ]),
-          ]),
-          h('div', { class: 'mejiro-reader-settings-group' }, [
-            h('span', { class: 'mejiro-reader-settings-group-title' }, m.settingsPaper),
-            colorControl('paperColor', m.settingsPaperColor, '#ffffff'),
-            colorControl('inkColor', m.settingsInkColor, '#000000'),
-            h('div', { class: 'mejiro-reader-control' }, [
-              h(
-                'label',
-                { class: 'mejiro-reader-control-label', for: `${uid}-texture` },
-                m.settingsPaperTexture,
-              ),
-              h(
-                'select',
-                {
-                  id: `${uid}-texture`,
-                  value: prefs.paperTexture ?? 'grain',
-                  onChange: (e: Event) =>
-                    patchPrefs({
-                      paperTexture: (e.target as HTMLSelectElement).value as PaperTexture,
-                    }),
-                },
-                [
-                  h('option', { value: 'grain' }, m.paperTextureGrain),
-                  h('option', { value: 'laid' }, m.paperTextureLaid),
-                  h('option', { value: 'none' }, m.paperTextureNone),
-                ],
-              ),
-            ]),
-          ]),
-        );
+        groups.push(renderTurnGroup(m, prefs), renderPaperGroup(m, prefs));
       }
-      if (hasListener('onUpdate:pagePadding')) {
-        const padding: PagePadding = {
-          paddingX: props.pagePadding?.paddingX ?? 0,
-          paddingY: props.pagePadding?.paddingY ?? 0,
-          paddingBottom: props.pagePadding?.paddingBottom ?? 0,
-        };
-        groups.push(
-          h('div', { class: 'mejiro-reader-settings-group' }, [
-            h('span', { class: 'mejiro-reader-settings-group-title' }, m.settingsMargins),
-            ...PADDING_KEYS.map(([key, labelKey]) =>
-              h('div', { class: 'mejiro-reader-control', key }, [
-                h(
-                  'label',
-                  { class: 'mejiro-reader-control-label', for: `${uid}-${key}` },
-                  m[labelKey],
-                ),
-                h('input', {
-                  id: `${uid}-${key}`,
-                  type: 'number',
-                  value: padding[key],
-                  min: 0,
-                  max: PADDING_MAX,
-                  step: 2,
-                  onChange: (e: Event) => {
-                    const input = e.target as HTMLInputElement;
-                    if (input.value.trim() === '' || !Number.isFinite(Number(input.value))) {
-                      input.value = String(padding[key]);
-                      return;
-                    }
-                    const value = clampNumber(Number(input.value), 0, PADDING_MAX, padding[key]);
-                    input.value = String(value);
-                    emit('update:pagePadding', { ...padding, [key]: value });
-                  },
-                }),
-              ]),
-            ),
-          ]),
-        );
-      }
+      if (hasListener('onUpdate:pagePadding')) groups.push(renderMarginsGroup(m));
       return h(
         'div',
         { class: ['mejiro-reader-settings-panel', { 'is-open': props.open }] },

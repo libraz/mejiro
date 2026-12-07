@@ -1,5 +1,6 @@
 import { defineComponent, getCurrentInstance, h, onMounted, ref, type VNode } from 'vue';
 import { useI18n } from './i18n.js';
+import { hasVnodeListener } from './vnodeListener.js';
 
 /** True while an input method is composing, when keys belong to the composition. */
 function composing(e: KeyboardEvent): boolean {
@@ -37,8 +38,7 @@ export const MejiroNoteEditor = defineComponent({
 
     // A declared emit never reaches `attrs`, so the listener is read off the current vnode.
     function hasRemoveHandler(): boolean {
-      const vnodeProps = instance?.vnode.props as Record<string, unknown> | null | undefined;
-      return vnodeProps?.onRemove != null || vnodeProps?.onRemoveOnce != null;
+      return hasVnodeListener(instance, 'remove');
     }
 
     onMounted(() => {

@@ -9,26 +9,8 @@ import {
   serializeBookmarks,
   toSortedBookmarks,
 } from '@libraz/mejiro';
-import {
-  type MaybeRefOrGetter,
-  onScopeDispose,
-  type Ref,
-  shallowReadonly,
-  shallowRef,
-  toValue,
-  watch,
-} from 'vue';
-import { nonFatalReporter } from './errors.js';
-import {
-  createPendingWrite,
-  flushOnPageHide,
-  mergeDefined,
-  readStorage,
-  removeStorage,
-  resolveDebounceMs,
-  resolveDefaultStorage,
-  writeStorage,
-} from './persistence.js';
+import type { MaybeRefOrGetter, Ref } from 'vue';
+import { usePersistedList } from './usePersistedList.js';
 
 /**
  * A user-placed bookmark: one reflow-independent position in a book (chapter,
@@ -102,42 +84,16 @@ function parseSorted(raw: string | null): readonly Bookmark[] | null {
  * ```
  */
 export function useBookmarks(options: UseBookmarksOptions): UseBookmarksReturn {
-  const debounceMs = resolveDebounceMs(options.debounceMs, 250);
-  const storage = options.storage ?? resolveDefaultStorage();
-  const report = nonFatalReporter(options.onError);
-
-  // The list is always replaced wholesale; a shallow ref keeps elements plain
-  // (structured-cloneable) for `onBookmarksChange` and consumers.
-  const bookmarks = shallowRef<readonly Bookmark[]>(
-    readStorage(storage, toValue(options.key), parseSorted, [], report),
-  );
-  const pending = createPendingWrite();
-
-  watch(
-    () => toValue(options.key),
-    (next) => {
-      // A write scheduled under the previous key must land there, not in the new book's slot.
-      pending.flush();
-      bookmarks.value = readStorage(storage, next, parseSorted, [], report);
-    },
-  );
-
-  // Closing the tab or disposing the scope mid-debounce must not lose the last mutation.
-  const detachPageHide = flushOnPageHide(pending.flush);
-  onScopeDispose(() => {
-    detachPageHide();
-    pending.flush();
+  const list = usePersistedList<Bookmark>({
+    key: options.key,
+    storage: options.storage,
+    debounceMs: options.debounceMs,
+    onError: options.onError,
+    onChange: (next) => options.onBookmarksChange?.(next),
+    parse: parseSorted,
+    serialize: serializeBookmarks,
+    sort: toSortedBookmarks,
   });
-
-  function commit(next: readonly Bookmark[]): void {
-    if (storage) {
-      const keyAtCommit = toValue(options.key);
-      pending.schedule(() => {
-        writeStorage(storage, keyAtCommit, serializeBookmarks(next), report);
-      }, debounceMs);
-    }
-    options.onBookmarksChange?.(next);
-  }
 
   function add(input: BookmarkInput): Bookmark {
     const bookmark: Bookmark = {
@@ -145,42 +101,15 @@ export function useBookmarks(options: UseBookmarksOptions): UseBookmarksReturn {
       id: input.id ?? createBookmarkId(),
       createdAt: input.createdAt ?? Date.now(),
     };
-    const others = bookmarks.value.filter((existing) => existing.id !== bookmark.id);
-    const next = toSortedBookmarks([...others, bookmark]);
-    bookmarks.value = next;
-    commit(next);
+    list.put(bookmark);
     return bookmark;
   }
 
-  function remove(id: string): void {
-    const next = bookmarks.value.filter((bookmark) => bookmark.id !== id);
-    if (next.length !== bookmarks.value.length) {
-      bookmarks.value = next;
-      commit(next);
-    }
-  }
-
-  function update(id: string, patch: BookmarkPatch): void {
-    let changed = false;
-    const next = bookmarks.value.map((bookmark) => {
-      if (bookmark.id !== id) return bookmark;
-      changed = true;
-      return { ...mergeDefined(bookmark, patch), id };
-    });
-    if (changed) {
-      const sorted = toSortedBookmarks(next);
-      bookmarks.value = sorted;
-      commit(sorted);
-    }
-  }
-
-  function clear(): void {
-    if (bookmarks.value.length === 0) return;
-    bookmarks.value = [];
-    pending.cancel();
-    removeStorage(storage, toValue(options.key), report);
-    options.onBookmarksChange?.([]);
-  }
-
-  return { bookmarks: shallowReadonly(bookmarks), add, remove, update, clear };
+  return {
+    bookmarks: list.items,
+    add,
+    remove: list.remove,
+    update: list.update,
+    clear: list.clear,
+  };
 }

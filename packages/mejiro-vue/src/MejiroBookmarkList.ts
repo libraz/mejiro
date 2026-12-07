@@ -3,6 +3,8 @@ import { excerptAt } from '@libraz/mejiro/book';
 import type { EpubBook } from '@libraz/mejiro/epub';
 import { computed, defineComponent, getCurrentInstance, h, type PropType } from 'vue';
 import { formatMessage, useI18n } from './i18n.js';
+import { renderCloseButton } from './renderCloseButton.js';
+import { hasVnodeListener } from './vnodeListener.js';
 
 /**
  * List of bookmarks in reading order. Each row is a button showing the chapter
@@ -33,8 +35,7 @@ export const MejiroBookmarkList = defineComponent({
     // A declared emit never reaches `attrs`, so a listener is read off the current vnode.
     const instance = getCurrentInstance();
     function hasRemoveListener(): boolean {
-      const vnodeProps = instance?.vnode.props as Record<string, unknown> | null | undefined;
-      return vnodeProps?.onBookmarkRemove != null || vnodeProps?.onBookmarkRemoveOnce != null;
+      return hasVnodeListener(instance, 'bookmark-remove');
     }
 
     return () => {
@@ -67,16 +68,11 @@ export const MejiroBookmarkList = defineComponent({
             ],
           ),
           removable
-            ? h(
-                'button',
-                {
-                  key: 'remove',
-                  type: 'button',
-                  class: 'mejiro-reader-list-remove',
-                  'aria-label': catalog.bookmarkRemove,
-                  onClick: () => emit('bookmark-remove', bookmark.id),
-                },
-                [h('span', { 'aria-hidden': 'true' }, '×')],
+            ? renderCloseButton(
+                'mejiro-reader-list-remove',
+                catalog.bookmarkRemove,
+                () => emit('bookmark-remove', bookmark.id),
+                'remove',
               )
             : null,
         ]);

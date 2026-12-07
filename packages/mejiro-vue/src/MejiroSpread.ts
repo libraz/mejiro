@@ -35,7 +35,6 @@ import {
   h,
   onBeforeUnmount,
   type PropType,
-  ref,
   toRaw,
   type VNode,
 } from 'vue';
@@ -43,8 +42,10 @@ import { useI18n } from './i18n.js';
 import { MejiroImagePlaceholder } from './MejiroImagePlaceholder.js';
 import { MejiroPageView } from './MejiroPageView.js';
 import { MejiroSelectionLayer } from './MejiroSelectionLayer.js';
+import { OVERLAY_SELECTOR, TAP_BLOCKER_SELECTOR } from './selectors.js';
 import { type MultiImageItem, overlayPageSide } from './useImageOverlay.js';
 import type { ResolvedSpreadMode } from './useSpread.js';
+import { hasVnodeListener } from './vnodeListener.js';
 
 export type { PageHeaderData };
 
@@ -77,11 +78,14 @@ export interface ReaderAnnotation {
   color?: string;
 }
 
-const OVERLAY_SELECTOR = '.mejiro-reader-image-overlay';
 const CONTENT_SELECTOR = '.mejiro-reader-page-content';
 const HANDLE_SELECTOR = '.mejiro-selection-handle';
 /** Controls of their own that a selectable press must not start a selection on. */
 const FOREIGN_SELECTOR = `a, button:not(.mejiro-reader-nav-zone), ${OVERLAY_SELECTOR}`;
+/** Horizontal travel, in CSS pixels, that makes a press a swipe. */
+const SWIPE_PX = 40;
+/** A swipe must be this many times wider than it is tall. */
+const SWIPE_AXIS_RATIO = 1.4;
 /** Side of a selection handle's square hit area, in CSS pixels. */
 const HANDLE_HIT_PX = 44;
 
@@ -340,12 +344,8 @@ export const MejiroSpread = defineComponent({
 
     // A declared emit never reaches `attrs`, so the presence of an
     // `update:selection` handler is read off the current vnode.
-    const selectionHandlerKeys = ['onUpdate:selection', 'onUpdate:selectionOnce'];
-
     function hasSelectionHandler(): boolean {
-      const vnodeProps = instance?.vnode.props as Record<string, unknown> | null | undefined;
-      if (!vnodeProps) return false;
-      return selectionHandlerKeys.some((key) => vnodeProps[key] != null);
+      return hasVnodeListener(instance, 'update:selection');
     }
 
     /**
@@ -360,13 +360,11 @@ export const MejiroSpread = defineComponent({
 
     // Same reading for the surface-tap listener: a `'chrome'` zone only gets a button when it has one.
     function hasSurfaceTapHandler(): boolean {
-      const vnodeProps = instance?.vnode.props as Record<string, unknown> | null | undefined;
-      return vnodeProps?.onSurfaceTap != null || vnodeProps?.onSurfaceTapOnce != null;
+      return hasVnodeListener(instance, 'surface-tap');
     }
 
     function hasHighlightHandler(): boolean {
-      const vnodeProps = instance?.vnode.props as Record<string, unknown> | null | undefined;
-      return vnodeProps?.onHighlightSelect != null || vnodeProps?.onHighlightSelectOnce != null;
+      return hasVnodeListener(instance, 'highlight-select');
     }
 
     function selectable(): boolean {
@@ -430,7 +428,7 @@ export const MejiroSpread = defineComponent({
         start: anchor,
         end: { paragraphIndex: anchor.paragraphIndex, charIndex: anchor.charIndex + 1 },
       };
-      gestureStart.value = null;
+      gestureStart = null;
       startSession(press.el, {
         kind: 'long-press',
         pointerId: press.pointerId,
@@ -535,35 +533,33 @@ export const MejiroSpread = defineComponent({
       return selectable() || session.kind === 'handle';
     }
 
-    const gestureStart = ref<{ x: number; y: number } | null>(null);
+    let gestureStart: { x: number; y: number } | null = null;
     // Set when a press ends as a swipe, so the click that press produces is not a second turn.
     let swiped = false;
-    const SWIPE_THRESHOLD = 40;
-    const TAP_MOVE_THRESHOLD = 8;
     function handleGesturePointerDown(e: PointerEvent): void {
       swiped = false;
       if (!isPrimaryPointerPress(e)) return;
       // A press on an overlay drags, resizes or removes it; it is never a page turn.
       if ((e.target as HTMLElement | null)?.closest(OVERLAY_SELECTOR)) return;
-      gestureStart.value = { x: e.clientX, y: e.clientY };
+      gestureStart = { x: e.clientX, y: e.clientY };
     }
     function handleGesturePointerUp(e: PointerEvent): void {
-      const start = gestureStart.value;
-      gestureStart.value = null;
+      const start = gestureStart;
+      gestureStart = null;
       if (!start) return;
       const dx = e.clientX - start.x;
       const dy = e.clientY - start.y;
       const ax = Math.abs(dx);
       const ay = Math.abs(dy);
-      if (ax >= SWIPE_THRESHOLD && ax >= ay * 1.4) {
+      if (ax >= SWIPE_PX && ax >= ay * SWIPE_AXIS_RATIO) {
         swiped = true;
         emit('swipe', turnDirectionOfDrag(dx, props.pageProgressionDirection));
         return;
       }
       // A selectable spread resolves taps from the click, by position.
-      if (!selectable() && ax < TAP_MOVE_THRESHOLD && ay < TAP_MOVE_THRESHOLD) {
+      if (!selectable() && ax < AXIS_SLOP_PX && ay < AXIS_SLOP_PX) {
         const target = e.target as HTMLElement | null;
-        if (target?.closest(`button, a, ${OVERLAY_SELECTOR}`)) return;
+        if (target?.closest(TAP_BLOCKER_SELECTOR)) return;
         tapAt(e.currentTarget as HTMLElement, e.clientX, e.clientY, false);
       }
     }
@@ -578,7 +574,7 @@ export const MejiroSpread = defineComponent({
     }
     function handleSelectableClick(e: MouseEvent): void {
       // A zone button reached from the keyboard runs its own action.
-      if ((e.target as HTMLElement | null)?.closest(`button, a, ${OVERLAY_SELECTOR}`)) return;
+      if ((e.target as HTMLElement | null)?.closest(TAP_BLOCKER_SELECTOR)) return;
       tapAt(e.currentTarget as HTMLElement, e.clientX, e.clientY, true);
     }
     function handleContextMenu(e: MouseEvent): void {
@@ -594,14 +590,14 @@ export const MejiroSpread = defineComponent({
     }
     function combinedPointerUp(e: PointerEvent): void {
       endPress(e);
-      if (ownedBySelection(e)) gestureStart.value = null;
+      if (ownedBySelection(e)) gestureStart = null;
       else handleGesturePointerUp(e);
       endSelection(e);
     }
     // A cancelled press is neither a tap nor a swipe.
     function combinedPointerCancel(e: PointerEvent): void {
       endPress(e);
-      gestureStart.value = null;
+      gestureStart = null;
       endSelection(e);
     }
     // Selection rectangles are spread-local, so painting an entry that belongs
@@ -767,11 +763,7 @@ export const MejiroSpread = defineComponent({
           ? { '--mejiro-tap-zone-width': `${Math.round(sideRatio * 10000) / 100}%` }
           : undefined,
         'aria-label': messages.value[ZONE_LABEL_KEYS[action]],
-        onClick: () => {
-          if (action === 'chrome') emit('surface-tap');
-          else if (action === 'next') emit('next');
-          else emit('prev');
-        },
+        onClick: () => runTapAction(action),
       });
     }
 

@@ -3,6 +3,8 @@ import { textOfRange } from '@libraz/mejiro/book';
 import type { EpubBook } from '@libraz/mejiro/epub';
 import { computed, defineComponent, getCurrentInstance, h, type PropType } from 'vue';
 import { formatMessage, useI18n } from './i18n.js';
+import { renderCloseButton } from './renderCloseButton.js';
+import { hasVnodeListener } from './vnodeListener.js';
 
 /** Length of the highlighted-text excerpt, in code points. */
 const EXCERPT_LENGTH = 40;
@@ -47,9 +49,7 @@ export const MejiroAnnotationList = defineComponent({
 
     return () => {
       const m = messages.value;
-      const vnodeProps = instance?.vnode.props as Record<string, unknown> | null | undefined;
-      const removable =
-        vnodeProps?.onAnnotationRemove != null || vnodeProps?.onAnnotationRemoveOnce != null;
+      const removable = hasVnodeListener(instance, 'annotation-remove');
       return h(
         'div',
         { class: 'mejiro-reader-list' },
@@ -91,16 +91,11 @@ export const MejiroAnnotationList = defineComponent({
                       ],
                     ),
                     removable
-                      ? h(
-                          'button',
-                          {
-                            key: 'remove',
-                            type: 'button',
-                            class: 'mejiro-reader-list-remove',
-                            'aria-label': m.annotationRemove,
-                            onClick: () => emit('annotation-remove', annotation.id),
-                          },
-                          [h('span', { 'aria-hidden': 'true' }, '×')],
+                      ? renderCloseButton(
+                          'mejiro-reader-list-remove',
+                          m.annotationRemove,
+                          () => emit('annotation-remove', annotation.id),
+                          'remove',
                         )
                       : null,
                   ]),

@@ -2,7 +2,6 @@ import {
   type Annotation,
   type AnnotationInput,
   type AnnotationPatch,
-  AUTO_TURN_MIN_SECONDS,
   type BinaryInput,
   type Bookmark,
   type BookmarkInput,
@@ -98,14 +97,24 @@ import { MejiroSettingsPanel } from './MejiroSettingsPanel.js';
 import { MejiroSpread, type ReaderAnnotation, type SelectionRect } from './MejiroSpread.js';
 import { MejiroStats } from './MejiroStats.js';
 import { mergeDefined } from './persistence.js';
-import { useAutoTurn } from './useAutoTurn.js';
+import { renderCloseButton } from './renderCloseButton.js';
+import { resolveIntervalMs, useAutoTurn } from './useAutoTurn.js';
 import { useChapterLayout } from './useChapterLayout.js';
 import { type FetchEpubOptions, useEpub } from './useEpub.js';
 import { useImageOverlay } from './useImageOverlay.js';
 import { useMejiroBook } from './useMejiroBook.js';
 import { usePageTurn } from './usePageTurn.js';
 import { useReadAloud } from './useReadAloud.js';
-import { type ResolvedSpreadMode, type SpreadView, useSpread } from './useSpread.js';
+import {
+  firstPageOf,
+  ignoreNavigationKey,
+  type ResolvedSpreadMode,
+  type SpreadView,
+  sideOfPage,
+  spreadOfPage,
+  useSpread,
+} from './useSpread.js';
+import { hasVnodeListener } from './vnodeListener.js';
 
 /**
  * Where {@link MejiroReader} places its chapter navigation: the header
@@ -166,19 +175,17 @@ function reflowOptionsKey(o: Readonly<BookOptions>): string {
   ]);
 }
 
-/**
- * True when a keydown on the reader must not be read as page navigation: the
- * host already handled it, a modifier turns it into a different gesture, or it
- * was typed into an editable field inside the reader.
- */
-function ignoreNavigationKey(e: KeyboardEvent): boolean {
-  if (e.defaultPrevented) return true;
-  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return true;
-  const target = e.target as HTMLElement | null;
-  if (!target) return false;
-  if (target.isContentEditable) return true;
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+/** A slot's render result as a node list; an empty result gives none. */
+function slotNodes(rendered: VNode[] | VNode | null | undefined): VNode[] {
+  if (Array.isArray(rendered)) return rendered;
+  return rendered ? [rendered] : [];
+}
+
+/** Whether the viewport is phone-sized. */
+function compactViewport(): boolean {
+  return (
+    typeof window.matchMedia === 'function' && window.matchMedia(COMPACT_VIEWPORT_QUERY).matches
+  );
 }
 
 /** Media query whose match drops the overlay turn effects. */
@@ -281,7 +288,7 @@ function positionValue(value: number | null | undefined): number | undefined {
 /**
  * Page a scroll-mode reader asks the view to show: the page a user scroll
  * settled on while it still belongs to the current position, else the first
- * page of that position. The React MejiroReader carries an identical copy.
+ * page of that position. The React MejiroReader follows the same algorithm.
  */
 function scrollTargetPage(
   spread: { index: number; firstPage: number; indexOfPage: (pageIndex: number) => number },
@@ -313,7 +320,7 @@ interface LifecycleView {
 
 /**
  * Decides spreadIndexChange / chapterFinished / page-read from successive reader
- * states; the React MejiroReader carries an identical copy.
+ * states; the React MejiroReader follows the same algorithm.
  *
  * A state is skipped while `view` is null (it must be null unless the layout
  * was built for `chapterIndex` of `book`) or while `settled` is false (a
@@ -367,8 +374,8 @@ interface AnchorTarget {
 }
 
 /**
- * Sole owner of the pending `goToAnchor` request; the React MejiroReader carries
- * an identical copy. Every request settles exactly once: applied, unresolvable
+ * Sole owner of the pending `goToAnchor` request; the React MejiroReader follows
+ * the same algorithm. Every request settles exactly once: applied, unresolvable
  * (its chapter or position does not exist in the shown book), superseded by a
  * newer request, or disposed. A request made before a book is shown waits for one;
  * one that moves the spread settles on the next update, once the spread is shown.
@@ -1120,10 +1127,7 @@ export const MejiroReader = defineComponent({
 
     /** Whether the parent listens to the kebab-case `event`; read off the vnode for the same reason. */
     function hasListener(event: string): boolean {
-      const vnodeProps = instance?.vnode.props as Record<string, unknown> | null | undefined;
-      if (!vnodeProps) return false;
-      const key = `on${event.replace(/(?:^|-)(\w)/g, (_, c: string) => c.toUpperCase())}`;
-      return vnodeProps[key] != null || vnodeProps[`${key}Once`] != null;
+      return hasVnodeListener(instance, event);
     }
 
     // Uncontrolled preferences are read from the prop once, at mount.
@@ -1193,7 +1197,7 @@ export const MejiroReader = defineComponent({
 
     const floatingChrome = computed(() => props.immersive && props.enableSurfaceTap);
     onMounted(() => {
-      if (floatingChrome.value && window.matchMedia(COMPACT_VIEWPORT_QUERY).matches) {
+      if (floatingChrome.value && compactViewport()) {
         chromeHidden.value = true;
       }
     });
@@ -1420,8 +1424,8 @@ export const MejiroReader = defineComponent({
       chapterIndex: activeChapter,
       surface: surfaceEl,
       pageGeometry: () => resolvedGeometry.value,
-      capturePosition: (layout) => positionBridge.capture(layout),
-      restorePosition: (layout, anchor) => positionBridge.restore(layout, anchor),
+      capturePosition: positionBridge.capture,
+      restorePosition: positionBridge.restore,
       onError: (err) => emit('error', err),
     });
 
@@ -1613,7 +1617,7 @@ export const MejiroReader = defineComponent({
       () => synthesizedEpub.value,
       (next) => {
         if (props.manuscript === undefined || props.epub !== undefined) return;
-        epub.setEpub(next ?? null);
+        epub.setEpub(next);
       },
       { immediate: true },
     );
@@ -1640,7 +1644,7 @@ export const MejiroReader = defineComponent({
           if (prev !== undefined) epub.setEpub(null);
           return;
         }
-        epub.setEpub(next ?? null);
+        epub.setEpub(next);
       },
       { immediate: true },
     );
@@ -1775,13 +1779,14 @@ export const MejiroReader = defineComponent({
       if (value !== undefined) spreadCtx.goTo(indexOfSpread(value), { animate: false });
     }
 
+    const shownBook = computed(() => (epub.loading.value ? null : epub.epub.value));
     const anchorTarget = (): AnchorTarget => ({
-      book: epub.loading.value ? null : epub.epub.value,
+      book: shownBook.value,
       chapterIndex: activeChapter.value,
       layout: chapterLayout.value,
     });
     const anchorResolver = createAnchorResolver({
-      goToChapter: (i) => setChapter(i),
+      goToChapter: setChapter,
       goToPage: (pageIndex) => {
         const target = spreadCtx.indexOfPage(pageIndex);
         if (target === spreadCtx.index.value) return false;
@@ -1789,14 +1794,8 @@ export const MejiroReader = defineComponent({
         return true;
       },
     });
-    watch(
-      [
-        () => (epub.loading.value ? null : epub.epub.value),
-        activeChapter,
-        chapterLayout,
-        spreadCtx.index,
-      ],
-      () => anchorResolver.update(anchorTarget()),
+    watch([shownBook, activeChapter, chapterLayout, spreadCtx.index], () =>
+      anchorResolver.update(anchorTarget()),
     );
     // Settle any in-flight anchor so awaiting callers never hang.
     onBeforeUnmount(() => anchorResolver.dispose());
@@ -1972,9 +1971,7 @@ export const MejiroReader = defineComponent({
       const book = epub.epub.value;
       const pageCount = spreadCtx.pageCount.value;
       if (!(furniture && layout && book) || pageIndex >= pageCount) return undefined;
-      const anchor = layout.anchorAt(Math.floor(pageIndex / 2), {
-        side: pageIndex % 2 === 0 ? 'right' : 'left',
-      });
+      const anchor = layout.anchorAt(spreadOfPage(pageIndex), { side: sideOfPage(pageIndex) });
       const model = progress.value;
       return resolvePageFurniture(furniture, {
         bookTitle: book.title,
@@ -2038,12 +2035,7 @@ export const MejiroReader = defineComponent({
     }
     /** After a jump from a sheet: a phone-sized sheet covers the page, so it closes. */
     function leaveSheet(): void {
-      if (
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia(COMPACT_VIEWPORT_QUERY).matches
-      ) {
-        sheet.value = null;
-      }
+      if (compactViewport()) sheet.value = null;
     }
 
     function addBookmark(): void {
@@ -2249,7 +2241,7 @@ export const MejiroReader = defineComponent({
     /** The selected text and its range in the chapter shown. */
     function readerSelection(range: AnchorRange): ReaderSelection {
       const chapterIndex = activeChapter.value;
-      const { start, end } = orderAnchorRange(range);
+      const { start, end } = range;
       const chapter = epub.epub.value?.chapters[chapterIndex];
       return {
         text: chapter ? textOfRange(chapter, { start, end }) : '',
@@ -2275,13 +2267,12 @@ export const MejiroReader = defineComponent({
     }
 
     function addHighlight(range: AnchorRange, color: string, note?: string): void {
-      const { start, end } = orderAnchorRange(range);
+      const { start, end } = range;
       const input: AnnotationInput = { chapterIndex: activeChapter.value, start, end, color };
       emit('annotation-add', note === undefined ? input : { ...input, note });
     }
 
     function onSelectionItem(id: string, range: AnchorRange): void {
-      const chosen = readerSelection(range);
       closeSelection();
       if (id === 'highlight') {
         addHighlight(range, highlightColors.value[0]);
@@ -2289,12 +2280,12 @@ export const MejiroReader = defineComponent({
         noteSeq += 1;
         noteDraft.value = { kind: 'new', chapterIndex: activeChapter.value, range };
       } else if (id === 'copy') {
-        copyText(chosen.text);
+        copyText(readerSelection(range).text);
       } else if (id === 'search') {
         sheet.value = 'search';
-        setSearchQuery(chosen.text);
+        setSearchQuery(readerSelection(range).text);
       } else {
-        emit('selection-action', id, chosen);
+        emit('selection-action', id, readerSelection(range));
       }
     }
 
@@ -2315,7 +2306,7 @@ export const MejiroReader = defineComponent({
         emit('annotation-update', draft.id, { note });
         return;
       }
-      const { start, end } = orderAnchorRange(draft.range);
+      const { start, end } = draft.range;
       emit('annotation-add', {
         chapterIndex: draft.chapterIndex,
         start,
@@ -2425,7 +2416,7 @@ export const MejiroReader = defineComponent({
         const anchor = { chapterIndex, ...segment.start };
         if (!anchorOnScreen(anchor)) void anchorResolver.request(anchor, anchorTarget());
       },
-      onEnd: () => continueReading(),
+      onEnd: continueReading,
       onError: (err) => {
         speechHit.value = null;
         emit('error', err);
@@ -2477,10 +2468,7 @@ export const MejiroReader = defineComponent({
 
     // ── Auto turn ──
     const autoTurnSeconds = computed(() => preferences.value.autoTurnSeconds ?? null);
-    const autoTurnOn = computed(() => {
-      const seconds = autoTurnSeconds.value;
-      return seconds !== null && Number.isFinite(seconds) && seconds >= AUTO_TURN_MIN_SECONDS;
-    });
+    const autoTurnOn = computed(() => resolveIntervalMs(autoTurnSeconds.value) !== null);
     const pointerDown = ref(false);
     const documentHidden = ref(false);
     function pressPointer(): void {
@@ -2580,7 +2568,7 @@ export const MejiroReader = defineComponent({
       },
       next: () => turn('next'),
       prev: () => turn('prev'),
-      goToChapter: (chapterIndex: number) => setChapter(chapterIndex),
+      goToChapter: setChapter,
       getSpreadPosition: (): SpreadPosition => ({
         chapterIndex: activeChapter.value,
         spreadIndex: spreadCtx.spreadIndex.value,
@@ -2600,7 +2588,7 @@ export const MejiroReader = defineComponent({
           end: { chapterIndex: activeChapter.value, ...end },
         };
       },
-      updateOptions: (patch: BookOptionsPatch) => updateOptions(patch),
+      updateOptions,
       subscribe: <E extends EventName>(event: E, listener: MejiroReaderEventMap[E]) => {
         let set = listeners.get(event);
         if (!set) {
@@ -2626,8 +2614,8 @@ export const MejiroReader = defineComponent({
       fontFamily: options.value.fontFamily,
       fontSize: options.value.fontSize,
       lineSpacing: options.value.lineSpacing ?? DEFAULT_BOOK_OPTIONS.lineSpacing,
-      kinsoku: options.value.kinsoku ?? 'strict',
-      enableHanging: options.value.enableHanging ?? true,
+      kinsoku: options.value.kinsoku ?? DEFAULT_BOOK_OPTIONS.kinsoku,
+      enableHanging: options.value.enableHanging ?? DEFAULT_BOOK_OPTIONS.enableHanging,
       letterSpacing: options.value.letterSpacing ?? DEFAULT_BOOK_OPTIONS.letterSpacing,
       showRuby: options.value.showRuby ?? DEFAULT_BOOK_OPTIONS.showRuby,
     }));
@@ -2830,30 +2818,30 @@ export const MejiroReader = defineComponent({
       const layoutReady =
         e && layoutCtx.layout.value && spreadCtx.spread.value && layoutCtx.pageWidth.value > 0;
 
+      const imageHandlers = {
+        onImagePointerDown: imageCtx.onOverlayPointerDown,
+        onImageResizePointerDown: imageCtx.onResizePointerDown,
+        onImageClose: imageCtx.removeOverlay,
+      };
+
       const children: (VNode | null)[] = [];
 
       if (!(e || epub.loading.value) && filePicker.value) {
         if (slots.dropZone) {
-          const rendered = slots.dropZone({ load: epub.loadFile });
-          if (Array.isArray(rendered)) children.push(...rendered);
-          else if (rendered) children.push(rendered as VNode);
+          children.push(...slotNodes(slots.dropZone({ load: epub.loadFile })));
         } else {
           children.push(h(MejiroDropZone, { onFile: (f: File) => void epub.loadFile(f) }));
         }
       }
       if (!layoutReady && slots.fallback) {
         const rendered = slots.fallback();
-        if (Array.isArray(rendered)) {
-          children.push(h('div', { class: 'mejiro-reader-fallback' }, rendered));
-        } else if (rendered) {
-          children.push(h('div', { class: 'mejiro-reader-fallback' }, [rendered as VNode]));
+        if (Array.isArray(rendered) || rendered) {
+          children.push(h('div', { class: 'mejiro-reader-fallback' }, slotNodes(rendered)));
         }
       }
       if (epub.loading.value) {
         if (slots.loading) {
-          const rendered = slots.loading();
-          if (Array.isArray(rendered)) children.push(...rendered);
-          else if (rendered) children.push(rendered as VNode);
+          children.push(...slotNodes(slots.loading()));
         } else {
           children.push(
             h('div', { class: 'mejiro-reader-loading' }, resolvedMessages.value.loading),
@@ -2891,11 +2879,7 @@ export const MejiroReader = defineComponent({
             spreadIndex: spreadCtx.spreadIndex.value,
             images: imageCtx.currentImages.value,
             pageNumbers: props.pageNumbers,
-            onImagePointerDown: (id: string, ev: PointerEvent) =>
-              imageCtx.onOverlayPointerDown(id, ev),
-            onImageResizePointerDown: (id: string, ev: PointerEvent) =>
-              imageCtx.onResizePointerDown(id, ev),
-            onImageClose: (id: string) => imageCtx.removeOverlay(id),
+            ...imageHandlers,
           }),
         );
         if (props.showPageIndicator) children.push(pageIndicator());
@@ -2922,11 +2906,7 @@ export const MejiroReader = defineComponent({
                   chromeHidden.value = !chromeHidden.value;
                 }
               : undefined,
-            onImagePointerDown: (id: string, ev: PointerEvent) =>
-              imageCtx.onOverlayPointerDown(id, ev),
-            onImageResizePointerDown: (id: string, ev: PointerEvent) =>
-              imageCtx.onResizePointerDown(id, ev),
-            onImageClose: (id: string) => imageCtx.removeOverlay(id),
+            ...imageHandlers,
           },
           {
             indicator: () => (props.showPageIndicator ? pageIndicator() : null),
@@ -2970,18 +2950,9 @@ export const MejiroReader = defineComponent({
       return h('aside', { key: 'sheet', class: 'mejiro-reader-sheet', 'aria-label': title }, [
         h('div', { key: 'head', class: 'mejiro-reader-sheet-header' }, [
           h('span', { class: 'mejiro-reader-sheet-title' }, title),
-          h(
-            'button',
-            {
-              type: 'button',
-              class: 'mejiro-reader-sheet-close',
-              'aria-label': m.closePanel,
-              onClick: () => {
-                sheet.value = null;
-              },
-            },
-            [h('span', { 'aria-hidden': 'true' }, '×')],
-          ),
+          renderCloseButton('mejiro-reader-sheet-close', m.closePanel, () => {
+            sheet.value = null;
+          }),
         ]),
         ...sheetBody(kind, book),
       ]);
@@ -3082,10 +3053,9 @@ export const MejiroReader = defineComponent({
     function renderSpreadCopy(index: number): VNode | null {
       const view = spreadCtx.viewAt(index);
       if (!view) return null;
-      const firstPage = effectiveSingle.value ? index : index * 2;
       return h(MejiroSpread, {
         key: `copy-${index}`,
-        ...spreadViewProps(view, Math.floor(firstPage / 2)),
+        ...spreadViewProps(view, spreadOfPage(firstPageOf(index, effectiveSingle.value))),
         interactive: false,
       });
     }

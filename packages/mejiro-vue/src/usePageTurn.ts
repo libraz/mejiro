@@ -24,6 +24,7 @@ import {
   toValue,
   watch,
 } from 'vue';
+import { OVERLAY_SELECTOR } from './selectors.js';
 
 /** Options for {@link usePageTurn}. */
 export interface UsePageTurnOptions {
@@ -110,8 +111,6 @@ export interface UsePageTurnReturn {
    */
   cancel: () => void;
 }
-
-const OVERLAY_SELECTOR = '.mejiro-reader-image-overlay';
 
 /** {@link UsePageTurnOptions} with the reactive values read. */
 interface TurnSettings {
@@ -212,9 +211,13 @@ function createTurnController(host: TurnHost): TurnController {
     applyTurnFrame(f.layer, frame);
   }
 
-  function stopFrames(f: Flight): void {
+  function cancelFrame(f: Flight): void {
     if (f.frame !== null) cancelAnimationFrame(f.frame);
     f.frame = null;
+  }
+
+  function stopFrames(f: Flight): void {
+    cancelFrame(f);
     if (f.layer) applyTurnFrame(f.layer, null);
   }
 
@@ -287,7 +290,7 @@ function createTurnController(host: TurnHost): TurnController {
       draw(f);
       f.frame = requestAnimationFrame(step);
     };
-    if (f.frame !== null) cancelAnimationFrame(f.frame);
+    cancelFrame(f);
     f.frame = requestAnimationFrame(step);
   }
 
@@ -295,8 +298,7 @@ function createTurnController(host: TurnHost): TurnController {
   function finishInFlight(): void {
     const f = flight;
     if (!f) return;
-    if (f.frame !== null) cancelAnimationFrame(f.frame);
-    f.frame = null;
+    cancelFrame(f);
     if (f.phase === 'dragging') {
       releasePress();
       f.committed = false;
@@ -386,7 +388,7 @@ function createTurnController(host: TurnHost): TurnController {
         return;
       }
       const f = flight;
-      if (!f || f.phase !== 'dragging') return;
+      if (f?.phase !== 'dragging') return;
       const travel = (e.clientX - p.originX) * screenSign(f.direction, f.pageProgressionDirection);
       f.progress = turnProgressOfDrag({ travel, layerWidth: f.layerWidth });
       draw(f);
@@ -408,7 +410,7 @@ function createTurnController(host: TurnHost): TurnController {
       suppressClick = true;
       release(p.target, p.pointerId);
       const f = flight;
-      if (!f || f.phase !== 'dragging') return;
+      if (f?.phase !== 'dragging') return;
       const now = performance.now();
       tracker.add(now, e.clientX);
       const sign = screenSign(f.direction, f.pageProgressionDirection);
@@ -426,7 +428,7 @@ function createTurnController(host: TurnHost): TurnController {
       if (p.kind !== 'dragging') return;
       release(p.target, p.pointerId);
       const f = flight;
-      if (f && f.phase === 'dragging') settle(f, 0, 0);
+      if (f?.phase === 'dragging') settle(f, 0, 0);
     },
 
     click(e) {
