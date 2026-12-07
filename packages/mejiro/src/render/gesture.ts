@@ -140,14 +140,15 @@ export function createVelocityTracker(): VelocityTracker {
 /** Tells a long press from a tap; a `contextmenu` stands in for the hold. */
 export interface LongPress {
   /**
-   * Starts the hold for a primary pointer press.
+   * Starts the hold for a primary pointer press; a non-finite coordinate does not arm it.
    *
    * @param x - Horizontal position in CSS pixels.
    * @param y - Vertical position in CSS pixels.
    */
   down(x: number, y: number): void;
   /**
-   * Cancels the hold once the pointer has moved {@link AXIS_SLOP_PX} or more from where it went down.
+   * Cancels the hold once the pointer has moved {@link AXIS_SLOP_PX} or more from where it went down, or to a
+   * non-finite position.
    *
    * @param x - Horizontal position in CSS pixels.
    * @param y - Vertical position in CSS pixels.
@@ -199,6 +200,7 @@ export function createLongPress(onFire: () => void): LongPress {
       stop();
       pressing = true;
       fired = false;
+      if (!(Number.isFinite(x) && Number.isFinite(y))) return;
       x0 = x;
       y0 = y;
       timer = setTimeout(() => {
@@ -209,7 +211,9 @@ export function createLongPress(onFire: () => void): LongPress {
     },
     move(x, y) {
       if (disposed) return;
-      if (timer !== null && Math.hypot(x - x0, y - y0) >= AXIS_SLOP_PX) stop();
+      if (timer === null) return;
+      const travel = Math.hypot(x - x0, y - y0);
+      if (!(travel < AXIS_SLOP_PX)) stop();
     },
     end() {
       if (disposed) return;

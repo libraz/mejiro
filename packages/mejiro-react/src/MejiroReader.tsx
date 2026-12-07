@@ -2708,7 +2708,7 @@ function MejiroReaderInner(
       bookTitle: e?.title ?? '',
       chapterTitle: runningTitleLeft,
       pageNumber: pageIndex + 1,
-      pagesLeft: Math.max(0, pageCount - pageIndex - 1),
+      remainingPageCount: Math.max(0, pageCount - pageIndex - 1),
       percent,
       clock,
       messages: resolvedMessages,

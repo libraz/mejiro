@@ -18,6 +18,7 @@ import {
   type BookmarkInput,
   enMessages,
   jaMessages,
+  LETTER_SPACING_MAX_EM,
   type MejiroMessages,
   parseBookmarks,
   SELECTION_ACTION_IDS,
@@ -299,7 +300,29 @@ describe('auto turn bounds', () => {
   });
 });
 
+describe('letter spacing bound', () => {
+  it('is the largest accepted letter spacing', async () => {
+    expect(LETTER_SPACING_MAX_EM).toBe(0.5);
+    expect(
+      () =>
+        new MejiroBook({ fontFamily: 'serif', fontSize: 16, letterSpacing: LETTER_SPACING_MAX_EM }),
+    ).not.toThrow();
+    expect(
+      () =>
+        new MejiroBook({
+          fontFamily: 'serif',
+          fontSize: 16,
+          letterSpacing: LETTER_SPACING_MAX_EM + 0.01,
+        }),
+    ).toThrow(RangeError);
+  });
+});
+
 describe('selection actions and messages', () => {
+  it('is frozen', () => {
+    expect(Object.isFrozen(SELECTION_ACTION_IDS)).toBe(true);
+  });
+
   it('names the search action search', () => {
     expect(SELECTION_ACTION_IDS).toContain('search');
     expect(SELECTION_ACTION_IDS).not.toContain('find');

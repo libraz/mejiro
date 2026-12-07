@@ -29,13 +29,18 @@ export interface PlaceMenuInput {
   parent: BoxSize;
 }
 
+function finiteOrZero(value: number): number {
+  return Number.isFinite(value) ? value : 0;
+}
+
 /**
  * Position of a floating menu relative to the element it is placed in: above
  * the anchor when it fits there, otherwise below; centred on the anchor and
  * kept inside the parent.
  *
  * @param input - The anchor rectangle, the menu size and the parent size.
- * @returns The menu's `left` and `top` offsets in the parent's local coordinates.
+ * @returns The menu's `left` and `top` offsets in the parent's local coordinates; an axis whose result is not
+ *   finite is 0.
  */
 export function placeMenu(input: PlaceMenuInput): MenuPosition {
   const { anchor, menu, parent } = input;
@@ -43,7 +48,7 @@ export function placeMenu(input: PlaceMenuInput): MenuPosition {
   const top = above >= 0 ? above : anchor.top + anchor.height + MENU_GAP_PX;
   const left = anchor.left + anchor.width / 2 - menu.width / 2;
   return {
-    left: Math.max(0, Math.min(left, parent.width - menu.width)),
-    top: Math.max(0, Math.min(top, parent.height - menu.height)),
+    left: finiteOrZero(Math.max(0, Math.min(left, parent.width - menu.width))),
+    top: finiteOrZero(Math.max(0, Math.min(top, parent.height - menu.height))),
   };
 }

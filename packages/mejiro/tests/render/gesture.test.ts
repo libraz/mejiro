@@ -330,12 +330,23 @@ describe('createLongPress', () => {
     expect(fire).toHaveBeenCalledTimes(1);
   });
 
-  it('ignores non-finite moves', () => {
+  it('does not arm the hold for a non-finite press position', () => {
+    const fire = vi.fn();
+    const press = createLongPress(fire);
+    press.down(Number.NaN, 0);
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    expect(fire).not.toHaveBeenCalled();
+    press.down(0, Number.POSITIVE_INFINITY);
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    expect(fire).not.toHaveBeenCalled();
+  });
+
+  it('cancels the hold on a move to a non-finite position', () => {
     const fire = vi.fn();
     const press = createLongPress(fire);
     press.down(0, 0);
     press.move(Number.NaN, 0);
     vi.advanceTimersByTime(LONG_PRESS_MS);
-    expect(fire).toHaveBeenCalledTimes(1);
+    expect(fire).not.toHaveBeenCalled();
   });
 });

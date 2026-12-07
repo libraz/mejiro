@@ -219,6 +219,7 @@ function rubyTextOf(annotations: readonly InlineAnnotation[]): string {
 export async function layoutText(options: LayoutTextOptions): Promise<BreakResult> {
   assertFontFamily(options.fontFamily);
   assertFontSize(options.fontSize);
+  resolveLetterSpacing(options.letterSpacing);
   const fontSpec = toFontSpec(options.fontFamily, options.fontSize);
   const { text, inlineAnnotations } = normalizeAnnotatedText(
     options.text,
@@ -393,6 +394,7 @@ export class MejiroBrowser {
     const fontSize = options.fontSize ?? this.options.fontSize;
     assertFontFamily(fontFamily);
     assertFontSize(fontSize);
+    resolveLetterSpacing(options.letterSpacing);
 
     const fontSpec = toFontSpec(fontFamily, fontSize);
     const { text, inlineAnnotations } = normalizeAnnotatedText(
@@ -444,14 +446,15 @@ export class MejiroBrowser {
    *
    * @param options - Paragraphs, line width and the settings they share.
    * @returns Per-paragraph layout results with break points and character arrays.
-   * @throws The same errors as {@link MejiroBrowser.layout}; the font is checked
-   *   up front, so an empty paragraph list is rejected too.
+   * @throws The same errors as {@link MejiroBrowser.layout}; the font and
+   *   `letterSpacing` are checked up front, so an empty paragraph list is rejected too.
    */
   async layoutParagraphs(options: ChapterLayoutOptions): Promise<ParagraphsLayoutResult> {
     const fontFamily = options.fontFamily ?? this.options.fontFamily;
     const fontSize = options.fontSize ?? this.options.fontSize;
     assertFontFamily(fontFamily);
     assertFontSize(fontSize);
+    resolveLetterSpacing(options.letterSpacing);
     const {
       paragraphs: inputs,
       lineWidth,

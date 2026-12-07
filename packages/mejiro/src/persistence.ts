@@ -6,7 +6,7 @@ import type { InChapterAnchor, ReadingAnchor } from './types.js';
  * Structurally satisfied by the DOM `Storage` objects (`localStorage`,
  * `sessionStorage`), which is the intended default; a host swaps in its own
  * implementation to persist elsewhere. Values are opaque strings produced by
- * {@link serializeReadingPosition} / {@link serializeAnnotations}.
+ * {@link serializeReadingPosition}, {@link serializeAnnotations} and {@link serializeBookmarks}.
  *
  * Implementations are allowed to throw — private-mode and quota-exhausted
  * browser storage does — and callers in the framework packages catch and degrade

@@ -60,7 +60,7 @@ function resolve(
  *
  * @param chapter - The chapter the range belongs to.
  * @param range - Half-open range; `start` and `end` may be given in either order, and
- *   positions outside the chapter snap to its nearest edge.
+ *   positions outside the chapter snap to its nearest edge, and a `NaN` part counts as 0.
  * @returns The text, or an empty string for an empty range or a chapter without paragraphs.
  */
 export function textOfRange(chapter: ChapterSource, range: AnchorRange): string {
@@ -88,7 +88,7 @@ export function textOfRange(chapter: ChapterSource, range: AnchorRange): string 
  * The excerpt stops at the end of the anchor's paragraph.
  *
  * @param chapter - The chapter the anchor belongs to.
- * @param anchor - Start position; out-of-range parts snap to the nearest edge of the chapter.
+ * @param anchor - Start position; out-of-range parts snap to the nearest edge of the chapter, and a `NaN` part counts as 0.
  * @param options - See {@link ExcerptOptions}.
  * @returns The excerpt, or an empty string at the end of a paragraph or in a chapter without paragraphs.
  * @throws RangeError If `length` is below 0 or NaN.

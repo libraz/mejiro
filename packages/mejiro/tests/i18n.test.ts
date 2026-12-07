@@ -133,7 +133,7 @@ describe('reader chrome messages', () => {
     'paperTextureNone',
     'pageSlider',
     'progressPercent',
-    'pagesLeft',
+    'remainingPageCount',
   ] as const satisfies readonly (keyof MejiroMessages)[];
 
   it.each(KEYS)('%s is a non-empty string in both catalogs', (key) => {
@@ -144,8 +144,8 @@ describe('reader chrome messages', () => {
   it('expands the percent and page-count templates', () => {
     expect(formatMessage(enMessages.progressPercent, { percent: 42 })).toBe('42%');
     expect(formatMessage(jaMessages.progressPercent, { percent: 42 })).toBe('42%');
-    expect(formatMessage(enMessages.pagesLeft, { count: 3 })).toBe('3 pages left');
-    expect(formatMessage(jaMessages.pagesLeft, { count: 3 })).toBe('残り3ページ');
+    expect(formatMessage(enMessages.remainingPageCount, { count: 3 })).toBe('3 pages left');
+    expect(formatMessage(jaMessages.remainingPageCount, { count: 3 })).toBe('残り3ページ');
   });
 });
 
@@ -155,7 +155,7 @@ describe('reading aid messages', () => {
     'settingsRuby',
     'settingsAutoTurn',
     'autoTurnOff',
-    'autoTurnSeconds',
+    'autoTurnInterval',
     'autoTurnStop',
     'readAloudStart',
     'readAloudPause',
@@ -169,8 +169,8 @@ describe('reading aid messages', () => {
   });
 
   it('expands the interval template', () => {
-    expect(formatMessage(enMessages.autoTurnSeconds, { seconds: 15 })).toContain('15');
-    expect(formatMessage(jaMessages.autoTurnSeconds, { seconds: 15 })).toBe('15秒');
+    expect(formatMessage(enMessages.autoTurnInterval, { seconds: 15 })).toContain('15');
+    expect(formatMessage(jaMessages.autoTurnInterval, { seconds: 15 })).toBe('15秒');
   });
 });
 
@@ -180,7 +180,7 @@ describe('reading aid messages', () => {
     'settingsRuby',
     'settingsAutoTurn',
     'autoTurnOff',
-    'autoTurnSeconds',
+    'autoTurnInterval',
     'autoTurnStop',
     'readAloudStart',
     'readAloudPause',
@@ -194,8 +194,8 @@ describe('reading aid messages', () => {
   });
 
   it('expands the interval template', () => {
-    expect(formatMessage(enMessages.autoTurnSeconds, { seconds: 15 })).toBe('15 sec');
-    expect(formatMessage(jaMessages.autoTurnSeconds, { seconds: 15 })).toBe('15秒');
+    expect(formatMessage(enMessages.autoTurnInterval, { seconds: 15 })).toBe('15 sec');
+    expect(formatMessage(jaMessages.autoTurnInterval, { seconds: 15 })).toBe('15秒');
   });
 });
 

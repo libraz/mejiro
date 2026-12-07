@@ -38,6 +38,7 @@ export {
 } from './kinsoku.js';
 export type { CanBreakAtOptions } from './layout.js';
 export { canBreakAt, computeBreaks } from './layout.js';
+export { LETTER_SPACING_MAX_EM } from './letter-spacing.js';
 export type {
   ManuscriptDialect,
   ParsedManuscript,

@@ -323,7 +323,7 @@ describe('MejiroReader (React) — page furniture', () => {
         epub={book()}
         pageFurniture={{
           header: { left: ['pageNumber', 'bookTitle'], right: ['chapterTitle'] },
-          footer: { right: ['percent', 'pagesLeft'] },
+          footer: { right: ['percent', 'remainingPageCount'] },
         }}
       />,
     );

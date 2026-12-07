@@ -96,7 +96,7 @@ const ANNOTATIONS_KEY = 'mejiro-react-demo:neko:annotations';
 /** Header and footer items drawn on each page while the `pageFurniture` toggle is on. */
 const PAGE_FURNITURE: MejiroPageFurniture = {
   header: { left: ['chapterTitle'], right: ['bookTitle'] },
-  footer: { left: ['pagesLeft'], right: ['pageNumber', 'percent'] },
+  footer: { left: ['remainingPageCount'], right: ['pageNumber', 'percent'] },
 };
 
 const HEADER_DEPENDENT_OPTIONS: (keyof ReaderChromeOptions)[] = [

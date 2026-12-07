@@ -195,7 +195,7 @@ export interface MejiroMessages {
   /** Reading progress through the whole book. Template: `{percent}` — whole percent, 0 to 100. */
   readonly progressPercent: string;
   /** Pages remaining in the current chapter. Template: `{count}` — the number of pages left. */
-  readonly pagesLeft: string;
+  readonly remainingPageCount: string;
   /** Label of the control that opens the bookmark list. */
   readonly bookmarksButton: string;
   /** Heading of the bookmark list. */
@@ -255,7 +255,7 @@ export interface MejiroMessages {
   /** Option label for turning automatic page turning off. */
   readonly autoTurnOff: string;
   /** Option label for an automatic page-turn interval. Template: `{seconds}` — the interval in seconds. */
-  readonly autoTurnSeconds: string;
+  readonly autoTurnInterval: string;
   /** Accessible name of the control that stops automatic page turning. */
   readonly autoTurnStop: string;
   /** Label of the control that starts reading the book aloud. */
@@ -357,7 +357,7 @@ export const enMessages: MejiroMessages = Object.freeze({
   paperTextureNone: 'None',
   pageSlider: 'Reading position',
   progressPercent: '{percent}%',
-  pagesLeft: '{count} pages left',
+  remainingPageCount: '{count} pages left',
   bookmarksButton: 'Bookmarks',
   bookmarksTitle: 'Bookmarks',
   bookmarkAdd: 'Bookmark this page',
@@ -387,7 +387,7 @@ export const enMessages: MejiroMessages = Object.freeze({
   settingsRuby: 'Show ruby',
   settingsAutoTurn: 'Auto page turn',
   autoTurnOff: 'Off',
-  autoTurnSeconds: '{seconds} sec',
+  autoTurnInterval: '{seconds} sec',
   autoTurnStop: 'Stop auto page turn',
   readAloudStart: 'Read aloud',
   readAloudPause: 'Pause reading',
@@ -481,7 +481,7 @@ export const jaMessages: MejiroMessages = Object.freeze({
   paperTextureNone: 'なし',
   pageSlider: '読書位置',
   progressPercent: '{percent}%',
-  pagesLeft: '残り{count}ページ',
+  remainingPageCount: '残り{count}ページ',
   bookmarksButton: 'しおり',
   bookmarksTitle: 'しおり一覧',
   bookmarkAdd: 'このページにしおりをはさむ',
@@ -511,7 +511,7 @@ export const jaMessages: MejiroMessages = Object.freeze({
   settingsRuby: 'ルビを表示',
   settingsAutoTurn: '自動ページめくり',
   autoTurnOff: 'なし',
-  autoTurnSeconds: '{seconds}秒',
+  autoTurnInterval: '{seconds}秒',
   autoTurnStop: '自動ページめくりを止める',
   readAloudStart: '読み上げ',
   readAloudPause: '読み上げを一時停止',

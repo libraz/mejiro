@@ -14,7 +14,7 @@ function context(patch: Partial<PageFurnitureContext> = {}): PageFurnitureContex
     bookTitle: '銀河英雄伝説',
     chapterTitle: '第一章',
     pageNumber: 12,
-    pagesLeft: 3,
+    remainingPageCount: 3,
     percent: 41.6,
     clock: '9:05',
     messages: enMessages,
@@ -33,7 +33,7 @@ describe('resolvePageFurniture', () => {
     ['bookTitle', '銀河英雄伝説'],
     ['chapterTitle', '第一章'],
     ['pageNumber', '12'],
-    ['pagesLeft', '3 pages left'],
+    ['remainingPageCount', '3 pages left'],
     ['percent', '42%'],
     ['clock', '9:05'],
   ] as const)('renders %s', (item, expected) => {
@@ -41,9 +41,9 @@ describe('resolvePageFurniture', () => {
     expect(resolved.header).toEqual({ left: expected, right: '' });
   });
 
-  it('formats pagesLeft and percent through the catalog', () => {
+  it('formats remainingPageCount and percent through the catalog', () => {
     const resolved = resolvePageFurniture(
-      { footer: { left: ['pagesLeft'], right: ['percent'] } },
+      { footer: { left: ['remainingPageCount'], right: ['percent'] } },
       context({ messages: jaMessages }),
     );
     expect(resolved.footer).toEqual({ left: '残り3ページ', right: '42%' });
@@ -145,5 +145,23 @@ describe('resolvePageFurniture', () => {
       context({ bookTitle: title }),
     );
     expect(resolved.header?.left).toBe(title);
+  });
+});
+
+describe('resolvePageFurniture percent', () => {
+  const footer = (patch: Partial<PageFurnitureContext>) =>
+    resolvePageFurniture({ footer: { left: ['percent'] } }, context(patch)).footer?.left;
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    'skips a non-finite percent (%s)',
+    (percent) => {
+      expect(footer({ percent })).toBe('');
+    },
+  );
+
+  it('clamps a finite percent to 0..100', () => {
+    expect(footer({ percent: 150 })).toBe('100%');
+    expect(footer({ percent: -5 })).toBe('0%');
+    expect(footer({ percent: 41.6 })).toBe('42%');
   });
 });

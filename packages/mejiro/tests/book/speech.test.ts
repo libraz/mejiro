@@ -173,3 +173,15 @@ describe('buildSpeechSegments from', () => {
     expect(texts(r, { from: at(0, 1) })).toEqual(['とうきょうへ。']);
   });
 });
+
+describe('buildSpeechSegments with non-NFC text', () => {
+  it('applies ruby ranges of the source text to the normalised characters', () => {
+    // か + U+3099 composes to が, so 漢字 is 4..6 in the source and 3..5 once normalised.
+    const source = 'があ。漢字です。';
+    const ruby = { type: 'ruby' as const, startIndex: 4, endIndex: 6, rubyText: 'かんじ' };
+    const result = buildSpeechSegments(chapter({ text: source, inlineAnnotations: [ruby] }));
+    expect(result.map((s) => s.text)).toEqual(['があ。', 'かんじです。']);
+    expect(result[1].start).toEqual(at(0, 3));
+    expect(result[1].end).toEqual(at(0, 8));
+  });
+});

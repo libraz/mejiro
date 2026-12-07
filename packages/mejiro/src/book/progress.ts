@@ -9,7 +9,7 @@ export interface ReadingProgress {
   /**
    * Converts an anchor to a fraction.
    *
-   * @param anchor - Reading position; out-of-range parts snap to the nearest valid position and fractions are floored.
+   * @param anchor - Reading position; out-of-range parts snap to the nearest valid position, fractions are floored and a `NaN` part counts as 0.
    * @returns Fraction of the book before the anchor, 0..1; 0 for a book with no chapters.
    */
   fractionAt(anchor: ReadingAnchor): number;

@@ -38,13 +38,13 @@ export interface ResolveTurnEffectOptions {
 
 /** Input of {@link turnFrame}. */
 export interface TurnFrameInput {
-  /** Overlay effect; the other effects draw no frame. */
-  effect: 'curl' | 'slide';
+  /** Overlay effect; `fade` and `none` draw no frame, so their frame is all zeros. */
+  effect: PageTurnEffect;
   /** Direction of the turn. */
   direction: TurnDirection;
   /** Direction in which pages advance. */
   pageProgressionDirection: PageProgressionDirection;
-  /** Drag progress, 0..1. */
+  /** Drag progress; clamped to 0..1. */
   progress: number;
   /** Width in pixels of one page. */
   pageWidth: number;
@@ -107,7 +107,7 @@ export function resolveTurnEffect(
  *
  * @param deltaX - Horizontal pointer movement in pixels, positive to the right.
  * @param pageProgressionDirection - Direction in which pages advance.
- * @returns For `rtl`, rightward drags are `'next'`; for `ltr`, leftward ones. A zero drag is `'next'`.
+ * @returns For `rtl`, rightward drags are `'next'`; for `ltr`, leftward ones. A zero or non-finite drag is `'next'`.
  */
 export function turnDirectionOfDrag(
   deltaX: number,
@@ -158,11 +158,12 @@ export function shouldCommitTurn(input: TurnReleaseInput): boolean {
  * moves the upper sheet and shadow by `q * layerWidth`. The shade is `4q(1 - q)`. `ltr` mirrors every offset.
  *
  * @param input - Effect, direction and geometry.
- * @returns The frame for `direction`; all offsets zero when `pageWidth` is not positive or an input is not finite.
+ * @returns The frame for `direction`; all offsets zero for `fade` and `none`, when `pageWidth` is not positive, or when an input is not finite.
  */
 export function turnFrame(input: TurnFrameInput): TurnFrame {
   const { effect, direction, pageProgressionDirection, progress, pageWidth, layerWidth } = input;
   if (
+    (effect !== 'curl' && effect !== 'slide') ||
     !(Number.isFinite(progress) && Number.isFinite(pageWidth) && Number.isFinite(layerWidth)) ||
     pageWidth <= 0
   ) {

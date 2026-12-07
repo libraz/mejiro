@@ -1424,8 +1424,8 @@ export const MejiroReader = defineComponent({
       chapterIndex: activeChapter,
       surface: surfaceEl,
       pageGeometry: () => resolvedGeometry.value,
-      capturePosition: positionBridge.capture,
-      restorePosition: positionBridge.restore,
+      capturePosition: (layout) => positionBridge.capture(layout),
+      restorePosition: (layout, anchor) => positionBridge.restore(layout, anchor),
       onError: (err) => emit('error', err),
     });
 
@@ -1977,7 +1977,7 @@ export const MejiroReader = defineComponent({
         bookTitle: book.title,
         chapterTitle: runningTitleLeft.value,
         pageNumber: pageIndex + 1,
-        pagesLeft: pageCount - pageIndex - 1,
+        remainingPageCount: pageCount - pageIndex - 1,
         percent:
           anchor && model
             ? model.fractionAt({ chapterIndex: activeChapter.value, ...anchor }) * 100

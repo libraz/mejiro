@@ -292,7 +292,7 @@ describe('MejiroReader (Vue) — page furniture', () => {
       epub: book(),
       pageFurniture: {
         header: { left: ['pageNumber', 'bookTitle'] },
-        footer: { right: ['percent', 'pagesLeft'], left: ['chapterTitle'] },
+        footer: { right: ['percent', 'remainingPageCount'], left: ['chapterTitle'] },
       },
     });
     const header = () =>

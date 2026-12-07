@@ -1,5 +1,5 @@
-import { normalizeText } from '../text.js';
-import type { BookParagraph, ChapterSource } from '../types.js';
+import { normalizeAnnotatedText } from '../normalize.js';
+import type { ChapterSource, InlineAnnotation } from '../types.js';
 import type { InChapterAnchor } from './anchor.js';
 import { toIndex } from './to-index.js';
 
@@ -26,7 +26,7 @@ export interface SpeechSegmentOptions {
   /**
    * Position to start from; the sentence containing it is the first one returned.
    * Positions outside the chapter snap to the nearest valid position, and one
-   * past the last paragraph yields no segments.
+   * past the last paragraph yields no segments. A `NaN` part counts as 0.
    * @defaultValue the start of the chapter
    */
   from?: InChapterAnchor;
@@ -45,9 +45,9 @@ interface RubyRange {
 }
 
 /** Valid, non-overlapping ruby annotations of a paragraph, in text order. */
-function rubyRanges(paragraph: BookParagraph, length: number): RubyRange[] {
+function rubyRanges(annotations: readonly InlineAnnotation[], length: number): RubyRange[] {
   const ranges: RubyRange[] = [];
-  const sorted = (paragraph.inlineAnnotations ?? [])
+  const sorted = annotations
     .filter((a) => a.type === 'ruby')
     .sort((a, b) => a.startIndex - b.startIndex);
   let cursor = 0;
@@ -130,8 +130,12 @@ export function buildSpeechSegments(
 
   for (let p = fromParagraph; p < chapter.paragraphs.length; p++) {
     const paragraph = chapter.paragraphs[p];
-    const cps = [...normalizeText(paragraph.text)];
-    const rubies = rubyRanges(paragraph, cps.length);
+    const { text, inlineAnnotations } = normalizeAnnotatedText(
+      paragraph.text,
+      paragraph.inlineAnnotations ?? [],
+    );
+    const cps = [...text];
+    const rubies = rubyRanges(inlineAnnotations, cps.length);
     const interior = new Uint8Array(cps.length + 1);
     for (const r of rubies) interior.fill(1, r.start + 1, r.end);
 

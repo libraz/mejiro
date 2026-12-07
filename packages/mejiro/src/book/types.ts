@@ -289,6 +289,7 @@ export interface FitPageSizeOptions {
    * container inherits from the reader stylesheet is `full-bleed`, which the
    * stylesheet sets under `COMPACT_VIEWPORT_QUERY` (from
    * `@libraz/mejiro/render`), then `false`.
+   * @defaultValue `true` when the inherited `--mejiro-page-fit` is `full-bleed`, else `false`
    */
   fullBleed?: boolean;
   /**

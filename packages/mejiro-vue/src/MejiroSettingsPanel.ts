@@ -7,6 +7,7 @@ import type {
   PageTurnEffect,
   PaperTexture,
 } from '@libraz/mejiro';
+import { LETTER_SPACING_MAX_EM } from '@libraz/mejiro';
 import { normalizeFontFamily } from '@libraz/mejiro/browser';
 import * as Vue from 'vue';
 import { defineComponent, getCurrentInstance, h, type PropType, type VNode } from 'vue';
@@ -39,7 +40,6 @@ function usePanelId(): string {
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const PADDING_MAX = 200;
-const LETTER_SPACING_MAX = 0.5;
 const AUTO_TURN_CHOICES = [5, 10, 15, 20, 30, 45, 60] as const;
 const PADDING_KEYS = [
   ['paddingX', 'settingsMarginX'],
@@ -195,7 +195,7 @@ export const MejiroSettingsPanel = defineComponent({
                 h(
                   'option',
                   { key: seconds, value: String(seconds) },
-                  formatMessage(m.autoTurnSeconds, { seconds }),
+                  formatMessage(m.autoTurnInterval, { seconds }),
                 ),
               ),
             ],
@@ -470,14 +470,14 @@ export const MejiroSettingsPanel = defineComponent({
                   type: 'number',
                   value: s.letterSpacing ?? 0,
                   min: 0,
-                  max: LETTER_SPACING_MAX,
+                  max: LETTER_SPACING_MAX_EM,
                   step: 0.02,
                   onChange: (e: Event) => {
                     const input = e.target as HTMLInputElement;
                     const letterSpacing = parseClampedInput(
                       input.value,
                       0,
-                      LETTER_SPACING_MAX,
+                      LETTER_SPACING_MAX_EM,
                       s.letterSpacing ?? 0,
                     );
                     input.value = String(letterSpacing);

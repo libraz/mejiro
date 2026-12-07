@@ -14,8 +14,8 @@ export interface FindTextOptions {
   caseSensitive?: boolean;
   /**
    * Cap on the number of matches returned, rounded down; it must be at least
-   * `1`. Useful for incremental UIs that only render the first N hits.
-   * Unlimited when omitted.
+   * `1`, and `Infinity` means no cap. Useful for incremental UIs that only render
+   * the first N hits. Unlimited when omitted.
    */
   maxResults?: number;
 }
@@ -153,8 +153,8 @@ function foldCodePoint(char: string, caseSensitive: boolean, foldWidthAndKana: b
  *
  * Only paragraph text is searched: ruby readings are not part of it, and a match
  * never spans two paragraphs. Positions are NFC code point offsets, the unit anchors
- * use, so a hit can be passed to the layout's `locateAnchor` once its chapter is laid
- * out. Matches do not overlap and come in reading order.
+ * use, so `{ paragraphIndex, charIndex: startIndex }` of a hit can be passed to the
+ * layout's `locateAnchor` once its chapter is laid out. Matches do not overlap and come in reading order.
  *
  * @param chapters - Chapters in reading order.
  * @param query - Text to find; normalized to NFC. An empty query finds nothing.

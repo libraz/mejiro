@@ -334,3 +334,24 @@ describe('applyTurnFrame', () => {
     expect(el(layer, '.mejiro-turn-current').style.transform).toBe('');
   });
 });
+
+describe('turnFrame with effects that draw no frame', () => {
+  it.each(['fade', 'none'] as const)('returns the zero frame for %s', (effect) => {
+    const input = {
+      direction: 'next',
+      pageProgressionDirection: 'rtl',
+      progress: 0.5,
+      pageWidth: 300,
+      layerWidth: 600,
+    } as const;
+    expect(turnFrame({ ...input, effect })).toEqual({
+      direction: 'next',
+      sheetOuterX: 0,
+      sheetInnerX: 0,
+      flapOuterX: 0,
+      flapInnerX: 0,
+      shadowX: 0,
+      shade: 0,
+    });
+  });
+});

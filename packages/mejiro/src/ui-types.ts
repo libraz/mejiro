@@ -48,7 +48,7 @@ export type SelectionTrigger = 'press' | 'long-press';
 
 /** Shortest interval of automatic page turning, in seconds; a shorter one keeps it off. */
 export const AUTO_TURN_MIN_SECONDS = 3;
-/** Longest interval of automatic page turning, in seconds; a longer one counts as this. */
+/** Longest interval of automatic page turning, in seconds; a longer finite one counts as this. */
 export const AUTO_TURN_MAX_SECONDS = 120;
 
 /** Paper surface texture drawn behind the text. */
@@ -69,8 +69,8 @@ export interface MejiroReaderPreferences {
   paperTexture?: PaperTexture;
   /**
    * Seconds between automatic page turns, from {@link AUTO_TURN_MIN_SECONDS} to {@link AUTO_TURN_MAX_SECONDS};
-   * larger values are treated as the maximum. `null`, absent, or a value below the minimum turns automatic page
-   * turning off.
+   * larger finite values are treated as the maximum. `null`, absent, a non-finite value or one below the minimum
+   * keeps automatic page turning off.
    * @defaultValue null
    */
   autoTurnSeconds?: number | null;
@@ -123,7 +123,13 @@ export interface ReaderSelection {
 }
 
 /** Ids of the built-in selection menu actions; a host action may not reuse them. */
-export const SELECTION_ACTION_IDS = ['highlight', 'note', 'copy', 'search', 'remove'] as const;
+export const SELECTION_ACTION_IDS = Object.freeze([
+  'highlight',
+  'note',
+  'copy',
+  'search',
+  'remove',
+] as const);
 
 /** Highlight colors offered by default, as CSS color strings. */
 export const DEFAULT_HIGHLIGHT_COLORS: readonly string[] = Object.freeze([
@@ -136,11 +142,11 @@ export const DEFAULT_HIGHLIGHT_COLORS: readonly string[] = Object.freeze([
 /**
  * Resolves an EPUB page progression direction to a concrete one.
  *
- * @param direction - The book's declared direction, if any.
+ * @param pageProgressionDirection - The book's declared direction, if any.
  * @returns `'ltr'` only for `'ltr'`; every other value, including `'default'` and `undefined`, is `'rtl'`.
  */
 export function resolvePageProgressionDirection(
-  direction: 'rtl' | 'ltr' | 'default' | undefined,
+  pageProgressionDirection: 'rtl' | 'ltr' | 'default' | undefined,
 ): PageProgressionDirection {
-  return direction === 'ltr' ? 'ltr' : 'rtl';
+  return pageProgressionDirection === 'ltr' ? 'ltr' : 'rtl';
 }

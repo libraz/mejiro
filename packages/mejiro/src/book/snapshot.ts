@@ -1,5 +1,5 @@
 import { MejiroError } from '../errors.js';
-import { MAX_LETTER_SPACING } from '../letter-spacing.js';
+import { LETTER_SPACING_MAX_EM } from '../letter-spacing.js';
 import type { HeadingStyle } from '../render/measures.js';
 import type { RubyType } from '../ruby.js';
 import type { TcyAnnotation } from '../tcy.js';
@@ -505,6 +505,6 @@ export function readChapterLayoutSnapshot(value: unknown): ChapterLayoutSnapshot
   const snapshot = value as unknown as ChapterLayoutSnapshot;
   if (snapshot.config.letterSpacing === undefined) return snapshot;
   // Stored data is clamped rather than rejected; the finite check above already passed.
-  const letterSpacing = Math.min(Math.max(snapshot.config.letterSpacing, 0), MAX_LETTER_SPACING);
+  const letterSpacing = Math.min(Math.max(snapshot.config.letterSpacing, 0), LETTER_SPACING_MAX_EM);
   return { ...snapshot, config: { ...snapshot.config, letterSpacing } };
 }

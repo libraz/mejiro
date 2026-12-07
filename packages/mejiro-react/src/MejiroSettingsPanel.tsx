@@ -7,7 +7,7 @@ import type {
   PageTurnEffect,
   PaperTexture,
 } from '@libraz/mejiro';
-import { DEFAULT_LINE_SPACING } from '@libraz/mejiro';
+import { DEFAULT_LINE_SPACING, LETTER_SPACING_MAX_EM } from '@libraz/mejiro';
 import { normalizeFontFamily } from '@libraz/mejiro/browser';
 import {
   type ComponentPropsWithoutRef,
@@ -40,7 +40,6 @@ function fontLabelFromCss(css: string): string {
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const PADDING_MAX = 200;
-const LETTER_SPACING_MAX = 0.5;
 const AUTO_TURN_CHOICES = [5, 10, 15, 20, 30, 45, 60] as const;
 export const PADDING_KEYS = [
   ['paddingX', 'settingsMarginX'],
@@ -350,7 +349,7 @@ export const MejiroSettingsPanel = forwardRef<HTMLDivElement, MejiroSettingsPane
                   className="mejiro-reader-control--wide"
                   value={settings.letterSpacing ?? 0}
                   min={0}
-                  max={LETTER_SPACING_MAX}
+                  max={LETTER_SPACING_MAX_EM}
                   step={0.02}
                   onCommit={(letterSpacing) => patch({ letterSpacing })}
                 />
@@ -403,7 +402,7 @@ export const MejiroSettingsPanel = forwardRef<HTMLDivElement, MejiroSettingsPane
                       <option value="">{messages.autoTurnOff}</option>
                       {autoTurnChoices.map((seconds) => (
                         <option key={seconds} value={String(seconds)}>
-                          {formatMessage(messages.autoTurnSeconds, { seconds })}
+                          {formatMessage(messages.autoTurnInterval, { seconds })}
                         </option>
                       ))}
                     </select>

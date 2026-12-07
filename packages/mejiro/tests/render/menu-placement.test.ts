@@ -47,4 +47,17 @@ describe('placeMenu', () => {
       top: 0,
     });
   });
+
+  it('puts an axis whose result is not finite at 0', () => {
+    const anchor = { left: 100, top: 200, width: 20, height: 60 };
+    expect(placeMenu({ anchor: { ...anchor, left: Number.NaN }, menu, parent })).toEqual({
+      left: 0,
+      top: 152,
+    });
+    expect(placeMenu({ anchor: { ...anchor, top: Number.NaN }, menu, parent })).toEqual({
+      left: 60,
+      top: 0,
+    });
+    expect(placeMenu({ anchor, menu: { width: Number.NaN, height: 40 }, parent }).left).toBe(0);
+  });
 });

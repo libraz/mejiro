@@ -678,7 +678,7 @@ export class MejiroBook {
    *
    * @param container - DOM element representing the reading surface.
    * @param options - Page geometry and padding overrides. Defaults to
-   *   {@link DEFAULT_PAGE_GEOMETRY} + the drawn page padding.
+   *   {@link DEFAULT_PAGE_GEOMETRY} (no reserved space and no height cap with `fullBleed`) + the drawn page padding.
    * @returns The saved geometry, ready to pass to {@link ChapterLayout.resize}.
    * @throws RangeError when the container measures zero wide or high — it is
    *   not attached or not displayed — or the fitted size fails the checks of

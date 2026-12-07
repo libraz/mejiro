@@ -66,7 +66,7 @@ const RESIZE_DEBOUNCE_MS = 150;
 const SLIDER_STEPS = 1000;
 const FURNITURE: MejiroPageFurniture = {
   header: { left: ['chapterTitle'], right: ['bookTitle'] },
-  footer: { left: ['pagesLeft'], right: ['percent'] },
+  footer: { left: ['remainingPageCount'], right: ['percent'] },
 };
 
 /** The open book and the position in it. */
@@ -180,7 +180,7 @@ function buildPage(r: Reading, pageIndex: number): HTMLDivElement {
     bookTitle: r.epub.title,
     chapterTitle: chapterTitle(r, r.chapterIndex),
     pageNumber: pageIndex + 1,
-    pagesLeft: r.layout.pageCount - 1 - pageIndex,
+    remainingPageCount: r.layout.pageCount - 1 - pageIndex,
     percent: r.progress.fractionAt(pageAnchor(r, pageIndex)) * 100,
     clock: '',
     messages: enMessages,

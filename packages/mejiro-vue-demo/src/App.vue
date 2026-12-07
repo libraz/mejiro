@@ -96,7 +96,7 @@ const turnEffects: PageTurnEffect[] = ['curl', 'slide', 'fade', 'none'];
 /** Header and footer items drawn on each page while the `pageFurniture` toggle is on. */
 const PAGE_FURNITURE: MejiroPageFurniture = {
   header: { left: ['chapterTitle'], right: ['bookTitle'] },
-  footer: { left: ['pagesLeft'], right: ['pageNumber', 'percent'] },
+  footer: { left: ['remainingPageCount'], right: ['pageNumber', 'percent'] },
 };
 const pageNumbers = ref<PageNumberDisplay>('both');
 const pageNumberModes: PageNumberDisplay[] = ['both', 'right', 'left', 'none'];

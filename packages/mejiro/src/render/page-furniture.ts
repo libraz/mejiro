@@ -5,7 +5,7 @@ export type PageFurnitureItem =
   | 'bookTitle'
   | 'chapterTitle'
   | 'pageNumber'
-  | 'pagesLeft'
+  | 'remainingPageCount'
   | 'percent'
   | 'clock';
 
@@ -56,12 +56,12 @@ export interface PageFurnitureContext {
   /** Page number within the current chapter, one-based. */
   pageNumber: number;
   /** Pages remaining in the current chapter. */
-  pagesLeft: number;
-  /** Progress through the whole book, 0..100; `null` when it cannot be computed. */
+  remainingPageCount: number;
+  /** Progress through the whole book; clamped to 0..100. `null` or a non-finite value means it cannot be computed. */
   percent: number | null;
   /** Formatted time of day. */
   clock: string;
-  /** Catalog used to format `pagesLeft` and `percent`. */
+  /** Catalog used to format `remainingPageCount` and `percent`. */
   messages: MejiroMessages;
 }
 
@@ -75,13 +75,15 @@ function itemText(item: unknown, context: PageFurnitureContext): string {
       return context.chapterTitle;
     case 'pageNumber':
       return String(context.pageNumber);
-    case 'pagesLeft':
-      return formatMessage(context.messages.pagesLeft, { count: context.pagesLeft });
+    case 'remainingPageCount':
+      return formatMessage(context.messages.remainingPageCount, {
+        count: context.remainingPageCount,
+      });
     case 'percent':
-      return context.percent === null
+      return context.percent === null || !Number.isFinite(context.percent)
         ? ''
         : formatMessage(context.messages.progressPercent, {
-            percent: Math.round(context.percent),
+            percent: Math.round(Math.min(100, Math.max(0, context.percent))),
           });
     case 'clock':
       return context.clock;
@@ -109,8 +111,8 @@ function lineText(
 /**
  * Turns a furniture declaration into header and footer text.
  *
- * Items are joined with an ideographic space. An item whose text is empty, a `percent` of `null` and an unknown
- * item are skipped; a repeated item is kept.
+ * Items are joined with an ideographic space. An item whose text is empty, a `percent` of `null` or non-finite
+ * and an unknown item are skipped; a repeated item is kept.
  *
  * @param furniture - The declaration.
  * @param context - Values to draw the items from.
