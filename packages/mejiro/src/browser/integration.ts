@@ -23,8 +23,6 @@ import type {
 import { toFontSpec } from './types.js';
 import type { WidthCacheStats } from './width-cache.js';
 
-export { MAX_LETTER_SPACING, resolveLetterSpacing } from '../letter-spacing.js';
-
 /**
  * Safety margin ratio for vertical line width.
  *
