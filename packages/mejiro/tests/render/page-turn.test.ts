@@ -184,10 +184,9 @@ function mirror(f: Offsets): Offsets {
 }
 
 /** Fold progress q at drag progress p: p for next, 1 - p for prev. */
-const Q_AT: Record<TurnDirection, Record<number, number>> = {
-  next: { 0: 0, 0.5: 0.5, 1: 1 },
-  prev: { 0: 1, 0.5: 0.5, 1: 0 },
-};
+function qAt(direction: TurnDirection, progress: number): number {
+  return direction === 'next' ? progress : 1 - progress;
+}
 
 describe('turnFrame', () => {
   const groups = [
@@ -202,7 +201,7 @@ describe('turnFrame', () => {
       for (const pageProgressionDirection of ['rtl', 'ltr'] as const) {
         for (const progress of [0, 0.5, 1]) {
           it(`${group.name}, ${direction}, ${pageProgressionDirection}, p=${progress}`, () => {
-            const row = group.rows.find((r) => r.q === Q_AT[direction][progress]);
+            const row = group.rows.find((r) => r.q === qAt(direction, progress));
             if (!row) throw new Error('missing row');
             const offsets = pageProgressionDirection === 'rtl' ? row.frame : mirror(row.frame);
             const actual = turnFrame({
