@@ -207,7 +207,7 @@ describe('MejiroSettingsPanel (Vue) — labels', () => {
       },
     });
     const labels = Array.from(container.querySelectorAll('label.mejiro-reader-control-label'));
-    expect(labels).toHaveLength(4 + 6);
+    expect(labels).toHaveLength(4 + 2 + 6 + 1);
     for (const label of labels) {
       const target = label.getAttribute('for');
       expect(container.querySelectorAll(`[id="${target}"]`)).toHaveLength(1);

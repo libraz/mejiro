@@ -10,7 +10,7 @@ import type {
 import { normalizeFontFamily } from '@libraz/mejiro/browser';
 import * as Vue from 'vue';
 import { defineComponent, getCurrentInstance, h, type PropType, type VNode } from 'vue';
-import { useI18n } from './i18n.js';
+import { formatMessage, useI18n } from './i18n.js';
 
 export type { EditableSettings, FontChoice };
 
@@ -39,6 +39,8 @@ function usePanelId(): string {
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const PADDING_MAX = 200;
+const LETTER_SPACING_MAX = 0.5;
+const AUTO_TURN_CHOICES = [5, 10, 15, 20, 30, 45, 60] as const;
 const PADDING_KEYS = [
   ['paddingX', 'settingsMarginX'],
   ['paddingY', 'settingsMarginY'],
@@ -88,7 +90,7 @@ export const MejiroSettingsPanel = defineComponent({
       type: Number,
       default: 48,
     },
-    /** Appearance preferences shown by the page-turn and paper controls. */
+    /** Appearance preferences shown by the page-turn, auto page turn and paper controls. */
     preferences: {
       type: Object as PropType<MejiroReaderPreferences>,
       default: undefined,
@@ -103,8 +105,10 @@ export const MejiroSettingsPanel = defineComponent({
     /** A control changed; carries the whole next settings value. */
     'update:settings': (_settings: EditableSettings) => true,
     /**
-     * A page-turn or paper control changed; carries the whole next preferences.
-     * The page-turn and paper groups render only with a listener attached.
+     * A page-turn, auto page turn or paper control changed; carries the whole next
+     * preferences. The page-turn (with auto page turn) and paper groups render only
+     * with a listener attached. Choosing "off" for auto page turn sets
+     * `autoTurnSeconds` to `null`.
      */
     'update:preferences': (_preferences: MejiroReaderPreferences) => true,
     /**
@@ -169,6 +173,12 @@ export const MejiroSettingsPanel = defineComponent({
           ),
         ]);
       };
+      // A stored interval outside the preset list stays selectable so the select never mismatches.
+      const autoTurn = prefs.autoTurnSeconds ?? null;
+      const autoTurnChoices: readonly number[] =
+        autoTurn === null || AUTO_TURN_CHOICES.some((n) => n === autoTurn)
+          ? AUTO_TURN_CHOICES
+          : [...AUTO_TURN_CHOICES, autoTurn].sort((a, b) => a - b);
       const groups: VNode[] = [];
       if (hasListener('onUpdate:preferences')) {
         groups.push(
@@ -190,6 +200,34 @@ export const MejiroSettingsPanel = defineComponent({
                   h('option', { value: 'slide' }, m.turnEffectSlide),
                   h('option', { value: 'fade' }, m.turnEffectFade),
                   h('option', { value: 'none' }, m.turnEffectNone),
+                ],
+              ),
+            ]),
+            h('div', { class: 'mejiro-reader-control' }, [
+              h(
+                'label',
+                { class: 'mejiro-reader-control-label', for: `${uid}-auto-turn` },
+                m.settingsAutoTurn,
+              ),
+              h(
+                'select',
+                {
+                  id: `${uid}-auto-turn`,
+                  value: autoTurn === null ? '' : String(autoTurn),
+                  onChange: (e: Event) => {
+                    const value = (e.target as HTMLSelectElement).value;
+                    patchPrefs({ autoTurnSeconds: value === '' ? null : Number(value) });
+                  },
+                },
+                [
+                  h('option', { value: '' }, m.autoTurnOff),
+                  ...autoTurnChoices.map((seconds) =>
+                    h(
+                      'option',
+                      { key: seconds, value: String(seconds) },
+                      formatMessage(m.autoTurnSeconds, { seconds }),
+                    ),
+                  ),
                 ],
               ),
             ]),
@@ -414,6 +452,53 @@ export const MejiroSettingsPanel = defineComponent({
                     patch({ lineSpacing });
                   },
                 }),
+              ]),
+              h('div', { class: 'mejiro-reader-control' }, [
+                h(
+                  'label',
+                  { class: 'mejiro-reader-control-label', for: `${uid}-letter-spacing` },
+                  m.settingsLetterSpacing,
+                ),
+                h('input', {
+                  id: `${uid}-letter-spacing`,
+                  class: 'mejiro-reader-control--wide',
+                  type: 'number',
+                  value: s.letterSpacing ?? 0,
+                  min: 0,
+                  max: LETTER_SPACING_MAX,
+                  step: 0.02,
+                  onChange: (e: Event) => {
+                    const input = e.target as HTMLInputElement;
+                    const letterSpacing = parseClampedInput(
+                      input.value,
+                      0,
+                      LETTER_SPACING_MAX,
+                      s.letterSpacing ?? 0,
+                    );
+                    input.value = String(letterSpacing);
+                    patch({ letterSpacing });
+                  },
+                }),
+              ]),
+              h('div', { class: 'mejiro-reader-control' }, [
+                h(
+                  'label',
+                  { class: 'mejiro-reader-control-label', for: `${uid}-ruby` },
+                  m.settingsRuby,
+                ),
+                h(
+                  'select',
+                  {
+                    id: `${uid}-ruby`,
+                    value: String(s.showRuby ?? true),
+                    onChange: (e: Event) =>
+                      patch({ showRuby: (e.target as HTMLSelectElement).value === 'true' }),
+                  },
+                  [
+                    h('option', { value: 'true' }, m.toggleOn),
+                    h('option', { value: 'false' }, m.toggleOff),
+                  ],
+                ),
               ]),
             ]),
             ...groups,

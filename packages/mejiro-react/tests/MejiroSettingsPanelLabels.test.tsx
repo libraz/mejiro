@@ -17,7 +17,7 @@ describe('MejiroSettingsPanel (React) — label association', () => {
     );
 
     const labels = Array.from(container.querySelectorAll('label.mejiro-reader-control-label'));
-    expect(labels).toHaveLength(8);
+    expect(labels).toHaveLength(12);
     for (const label of labels) {
       const target = label.getAttribute('for');
       expect(target).toBeTruthy();

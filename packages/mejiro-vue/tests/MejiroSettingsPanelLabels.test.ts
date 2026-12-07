@@ -20,7 +20,7 @@ describe('MejiroSettingsPanel (Vue) — label association', () => {
     const wrapper = mount(Two, { attachTo: host });
 
     const labels = Array.from(host.querySelectorAll('label.mejiro-reader-control-label'));
-    expect(labels).toHaveLength(8);
+    expect(labels).toHaveLength(12);
     for (const label of labels) {
       const target = label.getAttribute('for');
       expect(target).toBeTruthy();

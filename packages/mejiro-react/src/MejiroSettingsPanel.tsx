@@ -17,7 +17,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useI18n } from './i18n.js';
+import { formatMessage, useI18n } from './i18n.js';
 
 export type { EditableSettings, FontChoice };
 
@@ -39,6 +39,8 @@ function fontLabelFromCss(css: string): string {
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const PADDING_MAX = 200;
+const LETTER_SPACING_MAX = 0.5;
+const AUTO_TURN_CHOICES = [5, 10, 15, 20, 30, 45, 60] as const;
 const PADDING_KEYS = [
   ['paddingX', 'settingsMarginX'],
   ['paddingY', 'settingsMarginY'],
@@ -145,11 +147,12 @@ export interface MejiroSettingsPanelProps extends ComponentPropsWithoutRef<'div'
   minFontSize?: number;
   /** Max font size. @defaultValue 48 */
   maxFontSize?: number;
-  /** Appearance preferences shown by the page-turn and paper controls. */
+  /** Appearance preferences shown by the page-turn, auto page turn and paper controls. */
   preferences?: MejiroReaderPreferences;
   /**
    * Called when a page-turn or paper control changes, with the whole next
-   * preferences value. The page-turn and paper groups render only when this is set.
+   * preferences value. The page-turn (with auto page turn) and paper groups render only
+   * when this is set. Choosing "off" for auto page turn sets `autoTurnSeconds` to `null`.
    */
   onPreferencesChange?: (next: MejiroReaderPreferences) => void;
   /** Page margins shown by the margin inputs; a missing value shows as 0. */
@@ -226,6 +229,13 @@ export const MejiroSettingsPanel = forwardRef<HTMLDivElement, MejiroSettingsPane
     const fontOptions = fonts.some((f) => f.value === currentFont)
       ? fonts
       : [{ value: currentFont, label: fontLabelFromCss(currentFont) }, ...fonts];
+
+    // A stored interval outside the preset list stays selectable so the select never mismatches.
+    const autoTurn = prefs.autoTurnSeconds ?? null;
+    const autoTurnChoices: readonly number[] =
+      autoTurn === null || AUTO_TURN_CHOICES.some((n) => n === autoTurn)
+        ? AUTO_TURN_CHOICES
+        : [...AUTO_TURN_CHOICES, autoTurn].sort((a, b) => a - b);
 
     return (
       <div
@@ -339,6 +349,33 @@ export const MejiroSettingsPanel = forwardRef<HTMLDivElement, MejiroSettingsPane
                   onCommit={(lineSpacing) => patch({ lineSpacing })}
                 />
               </div>
+              <div className="mejiro-reader-control">
+                <label className="mejiro-reader-control-label" htmlFor={`${uid}-letter-spacing`}>
+                  {messages.settingsLetterSpacing}
+                </label>
+                <CommittedNumberInput
+                  id={`${uid}-letter-spacing`}
+                  className="mejiro-reader-control--wide"
+                  value={settings.letterSpacing ?? 0}
+                  min={0}
+                  max={LETTER_SPACING_MAX}
+                  step={0.02}
+                  onCommit={(letterSpacing) => patch({ letterSpacing })}
+                />
+              </div>
+              <div className="mejiro-reader-control">
+                <label className="mejiro-reader-control-label" htmlFor={`${uid}-ruby`}>
+                  {messages.settingsRuby}
+                </label>
+                <select
+                  id={`${uid}-ruby`}
+                  value={String(settings.showRuby ?? true)}
+                  onChange={(e) => patch({ showRuby: e.target.value === 'true' })}
+                >
+                  <option value="true">{messages.toggleOn}</option>
+                  <option value="false">{messages.toggleOff}</option>
+                </select>
+              </div>
             </div>
             {onPreferencesChange && (
               <>
@@ -356,6 +393,27 @@ export const MejiroSettingsPanel = forwardRef<HTMLDivElement, MejiroSettingsPane
                       <option value="slide">{messages.turnEffectSlide}</option>
                       <option value="fade">{messages.turnEffectFade}</option>
                       <option value="none">{messages.turnEffectNone}</option>
+                    </select>
+                  </div>
+                  <div className="mejiro-reader-control">
+                    <label className="mejiro-reader-control-label" htmlFor={`${uid}-auto-turn`}>
+                      {messages.settingsAutoTurn}
+                    </label>
+                    <select
+                      id={`${uid}-auto-turn`}
+                      value={autoTurn === null ? '' : String(autoTurn)}
+                      onChange={(e) =>
+                        patchPrefs({
+                          autoTurnSeconds: e.target.value === '' ? null : Number(e.target.value),
+                        })
+                      }
+                    >
+                      <option value="">{messages.autoTurnOff}</option>
+                      {autoTurnChoices.map((seconds) => (
+                        <option key={seconds} value={String(seconds)}>
+                          {formatMessage(messages.autoTurnSeconds, { seconds })}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
