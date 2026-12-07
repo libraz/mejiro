@@ -937,6 +937,8 @@
   }
 
   .mejiro-reader-page-clip {
+    /* Frame of the highlight overlay and the selection handles. */
+    position: relative;
     width: 100%;
     height: 100%;
     overflow: hidden;
@@ -1414,13 +1416,13 @@
   .mejiro-reader-page-slider-input::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 2px;
-    background: rgba(255, 255, 255, 0.22);
+    background: color-mix(in srgb, var(--mejiro-header-fg) 22%, transparent);
   }
 
   .mejiro-reader-page-slider-input::-moz-range-track {
     height: 4px;
     border-radius: 2px;
-    background: rgba(255, 255, 255, 0.22);
+    background: color-mix(in srgb, var(--mejiro-header-fg) 22%, transparent);
   }
 
   .mejiro-reader-page-slider-input::-webkit-slider-thumb {
@@ -1792,7 +1794,7 @@
 
   .mejiro-selection-menu-colors {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     justify-content: center;
     gap: 0;
   }

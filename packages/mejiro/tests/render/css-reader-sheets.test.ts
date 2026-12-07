@@ -215,6 +215,10 @@ describe('reader sheets stylesheet', () => {
     expectRule(':where(.mejiro-reader)', '--mejiro-search-bg: rgba(255, 138, 0, 0.4)');
   });
 
+  it('positions highlight rectangles and handles against the page content box', () => {
+    expectRule('.mejiro-reader-page-clip', 'position: relative');
+  });
+
   it('lets the header actions scroll instead of overlapping the title on narrow screens', () => {
     expectRule('.mejiro-reader-header-actions', 'min-width: 0', 'overflow-x: auto');
     expectRule('.mejiro-reader-header-actions > *', 'flex-shrink: 0');
