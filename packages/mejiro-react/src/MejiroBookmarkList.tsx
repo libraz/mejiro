@@ -2,7 +2,8 @@ import { type Bookmark, toSortedBookmarks } from '@libraz/mejiro';
 import { excerptAt } from '@libraz/mejiro/book';
 import type { EpubBook } from '@libraz/mejiro/epub';
 import { type ComponentPropsWithoutRef, forwardRef, type ReactNode, useMemo } from 'react';
-import { formatMessage, useI18n } from './i18n.js';
+import { chapterTitleOr, useI18n } from './i18n.js';
+import { joinClass } from './joinClass.js';
 
 /** Props for {@link MejiroBookmarkList}; other `div` attributes go to the root element. */
 export interface MejiroBookmarkListProps extends ComponentPropsWithoutRef<'div'> {
@@ -33,18 +34,16 @@ export const MejiroBookmarkList = forwardRef<HTMLDivElement, MejiroBookmarkListP
     const sorted = useMemo(() => toSortedBookmarks(bookmarks), [bookmarks]);
 
     return (
-      <div
-        {...rest}
-        ref={ref}
-        className={className ? `mejiro-reader-list ${className}` : 'mejiro-reader-list'}
-      >
-        {sorted.length > 0 && (
+      <div {...rest} ref={ref} className={joinClass('mejiro-reader-list', className)}>
+        {sorted.length === 0 ? (
+          <div className="mejiro-reader-list-empty" role="status">
+            {messages.bookmarksEmpty}
+          </div>
+        ) : (
           <ul aria-label={messages.bookmarksTitle}>
             {sorted.map((bookmark) => {
               const chapter = epub.chapters[bookmark.chapterIndex];
-              const title =
-                chapter?.title ??
-                formatMessage(messages.chapterN, { n: bookmark.chapterIndex + 1 });
+              const title = chapterTitleOr(chapter?.title, bookmark.chapterIndex, messages);
               const excerpt =
                 bookmark.excerpt ??
                 (chapter
@@ -77,11 +76,6 @@ export const MejiroBookmarkList = forwardRef<HTMLDivElement, MejiroBookmarkListP
               );
             })}
           </ul>
-        )}
-        {sorted.length === 0 && (
-          <div className="mejiro-reader-list-empty" role="status">
-            {messages.bookmarksEmpty}
-          </div>
         )}
       </div>
     );

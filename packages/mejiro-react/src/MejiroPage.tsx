@@ -5,6 +5,7 @@ import {
   forwardRef,
   type ReactNode,
 } from 'react';
+import { joinClass } from './joinClass.js';
 import { renderSegment } from './renderInlineNode.js';
 
 /** Props for the MejiroPage component; other `div` attributes go to the root element. */
@@ -43,7 +44,7 @@ export const MejiroPage = forwardRef<HTMLDivElement, MejiroPageProps>(function M
   { page, className, style, ...rest },
   ref,
 ): ReactNode {
-  const rootClass = className ? `mejiro-page ${className}` : 'mejiro-page';
+  const rootClass = joinClass('mejiro-page', className);
 
   return (
     <div {...rest} ref={ref} className={rootClass} style={style}>

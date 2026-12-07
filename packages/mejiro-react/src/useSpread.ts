@@ -134,13 +134,28 @@ function indexOfPageIn(pageIndex: number, single: boolean): number {
   return single ? pageIndex : Math.floor(pageIndex / 2);
 }
 
+/** Layout spread that holds page `pageIndex`. */
+export function spreadOfPage(pageIndex: number): number {
+  return Math.floor(pageIndex / 2);
+}
+
+/** Right page of layout spread `spreadIndex`; the left page follows it. */
+export function rightPageOfSpread(spreadIndex: number): number {
+  return spreadIndex * 2;
+}
+
+/** Side of its spread that page `pageIndex` sits on. */
+export function sideOfPage(pageIndex: number): 'right' | 'left' {
+  return pageIndex % 2 === 0 ? 'right' : 'left';
+}
+
 /**
  * Anchor at the first text shown on page `page` or, when that page holds none
  * (an image blocks it entirely), on the nearest later page that does.
  */
 function firstTextAnchorFrom(layout: ChapterLayout, page: number): InChapterAnchor | null {
   for (let p = page; p < layout.pageCount; p++) {
-    const anchor = layout.anchorAt(Math.floor(p / 2), { side: p % 2 === 0 ? 'right' : 'left' });
+    const anchor = layout.anchorAt(spreadOfPage(p), { side: sideOfPage(p) });
     if (anchor) return anchor;
   }
   return null;
@@ -214,8 +229,8 @@ export function useSpread(
   const spreadCount = Math.ceil(pageCount / 2);
   const count = navigationCount(pageCount, single);
   const firstPage = firstPageOf(index, single);
-  const spreadIndex = Math.floor(firstPage / 2);
-  const singleSide = single ? (firstPage % 2 === 0 ? 'right' : 'left') : null;
+  const spreadIndex = spreadOfPage(firstPage);
+  const singleSide = single ? sideOfPage(firstPage) : null;
 
   const refresh = useCallback(() => {
     if (!layoutRef.current) {
@@ -223,7 +238,7 @@ export function useSpread(
       return;
     }
     const page = firstPageOf(indexRef.current, singleRef.current);
-    setSpread(layoutRef.current.getSpread(Math.floor(page / 2)));
+    setSpread(layoutRef.current.getSpread(spreadOfPage(page)));
   }, []);
 
   const cancelTurn = useCallback(() => {
@@ -253,7 +268,7 @@ export function useSpread(
         : 0;
     indexRef.current = start;
     setIndex(start);
-    setSpread(layout.getSpread(Math.floor(firstPageOf(start, singleRef.current) / 2)));
+    setSpread(layout.getSpread(spreadOfPage(firstPageOf(start, singleRef.current))));
   }, [layout, cancelTurn]);
 
   // Refresh spread when the index changes.
@@ -331,8 +346,8 @@ export function useSpread(
       if (at < 0 || at >= navigationCount(layout.pageCount, single)) return null;
       const page = firstPageOf(at, single);
       return {
-        spread: layout.getSpread(Math.floor(page / 2)),
-        singleSide: single ? (page % 2 === 0 ? 'right' : 'left') : null,
+        spread: layout.getSpread(spreadOfPage(page)),
+        singleSide: single ? sideOfPage(page) : null,
       };
     },
     [layout, single],

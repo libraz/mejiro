@@ -9,7 +9,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { formatMessage, useI18n } from './i18n.js';
+import { chapterTitleOr, formatMessage, useI18n } from './i18n.js';
+import { joinClass } from './joinClass.js';
 
 /** Props for {@link MejiroSearchPanel}; other `div` attributes go to the root element. */
 export interface MejiroSearchPanelProps extends ComponentPropsWithoutRef<'div'> {
@@ -57,11 +58,7 @@ export const MejiroSearchPanel = forwardRef<HTMLDivElement, MejiroSearchPanelPro
     };
 
     return (
-      <div
-        {...rest}
-        ref={ref}
-        className={className ? `mejiro-reader-search ${className}` : 'mejiro-reader-search'}
-      >
+      <div {...rest} ref={ref} className={joinClass('mejiro-reader-search', className)}>
         <input
           type="search"
           className="mejiro-reader-search-input"
@@ -101,8 +98,7 @@ export const MejiroSearchPanel = forwardRef<HTMLDivElement, MejiroSearchPanelPro
                   onClick={() => onMatchSelect(m)}
                 >
                   <span className="mejiro-reader-list-chapter">
-                    {epub.chapters[m.chapterIndex]?.title ??
-                      formatMessage(messages.chapterN, { n: m.chapterIndex + 1 })}
+                    {chapterTitleOr(epub.chapters[m.chapterIndex]?.title, m.chapterIndex, messages)}
                   </span>
                   <span className="mejiro-reader-list-excerpt">
                     {m.before}

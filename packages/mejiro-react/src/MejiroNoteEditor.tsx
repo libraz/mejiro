@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { useI18n } from './i18n.js';
+import { joinClass } from './joinClass.js';
 
 /** Props for {@link MejiroNoteEditor}; other `div` attributes go to the root element. */
 export interface MejiroNoteEditorProps extends ComponentPropsWithoutRef<'div'> {
@@ -68,7 +69,7 @@ export const MejiroNoteEditor = forwardRef<HTMLDivElement, MejiroNoteEditorProps
         ref={ref}
         role="dialog"
         aria-label={messages.selectionNote}
-        className={className ? `mejiro-note-editor ${className}` : 'mejiro-note-editor'}
+        className={joinClass('mejiro-note-editor', className)}
       >
         <textarea
           ref={inputRef}

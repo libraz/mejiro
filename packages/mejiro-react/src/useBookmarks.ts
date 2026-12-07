@@ -9,19 +9,9 @@ import {
   serializeBookmarks,
   toSortedBookmarks,
 } from '@libraz/mejiro';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  createPendingWrite,
-  flushOnPageHide,
-  type HydratedValue,
-  hydrateStorage,
-  mergeDefined,
-  removeStorage,
-  reportStorageError,
-  resolveDebounceMs,
-  resolveDefaultStorage,
-  storageWriteError,
-} from './persistence.js';
+import { useCallback } from 'react';
+import { mergeDefined } from './persistence.js';
+import { usePersistedList } from './usePersistedList.js';
 
 /**
  * A user-placed bookmark: one reflow-independent position in a book (chapter,
@@ -96,87 +86,22 @@ function parseSorted(raw: string | null): readonly Bookmark[] | null {
  * ```
  */
 export function useBookmarks(options: UseBookmarksOptions): UseBookmarksReturn {
-  const { key } = options;
-  const debounceMs = resolveDebounceMs(options.debounceMs, 250);
-  const storage = options.storage ?? resolveDefaultStorage();
-
-  const storageRef = useRef(storage);
-  storageRef.current = storage;
-  const onErrorRef = useRef(options.onError);
-  onErrorRef.current = options.onError;
-  const report = useCallback(
-    (error: MejiroError) => reportStorageError(onErrorRef.current, error),
-    [],
-  );
-
-  // The list is kept with the key it was read for, so a key change is
-  // re-hydrated in the same render instead of one commit late.
-  const [hydrated, setHydrated] = useState<HydratedValue<readonly Bookmark[]>>(() =>
-    hydrateStorage(storage, key, parseSorted, []),
-  );
-  let bookmarks = hydrated.value;
-
-  // Mirrors the latest list so mutations can derive the next one outside the
-  // state updater — updaters must stay pure (they run twice in StrictMode).
-  const bookmarksRef = useRef(bookmarks);
-  if (hydrated.key !== key) {
-    const next = hydrateStorage(storage, key, parseSorted, []);
-    bookmarks = next.value;
-    bookmarksRef.current = bookmarks;
-    setHydrated(next);
-  }
-
-  // A failed read is reported once, after the render that made it commits.
-  const reportedRef = useRef<HydratedValue<readonly Bookmark[]> | null>(null);
-  useEffect(() => {
-    if (!hydrated.error || reportedRef.current === hydrated) return;
-    reportedRef.current = hydrated;
-    report(hydrated.error);
-  }, [hydrated, report]);
-
-  const applyNext = useCallback(
-    (next: readonly Bookmark[]) => {
-      bookmarksRef.current = next;
-      setHydrated({ key, value: next, error: null });
-    },
-    [key],
-  );
-
-  // Key of the write in flight, so a failure names the slot it targeted.
-  const writeKeyRef = useRef(key);
-  const pendingRef = useRef<ReturnType<typeof createPendingWrite> | null>(null);
-  if (!pendingRef.current) {
-    pendingRef.current = createPendingWrite((cause) =>
-      report(storageWriteError(writeKeyRef.current, cause)),
-    );
-  }
-  const pending = pendingRef.current;
-
-  // Closing the tab mid-debounce must not lose the last mutation.
-  useEffect(() => flushOnPageHide(pending.flush), [pending]);
-
-  // Unmounting or switching book mid-debounce must not lose the last mutation,
-  // so the pending write — which targets the key it was scheduled under — is
-  // flushed on cleanup.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is the trigger — each key change runs the previous cleanup.
-  useEffect(() => pending.flush, [key, pending]);
-
-  const onChangeRef = useRef(options.onBookmarksChange);
-  onChangeRef.current = options.onBookmarksChange;
-
-  const commit = useCallback(
-    (next: readonly Bookmark[]) => {
-      const currentStorage = storageRef.current;
-      if (currentStorage) {
-        pending.schedule(() => {
-          writeKeyRef.current = key;
-          currentStorage.setItem(key, serializeBookmarks(next));
-        }, debounceMs);
-      }
-      onChangeRef.current?.(next);
-    },
-    [key, debounceMs, pending],
-  );
+  const {
+    items: bookmarks,
+    getItems,
+    applyNext,
+    commit,
+    remove,
+    clear,
+  } = usePersistedList<Bookmark>({
+    key: options.key,
+    storage: options.storage,
+    debounceMs: options.debounceMs,
+    parse: parseSorted,
+    serialize: serializeBookmarks,
+    onChange: options.onBookmarksChange,
+    onError: options.onError,
+  });
 
   const add = useCallback<UseBookmarksReturn['add']>(
     (input) => {
@@ -185,30 +110,19 @@ export function useBookmarks(options: UseBookmarksOptions): UseBookmarksReturn {
         id: input.id ?? createBookmarkId(),
         createdAt: input.createdAt ?? Date.now(),
       };
-      const others = bookmarksRef.current.filter((existing) => existing.id !== bookmark.id);
+      const others = getItems().filter((existing) => existing.id !== bookmark.id);
       const next = toSortedBookmarks([...others, bookmark]);
       applyNext(next);
       commit(next);
       return bookmark;
     },
-    [commit, applyNext],
-  );
-
-  const remove = useCallback(
-    (id: string) => {
-      const current = bookmarksRef.current;
-      const next = current.filter((bookmark) => bookmark.id !== id);
-      if (next.length === current.length) return;
-      applyNext(next);
-      commit(next);
-    },
-    [commit, applyNext],
+    [commit, applyNext, getItems],
   );
 
   const update = useCallback(
     (id: string, patch: BookmarkPatch) => {
       let changed = false;
-      const next = bookmarksRef.current.map((bookmark) => {
+      const next = getItems().map((bookmark) => {
         if (bookmark.id !== id) return bookmark;
         changed = true;
         return { ...mergeDefined(bookmark, patch), id };
@@ -218,16 +132,8 @@ export function useBookmarks(options: UseBookmarksOptions): UseBookmarksReturn {
       applyNext(sorted);
       commit(sorted);
     },
-    [commit, applyNext],
+    [commit, applyNext, getItems],
   );
-
-  const clear = useCallback(() => {
-    if (bookmarksRef.current.length === 0) return;
-    applyNext([]);
-    pending.cancel();
-    removeStorage(storageRef.current, key, report);
-    onChangeRef.current?.([]);
-  }, [key, pending, applyNext, report]);
 
   return { bookmarks, add, remove, update, clear };
 }

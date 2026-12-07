@@ -3,7 +3,6 @@ import {
   type Annotation,
   type AnnotationInput,
   type AnnotationPatch,
-  AUTO_TURN_MIN_SECONDS,
   type BinaryInput,
   type Bookmark,
   type BookmarkInput,
@@ -92,13 +91,15 @@ import { MejiroPageSlider } from './MejiroPageSlider.js';
 import { MejiroPageTurn } from './MejiroPageTurn.js';
 import { MejiroScrollView } from './MejiroScrollView.js';
 import { MejiroSearchPanel } from './MejiroSearchPanel.js';
+import { LIVE_SELECTION_SELECTOR } from './MejiroSelectionLayer.js';
 import { MejiroSelectionMenu } from './MejiroSelectionMenu.js';
 import type { EditableSettings, FontChoice } from './MejiroSettingsPanel.js';
-import { MejiroSettingsPanel } from './MejiroSettingsPanel.js';
+import { MejiroSettingsPanel, PADDING_KEYS } from './MejiroSettingsPanel.js';
 import { MejiroSpread, type ReaderAnnotation, type SelectionRect } from './MejiroSpread.js';
 import { MejiroStats } from './MejiroStats.js';
 import { mergeDefined } from './persistence.js';
-import { useAutoTurn } from './useAutoTurn.js';
+import { sameAnchor } from './sameAnchor.js';
+import { resolveIntervalMs, useAutoTurn } from './useAutoTurn.js';
 import { useChapterLayout } from './useChapterLayout.js';
 import type { FetchEpubOptions } from './useEpub.js';
 import { useEpub } from './useEpub.js';
@@ -106,7 +107,14 @@ import { useImageOverlay } from './useImageOverlay.js';
 import { useMejiroBook } from './useMejiroBook.js';
 import { usePageTurn } from './usePageTurn.js';
 import { useReadAloud } from './useReadAloud.js';
-import { type ResolvedSpreadMode, type UseSpreadReturn, useSpread } from './useSpread.js';
+import {
+  type ResolvedSpreadMode,
+  rightPageOfSpread,
+  sideOfPage,
+  spreadOfPage,
+  type UseSpreadReturn,
+  useSpread,
+} from './useSpread.js';
 
 /**
  * Where {@link MejiroReader} places its chapter navigation: the header
@@ -178,12 +186,6 @@ function navigationIndexOfSpread(spreadIndex: number, single: boolean): number {
 /** Layout spread shown at navigation index `index`. */
 function spreadIndexOfNavigation(index: number, single: boolean): number {
   return single ? Math.floor(index / 2) : index;
-}
-
-/** Whether two in-chapter anchors name the same position. */
-function sameAnchor(a: InChapterAnchor | null, b: InChapterAnchor | null): boolean {
-  if (!(a && b)) return a === b;
-  return a.paragraphIndex === b.paragraphIndex && a.charIndex === b.charIndex;
 }
 
 /**
@@ -1293,7 +1295,7 @@ function MejiroReaderInner(
   );
 
   useLayoutEffect(() => {
-    if (floatingChrome && window.matchMedia(COMPACT_VIEWPORT_QUERY).matches) setChromeHidden(true);
+    if (floatingChrome && compactViewport()) setChromeHidden(true);
   }, [floatingChrome]);
 
   useEffect(() => {
@@ -1400,10 +1402,11 @@ function MejiroReaderInner(
     return manuscriptToEpubBook(chapters, { dialect: dialectProp });
   }, [manuscriptSourceKey, dialectProp]);
 
+  const sourceGiven = epubProp !== undefined || manuscriptProp !== undefined;
   const epubCtx = useEpub({
     // `epub` / `manuscript` take precedence: skip the URL fetch when a parsed
     // book (or a synthesized manuscript book) is supplied.
-    url: epubProp !== undefined || manuscriptProp !== undefined ? undefined : epubUrl,
+    url: sourceGiven ? undefined : epubUrl,
     fetchOptions,
     limits,
     fetchEpub: fetchEpubFn,
@@ -1413,7 +1416,6 @@ function MejiroReaderInner(
     },
   });
 
-  const sourceGiven = epubProp !== undefined || manuscriptProp !== undefined;
   const isManuscriptSource = manuscriptProp !== undefined;
   const e = isManuscriptSource ? synthesizedEpub : sourceGiven ? (epubProp ?? null) : epubCtx.epub;
   // Book identity: changes on a swap, not on a manuscript content edit.
@@ -1488,6 +1490,11 @@ function MejiroReaderInner(
     onIndexChange: (index) => indexChangedRef.current(index),
   });
   spreadAnchorRef.current = () => spreadCtx.anchorAt(spreadCtx.index);
+  /** Lifts an anchor inside the open chapter to a reading anchor. */
+  const toReadingAnchor = useCallback(
+    <A extends InChapterAnchor>(anchor: A) => ({ chapterIndex: chapter, ...anchor }),
+    [chapter],
+  );
   const indexOfPageRef = useRef(spreadCtx.indexOfPage);
   indexOfPageRef.current = spreadCtx.indexOfPage;
   const anchorAtRef = useRef(spreadCtx.anchorAt);
@@ -1540,7 +1547,7 @@ function MejiroReaderInner(
     }
     const anchor = anchorAtRef.current(index);
     if (anchor && !sameAnchor(anchor, anchorAtRef.current(prev.index))) {
-      reportAnchor({ chapterIndex: chapter, ...anchor });
+      reportAnchor(toReadingAnchor(anchor));
     }
   };
 
@@ -1753,6 +1760,16 @@ function MejiroReaderInner(
       return true;
     },
   });
+  /** Asks the resolver to open `anchor`; settles at once without one. */
+  const requestAnchor = useCallback(
+    (anchor: ReadingAnchor, report = true): Promise<void> =>
+      anchorResolverRef.current?.request(anchor, anchorTargetRef.current, report) ??
+      Promise.resolve(),
+    [],
+  );
+  /** The in-chapter anchor at the open spread, or null without a layout. */
+  const anchorShown = (): InChapterAnchor | null =>
+    layout ? spreadCtx.anchorAt(spreadCtx.index) : null;
   // The initial position the value props give, applied once.
   const initialRef = useRef<{ anchor: ReadingAnchor | null; spreadIndex: number | null } | null>(
     null,
@@ -1933,7 +1950,7 @@ function MejiroReaderInner(
       direction === 'next'
         ? { chapterIndex: target, paragraphIndex: 0, charIndex: 0 }
         : chapterEndAnchor(neighbour, target);
-    void anchorResolverRef.current?.request(anchor, anchorTargetRef.current, true);
+    void requestAnchor(anchor);
   };
 
   // Set while a selection drag owns the press, so it never becomes a page-turn drag.
@@ -2001,11 +2018,9 @@ function MejiroReaderInner(
 
   /** Pushes the position on screen onto the back stack. */
   const rememberPosition = (): void => {
-    const inCh = layout ? spreadCtx.anchorAt(spreadCtx.index) : null;
+    const inCh = anchorShown();
     if (!inCh) return;
-    const anchors = [...backAnchorsRef.current, { chapterIndex: chapter, ...inCh }].slice(
-      -BACK_STACK_LIMIT,
-    );
+    const anchors = [...backAnchorsRef.current, toReadingAnchor(inCh)].slice(-BACK_STACK_LIMIT);
     backAnchorsRef.current = anchors;
     setBackStack({ book: bookKey, anchors });
   };
@@ -2015,9 +2030,7 @@ function MejiroReaderInner(
   /** Opens `anchor` as a jump the back stack remembers. */
   const jumpTo = (anchor: ReadingAnchor): Promise<void> => {
     rememberPosition();
-    return (
-      anchorResolverRef.current?.request(anchor, anchorTargetRef.current, true) ?? Promise.resolve()
-    );
+    return requestAnchor(anchor);
   };
 
   const goBack = useCallback((): Promise<void> => {
@@ -2027,10 +2040,8 @@ function MejiroReaderInner(
     const rest = anchors.slice(0, -1);
     backAnchorsRef.current = rest;
     setBackStack({ book: bookKeyRef.current, anchors: rest });
-    return (
-      anchorResolverRef.current?.request(anchor, anchorTargetRef.current, true) ?? Promise.resolve()
-    );
-  }, []);
+    return requestAnchor(anchor);
+  }, [requestAnchor]);
 
   /** A chapter switch from the reader's own chapter navigation, remembered for going back. */
   const onChapterNav = (index: number): void => {
@@ -2097,10 +2108,10 @@ function MejiroReaderInner(
   };
 
   const addBookmark = (): void => {
-    const inCh = layout ? spreadCtx.anchorAt(spreadCtx.index) : null;
+    const inCh = anchorShown();
     const source = e?.chapters[chapter];
     if (!(inCh && source && onBookmarkAdd)) return;
-    onBookmarkAdd({ chapterIndex: chapter, ...inCh, excerpt: excerptAt(source, inCh) });
+    onBookmarkAdd({ ...toReadingAnchor(inCh), excerpt: excerptAt(source, inCh) });
   };
 
   const listedAnnotations = useMemo(
@@ -2131,7 +2142,7 @@ function MejiroReaderInner(
     if (menu?.kind !== 'selection' || menu.rect) return;
     const surface = surfaceRef.current;
     if (!surface) return;
-    const live = surface.querySelectorAll('[data-mejiro-selection="live"]');
+    const live = surface.querySelectorAll(LIVE_SELECTION_SELECTOR);
     setMenu({ ...menu, rect: unionRect(live, surface.getBoundingClientRect()) });
   }, [menu]);
 
@@ -2173,8 +2184,8 @@ function MejiroReaderInner(
     return {
       text: source ? textOfRange(source, range) : '',
       range: {
-        start: { chapterIndex: chapter, ...range.start },
-        end: { chapterIndex: chapter, ...range.end },
+        start: toReadingAnchor(range.start),
+        end: toReadingAnchor(range.end),
       },
     };
   };
@@ -2264,11 +2275,7 @@ function MejiroReaderInner(
       });
       const loc = layout?.locateAnchor(segment.start);
       if (loc && indexOfPageRef.current(loc.pageIndex) === indexNowRef.current) return;
-      void anchorResolverRef.current?.request(
-        { chapterIndex, ...segment.start },
-        anchorTargetRef.current,
-        true,
-      );
+      void requestAnchor({ chapterIndex, ...segment.start });
     },
     onEnd: () => {
       const owner = speechRef.current;
@@ -2330,10 +2337,7 @@ function MejiroReaderInner(
   }, [speechAdvance, chapter, layout]);
 
   const autoTurnSeconds = preferences.autoTurnSeconds ?? null;
-  const autoTurnOn =
-    autoTurnSeconds !== null &&
-    Number.isFinite(autoTurnSeconds) &&
-    autoTurnSeconds >= AUTO_TURN_MIN_SECONDS;
+  const autoTurnOn = resolveIntervalMs(autoTurnSeconds) !== null;
   const [pointerPressed, setPointerPressed] = useState(false);
   const [documentHidden, setDocumentHidden] = useState(false);
   useEffect(() => {
@@ -2417,20 +2421,18 @@ function MejiroReaderInner(
       },
       next: readerNext,
       prev: readerPrev,
-      goToChapter: (i: number) => onChapter(i),
+      goToChapter: onChapter,
       getSpreadPosition: () => ({
         chapterIndex: chapter,
         spreadIndex: spreadCtx.spreadIndex,
         spreadCount: spreadCtx.spreadCount,
         pageCount: spreadCtx.pageCount,
       }),
-      goToAnchor: (anchor: ReadingAnchor) =>
-        anchorResolverRef.current?.request(anchor, anchorTargetRef.current, true) ??
-        Promise.resolve(),
+      goToAnchor: (anchor: ReadingAnchor) => requestAnchor(anchor),
       getAnchor: () => {
         if (!layout) return null;
         const inCh = spreadCtx.anchorAt(spreadCtx.index);
-        return inCh ? { chapterIndex: chapter, ...inCh } : null;
+        return inCh ? toReadingAnchor(inCh) : null;
       },
       getVisibleRange: () => {
         if (!layout) return null;
@@ -2438,13 +2440,13 @@ function MejiroReaderInner(
         if (!start) return null;
         const end = spreadCtx.anchorAt(spreadCtx.index + 1) ?? layout.endAnchor() ?? start;
         return {
-          start: { chapterIndex: chapter, ...start },
-          end: { chapterIndex: chapter, ...end },
+          start: toReadingAnchor(start),
+          end: toReadingAnchor(end),
         };
       },
       goBack,
       canGoBack: () => backAnchorsRef.current.length > 0,
-      updateOptions: (patch: BookOptionsPatch) => updateOptions(patch),
+      updateOptions,
       subscribe: <E extends EventName>(event: E, listener: MejiroReaderEventMap[E]) => {
         let set = listenersRef.current.get(event);
         if (!set) {
@@ -2470,6 +2472,8 @@ function MejiroReaderInner(
       layout,
       updateOptions,
       goBack,
+      requestAnchor,
+      toReadingAnchor,
     ],
   );
 
@@ -2477,8 +2481,8 @@ function MejiroReaderInner(
     fontFamily: bookOptions.fontFamily,
     fontSize: bookOptions.fontSize,
     lineSpacing: bookOptions.lineSpacing ?? DEFAULT_BOOK_OPTIONS.lineSpacing,
-    kinsoku: bookOptions.kinsoku ?? 'strict',
-    enableHanging: bookOptions.enableHanging ?? true,
+    kinsoku: bookOptions.kinsoku ?? DEFAULT_BOOK_OPTIONS.kinsoku,
+    enableHanging: bookOptions.enableHanging ?? DEFAULT_BOOK_OPTIONS.enableHanging,
     letterSpacing: bookOptions.letterSpacing ?? DEFAULT_BOOK_OPTIONS.letterSpacing,
     showRuby: bookOptions.showRuby ?? DEFAULT_BOOK_OPTIONS.showRuby,
   };
@@ -2515,7 +2519,7 @@ function MejiroReaderInner(
   // The panel reports the whole padding; only the fields it changed become edits.
   const onPanelPaddingChange = (next: PagePadding): void => {
     const patch: Partial<PagePadding> = {};
-    for (const key of ['paddingX', 'paddingY', 'paddingBottom'] as const) {
+    for (const [key] of PADDING_KEYS) {
       if (next[key] !== pagePadding[key]) patch[key] = next[key];
     }
     if (Object.keys(patch).length > 0) updatePagePadding(patch);
@@ -2697,12 +2701,9 @@ function MejiroReaderInner(
     if (!pageFurniture) return undefined;
     const l = layoutCtx.layout;
     if (!l || pageIndex >= pageCount) return blankFurniture(pageFurniture);
-    const side = pageIndex % 2 === 0 ? 'right' : 'left';
-    const start = l.anchorAt(Math.floor(pageIndex / 2), { side });
+    const start = l.anchorAt(spreadOfPage(pageIndex), { side: sideOfPage(pageIndex) });
     const percent =
-      readingProgress && start
-        ? readingProgress.fractionAt({ chapterIndex: chapter, ...start }) * 100
-        : null;
+      readingProgress && start ? readingProgress.fractionAt(toReadingAnchor(start)) * 100 : null;
     return resolvePageFurniture(pageFurniture, {
       bookTitle: e?.title ?? '',
       chapterTitle: runningTitleLeft,
@@ -2716,18 +2717,19 @@ function MejiroReaderInner(
 
   /** Running heads and furniture of layout spread `spreadIndex`. */
   const spreadPageProps = (spreadIndex: number, pageCount: number) => {
-    const showLeft = spreadIndex * 2 + 2 <= pageCount;
+    const rightPage = rightPageOfSpread(spreadIndex);
+    const showLeft = rightPage + 2 <= pageCount;
     return {
       rightHeader: {
         title: runningTitleRight,
-        pageNumber: pageNumberFor(pageNumbers, spreadIndex * 2),
+        pageNumber: pageNumberFor(pageNumbers, rightPage),
       },
       leftHeader: {
         title: runningTitleLeft,
-        pageNumber: showLeft ? pageNumberFor(pageNumbers, spreadIndex * 2 + 1) : null,
+        pageNumber: showLeft ? pageNumberFor(pageNumbers, rightPage + 1) : null,
       },
-      rightFurniture: furnitureOf(spreadIndex * 2, pageCount),
-      leftFurniture: furnitureOf(spreadIndex * 2 + 1, pageCount),
+      rightFurniture: furnitureOf(rightPage, pageCount),
+      leftFurniture: furnitureOf(rightPage + 1, pageCount),
     };
   };
 
@@ -2759,8 +2761,7 @@ function MejiroReaderInner(
   const flight = pageTurn.turn ? flightRef.current : null;
 
   // Read only when the slider shows it: an anchor read re-breaks a layout an option change left stale.
-  const shownAnchor =
-    showPageSlider && readingProgress && layout ? spreadCtx.anchorAt(spreadCtx.index) : null;
+  const shownAnchor = showPageSlider && readingProgress ? anchorShown() : null;
   const sliderFraction = readingProgress
     ? readingProgress.fractionAt({
         chapterIndex: chapter,
@@ -2774,16 +2775,15 @@ function MejiroReaderInner(
     spreadCtx.count > 0
       ? `${sliderPercent}　${spreadCtx.index + 1} / ${spreadCtx.count}`
       : sliderPercent;
-  const commitSliderFraction = useCallback((fraction: number) => {
-    const progress = readingProgressRef.current;
-    if (!progress) return;
-    rememberPositionRef.current();
-    void anchorResolverRef.current?.request(
-      progress.anchorAt(fraction),
-      anchorTargetRef.current,
-      true,
-    );
-  }, []);
+  const commitSliderFraction = useCallback(
+    (fraction: number) => {
+      const progress = readingProgressRef.current;
+      if (!progress) return;
+      rememberPositionRef.current();
+      void requestAnchor(progress.anchorAt(fraction));
+    },
+    [requestAnchor],
+  );
 
   const currentSpread = spreadCtx.spreadIndex;
   const pageIndicator = showPageIndicator ? (

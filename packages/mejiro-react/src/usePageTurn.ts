@@ -23,6 +23,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { OVERLAY_SELECTOR } from './MejiroImagePlaceholder.js';
 
 /** Options for {@link usePageTurn}. */
 export interface UsePageTurnOptions {
@@ -106,8 +107,6 @@ export interface UsePageTurnReturn {
    */
   cancel: () => void;
 }
-
-const OVERLAY_SELECTOR = '.mejiro-reader-image-overlay';
 
 /** The parts of a pointer event the turn reads. */
 interface TurnPointer {
@@ -281,8 +280,6 @@ function createTurnController(host: TurnHost): TurnController {
   function finishInFlight(): void {
     const f = flight;
     if (!f) return;
-    if (f.frame !== null) cancelAnimationFrame(f.frame);
-    f.frame = null;
     if (f.phase === 'dragging') {
       releasePress();
       f.committed = false;
@@ -372,7 +369,7 @@ function createTurnController(host: TurnHost): TurnController {
         return;
       }
       const f = flight;
-      if (!f || f.phase !== 'dragging') return;
+      if (f?.phase !== 'dragging') return;
       const travel = (e.clientX - p.originX) * screenSign(f.direction, f.pageProgressionDirection);
       f.progress = turnProgressOfDrag({ travel, layerWidth: f.layerWidth });
       draw(f);
@@ -394,7 +391,7 @@ function createTurnController(host: TurnHost): TurnController {
       suppressClick = true;
       release(p.target, p.pointerId);
       const f = flight;
-      if (!f || f.phase !== 'dragging') return;
+      if (f?.phase !== 'dragging') return;
       const now = performance.now();
       tracker.add(now, e.clientX);
       const sign = screenSign(f.direction, f.pageProgressionDirection);

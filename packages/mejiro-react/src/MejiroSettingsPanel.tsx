@@ -7,6 +7,7 @@ import type {
   PageTurnEffect,
   PaperTexture,
 } from '@libraz/mejiro';
+import { DEFAULT_LINE_SPACING } from '@libraz/mejiro';
 import { normalizeFontFamily } from '@libraz/mejiro/browser';
 import {
   type ComponentPropsWithoutRef,
@@ -41,7 +42,7 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const PADDING_MAX = 200;
 const LETTER_SPACING_MAX = 0.5;
 const AUTO_TURN_CHOICES = [5, 10, 15, 20, 30, 45, 60] as const;
-const PADDING_KEYS = [
+export const PADDING_KEYS = [
   ['paddingX', 'settingsMarginX'],
   ['paddingY', 'settingsMarginY'],
   ['paddingBottom', 'settingsMarginBottom'],
@@ -194,6 +195,10 @@ export const MejiroSettingsPanel = forwardRef<HTMLDivElement, MejiroSettingsPane
     // Per-instance ids keep label associations valid when two panels share a page.
     const uid = useId();
     const patch = (next: Partial<EditableSettings>) => onSettingsChange({ ...settings, ...next });
+    const stepFontSize = (delta: number) =>
+      patch({
+        fontSize: clampNumber(settings.fontSize + delta, minFontSize, maxFontSize, minFontSize),
+      });
 
     const prefs = preferences ?? {};
     const patchPrefs = (next: MejiroReaderPreferences) =>
@@ -273,16 +278,7 @@ export const MejiroSettingsPanel = forwardRef<HTMLDivElement, MejiroSettingsPane
                   type="button"
                   className="mejiro-reader-btn mejiro-reader-btn--icon"
                   aria-label={messages.settingsSizeDown}
-                  onClick={() =>
-                    patch({
-                      fontSize: clampNumber(
-                        settings.fontSize - 1,
-                        minFontSize,
-                        maxFontSize,
-                        minFontSize,
-                      ),
-                    })
-                  }
+                  onClick={() => stepFontSize(-1)}
                 >
                   A−
                 </button>
@@ -297,16 +293,7 @@ export const MejiroSettingsPanel = forwardRef<HTMLDivElement, MejiroSettingsPane
                   type="button"
                   className="mejiro-reader-btn mejiro-reader-btn--icon"
                   aria-label={messages.settingsSizeUp}
-                  onClick={() =>
-                    patch({
-                      fontSize: clampNumber(
-                        settings.fontSize + 1,
-                        minFontSize,
-                        maxFontSize,
-                        minFontSize,
-                      ),
-                    })
-                  }
+                  onClick={() => stepFontSize(1)}
                 >
                   A+
                 </button>
@@ -347,7 +334,7 @@ export const MejiroSettingsPanel = forwardRef<HTMLDivElement, MejiroSettingsPane
                 <CommittedNumberInput
                   id={`${uid}-line-spacing`}
                   className="mejiro-reader-control--wide"
-                  value={settings.lineSpacing ?? 1.8}
+                  value={settings.lineSpacing ?? DEFAULT_LINE_SPACING}
                   min={1.0}
                   max={3.0}
                   step={0.1}

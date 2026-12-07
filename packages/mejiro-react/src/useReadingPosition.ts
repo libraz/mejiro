@@ -8,6 +8,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   createPendingWrite,
+  DEFAULT_PERSIST_DEBOUNCE_MS,
   flushOnPageHide,
   type HydratedValue,
   hydrateStorage,
@@ -89,7 +90,7 @@ export interface UseReadingPositionReturn {
  */
 export function useReadingPosition(options: UseReadingPositionOptions): UseReadingPositionReturn {
   const { key } = options;
-  const debounceMs = resolveDebounceMs(options.debounceMs, 250);
+  const debounceMs = resolveDebounceMs(options.debounceMs, DEFAULT_PERSIST_DEBOUNCE_MS);
   const storage = options.storage ?? resolveDefaultStorage();
 
   const storageRef = useRef(storage);

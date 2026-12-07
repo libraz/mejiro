@@ -1,6 +1,7 @@
 import type { EpubBook } from '@libraz/mejiro/epub';
 import { type ComponentPropsWithoutRef, forwardRef, type ReactNode, type Ref } from 'react';
-import { formatMessage, useI18n } from './i18n.js';
+import { chapterTitleOr, useI18n } from './i18n.js';
+import { joinClass } from './joinClass.js';
 
 /**
  * Layout of {@link MejiroChapterNav}: `'select'` is a compact dropdown,
@@ -44,9 +45,7 @@ export const MejiroChapterNav = forwardRef<HTMLElement, MejiroChapterNavProps>(
           aria-label={messages.tocTitle}
           {...rest}
           ref={ref}
-          className={
-            className ? `mejiro-reader-chapter-panel ${className}` : 'mejiro-reader-chapter-panel'
-          }
+          className={joinClass('mejiro-reader-chapter-panel', className)}
         >
           <div className="mejiro-reader-chapter-panel-head">
             <span className="mejiro-reader-chapter-panel-kicker">{messages.tocTitle}</span>
@@ -55,7 +54,7 @@ export const MejiroChapterNav = forwardRef<HTMLElement, MejiroChapterNavProps>(
           </div>
           <ol className="mejiro-reader-chapter-list">
             {epub.chapters.map((ch, i) => {
-              const title = ch.title ?? formatMessage(messages.chapterN, { n: i + 1 });
+              const title = chapterTitleOr(ch.title, i, messages);
               const preview = ch.paragraphs.find((p) => !p.headingLevel && p.text.trim())?.text;
               // Keyed by paragraph index: heading text can repeat within a chapter.
               const headings = ch.paragraphs
@@ -105,15 +104,13 @@ export const MejiroChapterNav = forwardRef<HTMLElement, MejiroChapterNavProps>(
       <div
         {...rest}
         ref={ref as Ref<HTMLDivElement>}
-        className={
-          className ? `mejiro-reader-chapter-nav ${className}` : 'mejiro-reader-chapter-nav'
-        }
+        className={joinClass('mejiro-reader-chapter-nav', className)}
       >
         <select value={chapterIndex} onChange={(e) => onChapterIndexChange(Number(e.target.value))}>
           {epub.chapters.map((ch, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: chapter titles are not guaranteed unique
             <option key={i} value={i}>
-              {ch.title ?? formatMessage(messages.chapterN, { n: i + 1 })}
+              {chapterTitleOr(ch.title, i, messages)}
             </option>
           ))}
         </select>

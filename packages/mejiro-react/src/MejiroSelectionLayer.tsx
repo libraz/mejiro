@@ -4,7 +4,12 @@ import {
   forwardRef,
   type ReactNode,
 } from 'react';
+import { joinClass } from './joinClass.js';
 import type { SelectionRect } from './MejiroSpread.js';
+
+const LIVE_SELECTION = 'live';
+/** Selector of the rectangles of the selection being made. */
+export const LIVE_SELECTION_SELECTOR = `[data-mejiro-selection="${LIVE_SELECTION}"]`;
 
 /** Props for {@link MejiroSelectionLayer}; other `div` attributes go to the root element. */
 export interface MejiroSelectionLayerProps extends ComponentPropsWithoutRef<'div'> {
@@ -43,9 +48,7 @@ export const MejiroSelectionLayer = forwardRef<HTMLDivElement, MejiroSelectionLa
     { rects, side, className, style, rectClassName, rectStyle, ...rest },
     ref,
   ): ReactNode {
-    const wrapperClass = className
-      ? `mejiro-selection-layer ${className}`
-      : 'mejiro-selection-layer';
+    const wrapperClass = joinClass('mejiro-selection-layer', className);
     const rectClass = rectClassName ?? 'mejiro-selection-rect';
     return (
       <div
@@ -68,7 +71,7 @@ export const MejiroSelectionLayer = forwardRef<HTMLDivElement, MejiroSelectionLa
               // biome-ignore lint/suspicious/noArrayIndexKey: selection rects have no stable identity
               key={i}
               className={rectClass}
-              data-mejiro-selection={r.live ? 'live' : undefined}
+              data-mejiro-selection={r.live ? LIVE_SELECTION : undefined}
               style={{
                 position: 'absolute',
                 width: r.width,

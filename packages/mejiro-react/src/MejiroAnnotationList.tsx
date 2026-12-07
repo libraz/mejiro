@@ -2,7 +2,8 @@ import { type Annotation, DEFAULT_HIGHLIGHT_COLORS, toSortedAnnotations } from '
 import { textOfRange } from '@libraz/mejiro/book';
 import type { EpubBook } from '@libraz/mejiro/epub';
 import { type ComponentPropsWithoutRef, forwardRef, type ReactNode, useMemo } from 'react';
-import { formatMessage, useI18n } from './i18n.js';
+import { chapterTitleOr, useI18n } from './i18n.js';
+import { joinClass } from './joinClass.js';
 
 /** Length of the highlighted-text excerpt, in code points. */
 const EXCERPT_LENGTH = 40;
@@ -39,19 +40,14 @@ export const MejiroAnnotationList = forwardRef<HTMLDivElement, MejiroAnnotationL
                 .slice(0, EXCERPT_LENGTH)
                 .join('')
             : '';
-          const title =
-            chapter?.title ?? formatMessage(messages.chapterN, { n: annotation.chapterIndex + 1 });
+          const title = chapterTitleOr(chapter?.title, annotation.chapterIndex, messages);
           return { annotation, title, excerpt };
         }),
       [annotations, epub, messages],
     );
 
     return (
-      <div
-        {...rest}
-        ref={ref}
-        className={className ? `mejiro-reader-list ${className}` : 'mejiro-reader-list'}
-      >
+      <div {...rest} ref={ref} className={joinClass('mejiro-reader-list', className)}>
         {rows.length === 0 ? (
           <div className="mejiro-reader-list-empty" role="status">
             {messages.annotationsEmpty}

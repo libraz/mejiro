@@ -6,7 +6,7 @@ import type {
 } from '@libraz/mejiro/book';
 import type { ManuscriptDialect } from '@libraz/mejiro/epub';
 import { type MutableRefObject, type RefObject, useMemo, useRef } from 'react';
-import { resolveDebounceMs } from './persistence.js';
+import { DEFAULT_RESIZE_DEBOUNCE_MS, resolveDebounceMs } from './persistence.js';
 import type { ChapterLayoutRecomputeOptions } from './useChapterLayout.js';
 import { type SurfaceLayoutSource, useSurfaceLayout } from './useSurfaceLayout.js';
 
@@ -140,6 +140,6 @@ export function useManuscriptLayout(
   return useSurfaceLayout(source, surface, {
     ...options,
     enableResize: options.enableResize ?? true,
-    resizeDebounceMs: resolveDebounceMs(options.resizeDebounceMs, 120),
+    resizeDebounceMs: resolveDebounceMs(options.resizeDebounceMs, DEFAULT_RESIZE_DEBOUNCE_MS),
   });
 }

@@ -22,7 +22,7 @@ export interface UseAutoTurnReturn {
 }
 
 /** Interval in milliseconds, or `null` when auto turn is off. */
-function resolveIntervalMs(seconds: number | null | undefined): number | null {
+export function resolveIntervalMs(seconds: number | null | undefined): number | null {
   if (
     seconds === undefined ||
     seconds === null ||

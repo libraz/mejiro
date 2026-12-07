@@ -7,7 +7,8 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { formatMessage, type MejiroMessages, useI18n } from './i18n.js';
+import { chapterTitleOr, formatMessage, type MejiroMessages, useI18n } from './i18n.js';
+import { joinClass } from './joinClass.js';
 
 /**
  * Props for {@link MejiroToc}; other `nav` attributes go to the root element,
@@ -37,7 +38,7 @@ interface ChapterEntry {
 
 function buildEntries(epub: EpubBook, messages: MejiroMessages): ChapterEntry[] {
   return epub.chapters.map((ch, i) => {
-    const title = ch.title ?? formatMessage(messages.chapterN, { n: i + 1 });
+    const title = chapterTitleOr(ch.title, i, messages);
     const headings = ch.paragraphs.flatMap((p, paragraph) => {
       const text = p.text.trim();
       return p.headingLevel && text && text !== title ? [{ paragraph, text }] : [];
@@ -84,7 +85,7 @@ export const MejiroToc = forwardRef<HTMLElement, MejiroTocProps>(function Mejiro
       aria-label={resolvedTitle}
       {...rest}
       ref={ref}
-      className={className ? `mejiro-toc ${className}` : 'mejiro-toc'}
+      className={joinClass('mejiro-toc', className)}
     >
       <header className="mejiro-toc-header">
         <span className="mejiro-toc-title">{resolvedTitle}</span>

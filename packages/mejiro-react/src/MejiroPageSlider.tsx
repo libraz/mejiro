@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { useI18n } from './i18n.js';
+import { joinClass } from './joinClass.js';
 
 const SLIDER_STEPS = 1000;
 
@@ -53,26 +54,23 @@ export const MejiroPageSlider = forwardRef<HTMLDivElement, MejiroPageSliderProps
     const shownFraction = dragValue === null ? safe : dragValue / SLIDER_STEPS;
     const text = typeof label === 'function' ? label(shownFraction) : label;
 
+    const commitRef = useRef(onFractionCommit);
+    commitRef.current = onFractionCommit;
+
     // React maps onChange to the input event; the commit needs the native change event.
     useEffect(() => {
       const input = inputRef.current;
       if (!input) return;
       const commit = () => {
         setDragValue(null);
-        onFractionCommit(Number(input.value) / SLIDER_STEPS);
+        commitRef.current(Number(input.value) / SLIDER_STEPS);
       };
       input.addEventListener('change', commit);
       return () => input.removeEventListener('change', commit);
-    }, [onFractionCommit]);
+    }, []);
 
     return (
-      <div
-        {...rest}
-        ref={ref}
-        className={
-          className ? `mejiro-reader-page-slider ${className}` : 'mejiro-reader-page-slider'
-        }
-      >
+      <div {...rest} ref={ref} className={joinClass('mejiro-reader-page-slider', className)}>
         <input
           ref={inputRef}
           type="range"

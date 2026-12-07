@@ -6,6 +6,7 @@ import {
   type RefAttributes,
 } from 'react';
 import { useI18n } from './i18n.js';
+import { joinClass } from './joinClass.js';
 import type { VolumeInfo } from './useLibrary.js';
 
 /**
@@ -38,7 +39,7 @@ export const MejiroShelf = forwardRef(function MejiroShelf<T = unknown>(
       aria-label={resolvedTitle}
       {...rest}
       ref={ref}
-      className={className ? `mejiro-shelf ${className}` : 'mejiro-shelf'}
+      className={joinClass('mejiro-shelf', className)}
     >
       <header className="mejiro-shelf-header">
         <span className="mejiro-shelf-title">{resolvedTitle}</span>

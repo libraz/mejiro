@@ -124,6 +124,12 @@ export function uniqueChapterId(existing: readonly { id?: string }[]): string {
   return `chapter-${stamp}-${n}`;
 }
 
+/** Default debounce (ms) of the storage-backed hooks' writes. */
+export const DEFAULT_PERSIST_DEBOUNCE_MS = 250;
+
+/** Default debounce (ms) of the layout hooks' resize-driven reflow. */
+export const DEFAULT_RESIZE_DEBOUNCE_MS = 120;
+
 /** Returns `value` when it is a finite delay of at least 0 ms, otherwise `fallback`. */
 export function resolveDebounceMs(value: number | undefined, fallback: number): number {
   return value !== undefined && Number.isFinite(value) && value >= 0 ? value : fallback;

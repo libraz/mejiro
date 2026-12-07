@@ -1,6 +1,7 @@
 import { MejiroError } from '@libraz/mejiro';
 import type { SpeechSegment } from '@libraz/mejiro/book';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { reportStorageError } from './persistence.js';
 
 /** Options for {@link useReadAloud}. */
 export interface UseReadAloudOptions {
@@ -85,13 +86,6 @@ function clampRate(rate: number | undefined): number {
   return Math.min(MAX_RATE, Math.max(MIN_RATE, rate));
 }
 
-/** Hands `error` to `onError`, or to `console.warn` when the host passed no handler. */
-function report(onError: ((error: MejiroError) => void) | undefined, error: MejiroError): void {
-  if (onError) onError(error);
-  // biome-ignore lint/suspicious/noConsole: the documented default of onError
-  else console.warn(error);
-}
-
 function normalizeLang(lang: string): string {
   return lang.replace(/_/gu, '-').toLowerCase();
 }
@@ -136,7 +130,7 @@ function createReadAloudController(host: ReadAloudHost): ReadAloudController {
     generation++;
     synth?.cancel();
     finish();
-    report(onError, error);
+    reportStorageError(onError, error);
   }
 
   function speakAt(position: number): void {
@@ -205,12 +199,11 @@ function createReadAloudController(host: ReadAloudHost): ReadAloudController {
       clearTimer();
       if (state.speaking) synth?.cancel();
       synth = null;
-      segments = [];
-      publish({ speaking: false, paused: false });
+      finish();
     },
     speak(next) {
       if (!synth) {
-        report(
+        reportStorageError(
           host.settings().onError,
           new MejiroError('environment-unsupported', 'Speech synthesis is not available'),
         );
@@ -288,13 +281,13 @@ export function useReadAloud(options: UseReadAloudOptions = {}): UseReadAloudRet
     };
   }, [controller]);
 
-  const speak = useCallback(
-    (segments: readonly SpeechSegment[]) => controller.speak(segments),
-    [controller],
-  );
-  const pause = useCallback(() => controller.pause(), [controller]);
-  const resume = useCallback(() => controller.resume(), [controller]);
-  const stop = useCallback(() => controller.stop(), [controller]);
-
-  return { supported, speaking: state.speaking, paused: state.paused, speak, pause, resume, stop };
+  return {
+    supported,
+    speaking: state.speaking,
+    paused: state.paused,
+    speak: controller.speak,
+    pause: controller.pause,
+    resume: controller.resume,
+    stop: controller.stop,
+  };
 }

@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { joinClass } from './joinClass.js';
 
 /**
  * Props for {@link MejiroNotationHighlighter}; other `textarea` attributes,
@@ -107,7 +108,7 @@ export const MejiroNotationHighlighter = forwardRef<
       <textarea
         {...rest}
         ref={textareaRef}
-        className={`mejiro-notation-textarea${className ? ` ${className}` : ''}`}
+        className={joinClass('mejiro-notation-textarea', className)}
         style={style}
         value={isComposing ? composingValue : value}
         onChange={(event: ChangeEvent<HTMLTextAreaElement>) => {

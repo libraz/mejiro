@@ -14,11 +14,13 @@ import {
   useMemo,
   useRef,
 } from 'react';
+import { joinClass } from './joinClass.js';
 import { MejiroImagePlaceholder } from './MejiroImagePlaceholder.js';
 import { MejiroPageView } from './MejiroPageView.js';
 import { MejiroSelectionLayer } from './MejiroSelectionLayer.js';
 import type { SelectionRect } from './MejiroSpread.js';
 import { type MultiImageItem, overlayPageSide } from './useImageOverlay.js';
+import { sideOfPage } from './useSpread.js';
 
 // Shared default, so an omitted `images` never re-reads the pages.
 const NO_IMAGES: readonly MultiImageItem[] = [];
@@ -97,9 +99,7 @@ const ScrollPage = memo(function ScrollPage({
             className="mejiro-reader-page-content"
             style={contentStyle}
           />
-          {rects && (
-            <MejiroSelectionLayer rects={rects} side={index % 2 === 0 ? 'right' : 'left'} />
-          )}
+          {rects && <MejiroSelectionLayer rects={rects} side={sideOfPage(index)} />}
         </div>
       </div>
       {overlays.map((item) => (
@@ -352,11 +352,7 @@ export const MejiroScrollView = forwardRef<HTMLDivElement, MejiroScrollViewProps
     }, [scrollToPage, pageCount]);
 
     return (
-      <div
-        {...rest}
-        ref={setContainer}
-        className={className ? `mejiro-reader-scroll ${className}` : 'mejiro-reader-scroll'}
-      >
+      <div {...rest} ref={setContainer} className={joinClass('mejiro-reader-scroll', className)}>
         <div
           className="mejiro-reader-scroll-track"
           style={{ display: 'flex', flexDirection: 'column', gap: pageGap }}

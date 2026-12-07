@@ -11,7 +11,12 @@ import {
 } from '@libraz/mejiro/epub';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toError } from './errors.js';
-import { mergeDefined, resolveDebounceMs, uniqueChapterId } from './persistence.js';
+import {
+  DEFAULT_PERSIST_DEBOUNCE_MS,
+  mergeDefined,
+  resolveDebounceMs,
+  uniqueChapterId,
+} from './persistence.js';
 import { useRequestToken } from './useRequestToken.js';
 
 /** Options for {@link useEpubProject}. */
@@ -210,7 +215,7 @@ export function useEpubProject(options: UseEpubProjectOptions = {}): UseEpubProj
     const token = previewRequest.begin();
     const controller = new AbortController();
     setPreviewing(true);
-    const delayMs = resolveDebounceMs(options.debounceMs, 250);
+    const delayMs = resolveDebounceMs(options.debounceMs, DEFAULT_PERSIST_DEBOUNCE_MS);
     const timer = setTimeout(() => {
       void (async () => {
         try {

@@ -6,6 +6,7 @@ import {
   type ReactNode,
   useCallback,
 } from 'react';
+import { joinClass } from './joinClass.js';
 import type { PageTurnState } from './usePageTurn.js';
 
 /** Props for {@link MejiroPageTurn}; other `div` attributes, the turn handlers among them, go to the root. */
@@ -74,7 +75,7 @@ export const MejiroPageTurn = forwardRef<HTMLDivElement, MejiroPageTurnProps>(
       <div
         {...rest}
         ref={setRoot}
-        className={className ? `mejiro-turn ${className}` : 'mejiro-turn'}
+        className={joinClass('mejiro-turn', className)}
         data-mejiro-turn-effect={effect}
         data-mejiro-turn-phase={turn?.phase ?? 'idle'}
         data-mejiro-turn-direction={turn?.direction}

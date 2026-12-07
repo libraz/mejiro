@@ -1,5 +1,6 @@
 import {
   enMessages,
+  formatMessage,
   type MejiroLocale,
   type MejiroMessages,
   messageCatalogs,
@@ -9,6 +10,15 @@ import { createContext, type ReactNode, useContext, useMemo } from 'react';
 
 export { enMessages, formatMessage, jaMessages, resolveMessages } from '@libraz/mejiro';
 export type { MejiroLocale, MejiroMessages };
+
+/** A chapter's title, or the catalog's numbered fallback for the chapter at zero-based `index`. */
+export function chapterTitleOr(
+  title: string | null | undefined,
+  index: number,
+  messages: MejiroMessages,
+): string {
+  return title ?? formatMessage(messages.chapterN, { n: index + 1 });
+}
 
 const I18nContext = createContext<MejiroMessages>(enMessages);
 

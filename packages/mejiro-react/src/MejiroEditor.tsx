@@ -12,7 +12,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { markBookIdentity } from './bookIdentity.js';
 import { fetchEpubBytes, readEpubFile, toError, withErrorReporting } from './errors.js';
-import { formatMessage, useI18n } from './i18n.js';
+import { chapterTitleOr, formatMessage, useI18n } from './i18n.js';
 import { MejiroDropZone } from './MejiroDropZone.js';
 import type { ManuscriptPreviewProps } from './MejiroManuscriptEditor.js';
 import { MejiroReader, type MejiroReaderHandle } from './MejiroReader.js';
@@ -578,7 +578,7 @@ export function MejiroEditor({
                         }
                         onClick={() => selectParagraph(ci, block.id)}
                       >
-                        <span>{ch.title ?? formatMessage(messages.chapterN, { n: ci + 1 })}</span>
+                        <span>{chapterTitleOr(ch.title, ci, messages)}</span>
                         <strong>{block.text.slice(0, 42)}</strong>
                       </button>
                     )),

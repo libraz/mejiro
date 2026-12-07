@@ -41,9 +41,11 @@ import {
   useRef,
 } from 'react';
 import { useI18n } from './i18n.js';
-import { MejiroImagePlaceholder } from './MejiroImagePlaceholder.js';
+import { joinClass } from './joinClass.js';
+import { MejiroImagePlaceholder, OVERLAY_SELECTOR } from './MejiroImagePlaceholder.js';
 import { MejiroPageView } from './MejiroPageView.js';
 import { MejiroSelectionLayer } from './MejiroSelectionLayer.js';
+import { sameAnchor } from './sameAnchor.js';
 import { type MultiImageItem, overlayPageSide } from './useImageOverlay.js';
 import type { ResolvedSpreadMode } from './useSpread.js';
 
@@ -237,11 +239,16 @@ export interface MejiroSpreadProps extends ComponentPropsWithoutRef<'div'> {
   onSurfaceTap?: () => void;
 }
 
-const OVERLAY_SELECTOR = '.mejiro-reader-image-overlay';
 const CONTENT_SELECTOR = '.mejiro-reader-page-content';
 const HANDLE_SELECTOR = '.mejiro-selection-handle';
 /** Controls of their own that a selectable press must not start a selection on. */
+/** Controls a tap on the page must leave to their own handlers. */
+const INTERACTIVE_SELECTOR = `button, a, ${OVERLAY_SELECTOR}`;
 const FOREIGN_SELECTOR = `a, button:not(.mejiro-reader-nav-zone), ${OVERLAY_SELECTOR}`;
+/** Least horizontal travel of a press that counts as a swipe, in CSS pixels. */
+const SWIPE_MIN_PX = 40;
+/** How much longer than it is tall a swipe must be. */
+const SWIPE_AXIS_RATIO = 1.4;
 /** Side of a selection handle's square hit area, in CSS pixels. */
 const HANDLE_HIT_PX = 44;
 
@@ -270,10 +277,6 @@ function spreadPointAt(
     point: { x: isRight ? offsetX : offsetX - rect.width, y: y - rect.top },
     side: isRight ? 'right' : 'left',
   };
-}
-
-function sameAnchor(a: InChapterAnchor, b: InChapterAnchor): boolean {
-  return a.paragraphIndex === b.paragraphIndex && a.charIndex === b.charIndex;
 }
 
 /** A selection drag in progress; `fixed` stays put while the `moving` end follows the pointer. */
@@ -393,7 +396,7 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
   const zones = resolveTapZones(tapZones, pageProgressionDirection);
   const selectionEnabled = interactive && anchorAtCoord != null && onSelectionChange != null;
   const selectable = selectionEnabled && selectionTrigger === 'long-press';
-  const gestureRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  const gestureRef = useRef<{ x: number; y: number } | null>(null);
   // Set when a press ends as a swipe, so the click that press produces is not a second turn.
   const swipedRef = useRef(false);
   // Set when a press ends as a selection or moves too far to be a tap; its click is dropped.
@@ -406,8 +409,6 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
   const gestureEnabled =
     interactive &&
     (onSwipe != null || onSurfaceTap != null || centerTurns || onHighlightSelect != null);
-  const SWIPE_THRESHOLD = 40;
-  const TAP_MOVE_THRESHOLD = 8;
 
   function longPress(): LongPress {
     longPressRef.current ??= createLongPress(() => fireRef.current());
@@ -461,16 +462,14 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
   }
 
   function handleGesturePointerDown(e: ReactPointerEvent<HTMLDivElement>): void {
-    if (!gestureEnabled) return;
     swipedRef.current = false;
     if (!isPrimaryPointerPress(e)) return;
     // A press on an overlay drags, resizes or removes it; it is never a page turn.
     if ((e.target as HTMLElement | null)?.closest(OVERLAY_SELECTOR)) return;
-    gestureRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+    gestureRef.current = { x: e.clientX, y: e.clientY };
   }
 
   function handleGesturePointerUp(e: ReactPointerEvent<HTMLDivElement>): void {
-    if (!gestureEnabled) return;
     const start = gestureRef.current;
     gestureRef.current = null;
     if (!start) return;
@@ -478,17 +477,17 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
     const dy = e.clientY - start.y;
     const ax = Math.abs(dx);
     const ay = Math.abs(dy);
-    if (ax >= SWIPE_THRESHOLD && ax >= ay * 1.4) {
+    if (ax >= SWIPE_MIN_PX && ax >= ay * SWIPE_AXIS_RATIO) {
       swipedRef.current = true;
       onSwipe?.(turnDirectionOfDrag(dx, pageProgressionDirection));
       return;
     }
     // A selectable spread resolves taps from the click, by position.
-    if (!selectable && ax < TAP_MOVE_THRESHOLD && ay < TAP_MOVE_THRESHOLD) {
+    if (!selectable && ax < AXIS_SLOP_PX && ay < AXIS_SLOP_PX) {
       // Only treat as surface tap if the press landed on a neutral zone
       // (the spread or pages themselves, not the buttons / overlays).
       const target = e.target as HTMLElement | null;
-      if (target?.closest(`button, a, ${OVERLAY_SELECTOR}`)) return;
+      if (target?.closest(INTERACTIVE_SELECTOR)) return;
       tapAt(e.currentTarget, e.clientX, e.clientY, false);
     }
   }
@@ -505,7 +504,7 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
 
   function handleSelectableClick(e: ReactMouseEvent<HTMLDivElement>): void {
     // A zone button reached from the keyboard runs its own action.
-    if ((e.target as HTMLElement | null)?.closest(`button, a, ${OVERLAY_SELECTOR}`)) return;
+    if ((e.target as HTMLElement | null)?.closest(INTERACTIVE_SELECTOR)) return;
     tapAt(e.currentTarget, e.clientX, e.clientY, true);
   }
 
@@ -563,7 +562,7 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
   }
 
   function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>): void {
-    if (!selectionEnabled || selectionRef.current) return;
+    if (selectionRef.current) return;
     const target = e.target as HTMLElement | null;
     const handle = target?.closest<HTMLElement>(HANDLE_SELECTOR);
     if (handle) {
@@ -797,7 +796,7 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
       {...rest}
       {...(interactive ? {} : { 'aria-hidden': true, inert: true })}
       ref={ref}
-      className={className ? `mejiro-reader-book ${className}` : 'mejiro-reader-book'}
+      className={joinClass('mejiro-reader-book', className)}
     >
       {/* biome-ignore lint/a11y/noStaticElementInteractions: routes a tap on the text to its tap zone; the zone buttons serve the keyboard */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: see above */}

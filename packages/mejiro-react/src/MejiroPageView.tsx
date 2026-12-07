@@ -7,6 +7,7 @@ import {
   forwardRef,
   type ReactNode,
 } from 'react';
+import { joinClass } from './joinClass.js';
 import { MejiroPage } from './MejiroPage.js';
 import { renderSegment } from './renderInlineNode.js';
 
@@ -81,7 +82,7 @@ export const MejiroPageView = forwardRef<HTMLDivElement, MejiroPageViewProps>(
       ? ({ '--mejiro-letter-spacing': `${letterSpacing}em`, ...style } as CSSProperties)
       : style;
     if (result.hasImages || slotMode) {
-      const rootClass = className ? `mejiro-page-slots ${className}` : 'mejiro-page-slots';
+      const rootClass = joinClass('mejiro-page-slots', className);
       const fontFamilyCss = fontFamily != null ? normalizeFontFamily(fontFamily) : undefined;
       return (
         <div

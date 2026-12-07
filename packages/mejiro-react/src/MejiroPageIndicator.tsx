@@ -1,4 +1,5 @@
 import { type ComponentPropsWithoutRef, forwardRef, type ReactNode } from 'react';
+import { joinClass } from './joinClass.js';
 
 /** Props for {@link MejiroPageIndicator}; other `div` attributes go to the root element. */
 export interface MejiroPageIndicatorProps extends ComponentPropsWithoutRef<'div'> {
@@ -12,13 +13,7 @@ export interface MejiroPageIndicatorProps extends ComponentPropsWithoutRef<'div'
 export const MejiroPageIndicator = forwardRef<HTMLDivElement, MejiroPageIndicatorProps>(
   function MejiroPageIndicator({ index, count, className, ...rest }, ref): ReactNode {
     return (
-      <div
-        {...rest}
-        ref={ref}
-        className={
-          className ? `mejiro-reader-page-indicator ${className}` : 'mejiro-reader-page-indicator'
-        }
-      >
+      <div {...rest} ref={ref} className={joinClass('mejiro-reader-page-indicator', className)}>
         {index + 1} / {count}
       </div>
     );

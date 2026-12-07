@@ -3,6 +3,7 @@ import { estimateReadingTime, formatReadingTime } from '@libraz/mejiro/book';
 import type { EpubChapter } from '@libraz/mejiro/epub';
 import { type ComponentPropsWithoutRef, forwardRef, type ReactNode } from 'react';
 import { useI18n } from './i18n.js';
+import { joinClass } from './joinClass.js';
 
 /** Props for {@link MejiroStats}; other `span` attributes go to the root element. */
 export interface MejiroStatsProps extends ComponentPropsWithoutRef<'span'> {
@@ -41,7 +42,7 @@ export const MejiroStats = forwardRef<HTMLSpanElement, MejiroStatsProps>(functio
   ref,
 ): ReactNode {
   const messages = useI18n(locale != null ? { locale } : {});
-  const rootClass = className ? `mejiro-reader-stats ${className}` : 'mejiro-reader-stats';
+  const rootClass = joinClass('mejiro-reader-stats', className);
   if (!chapter) return <span {...rest} ref={ref} className={rootClass} />;
   // Same population as the reading-time estimate shown beside it: codepoints
   // (so surrogate pairs count once) with headings left out.

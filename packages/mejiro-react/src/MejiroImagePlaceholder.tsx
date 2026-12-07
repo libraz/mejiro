@@ -6,6 +6,10 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { useI18n } from './i18n.js';
+import { joinClass } from './joinClass.js';
+
+/** Selector of the placeholder's root element. */
+export const OVERLAY_SELECTOR = '.mejiro-reader-image-overlay';
 
 /** Props for {@link MejiroImagePlaceholder}; other `div` attributes go to the root element. */
 export interface MejiroImagePlaceholderProps extends ComponentPropsWithoutRef<'div'> {
@@ -48,9 +52,7 @@ export const MejiroImagePlaceholder = forwardRef<HTMLDivElement, MejiroImagePlac
       <div
         {...rest}
         ref={ref}
-        className={
-          className ? `mejiro-reader-image-overlay ${className}` : 'mejiro-reader-image-overlay'
-        }
+        className={joinClass('mejiro-reader-image-overlay', className)}
         style={{
           left: rect.x,
           top: rect.y,

@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react';
 import { useI18n } from './i18n.js';
+import { joinClass } from './joinClass.js';
 
 const ITEM_SELECTOR = '[role="menuitem"]';
 
@@ -125,7 +126,7 @@ export const MejiroSelectionMenu = forwardRef<HTMLDivElement, MejiroSelectionMen
         {...rest}
         ref={rootRef}
         role="menu"
-        className={className ? `mejiro-selection-menu ${className}` : 'mejiro-selection-menu'}
+        className={joinClass('mejiro-selection-menu', className)}
         style={{ ...style, position: 'absolute', left: position.left, top: position.top }}
         onKeyDown={moveFocus}
       >
