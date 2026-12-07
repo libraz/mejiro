@@ -7,7 +7,7 @@ import { MejiroPageView } from '../src/MejiroPageView.js';
 import { pageResult } from './helpers/fixtures.js';
 
 const layout = {
-  typography: { fontFamily: 'serif', fontSize: 18, lineSpacing: 2 },
+  typography: { fontFamily: 'serif', fontSize: 18, lineSpacing: 2, letterSpacing: 0 },
 } as unknown as ChapterLayout;
 
 describe('MejiroPageView (Vue) — layout defaults', () => {

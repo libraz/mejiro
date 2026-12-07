@@ -110,13 +110,38 @@ export interface LayoutConfig {
    * a snapshot can record which analysis its break points depend on.
    */
   analyzer?: AnalyzerIdentity;
+  /** Letter spacing in em the cached advances include. Absent means 0. */
+  letterSpacing?: number;
+  /** Whether ruby is laid out. Absent means `true`. */
+  showRuby?: boolean;
 }
 
 /** @internal Fields of a {@link LayoutConfig} that cached advances are measured against. */
 type MeasurementConfig = Pick<
   LayoutConfig,
-  'fontFamily' | 'fontSize' | 'headingScale' | 'headingStyles'
+  'fontFamily' | 'fontSize' | 'headingScale' | 'headingStyles' | 'letterSpacing' | 'showRuby'
 >;
+
+/**
+ * @internal The annotations a paragraph lays out and draws: all of them, or
+ * all but ruby when `showRuby` is `false`. The source list is never altered.
+ */
+export function visibleAnnotations(
+  annotations: readonly InlineAnnotation[],
+  showRuby: boolean | undefined,
+): readonly InlineAnnotation[] {
+  if (showRuby !== false) return annotations;
+  return annotations.filter((a) => a.type !== 'ruby');
+}
+
+/** @internal Letter spacing in px of a paragraph: its font size times the spacing in em. */
+export function paragraphLetterSpacing(
+  p: HeadingFields,
+  config: ParagraphSizeConfig & Pick<LayoutConfig, 'letterSpacing'>,
+): number {
+  const em = config.letterSpacing ?? 0;
+  return em > 0 ? paragraphFontSize(p, config) * em : 0;
+}
 
 /** @internal Fields that size a paragraph's font. */
 type ParagraphSizeConfig = Pick<LayoutConfig, 'fontSize' | 'headingScale' | 'headingStyles'>;
@@ -134,6 +159,8 @@ export function paragraphFontSize(p: HeadingFields, config: ParagraphSizeConfig)
 function sameMeasurement(a: MeasurementConfig, b: MeasurementConfig): boolean {
   if (a.fontFamily !== b.fontFamily) return false;
   if (a.fontSize !== b.fontSize || a.headingScale !== b.headingScale) return false;
+  if ((a.letterSpacing ?? 0) !== (b.letterSpacing ?? 0)) return false;
+  if ((a.showRuby !== false) !== (b.showRuby !== false)) return false;
   if (a.headingStyles === b.headingStyles) return true;
   const levels = new Set([
     ...Object.keys(a.headingStyles ?? {}),
@@ -438,7 +465,10 @@ function cloneHeadingStyles(styles: Record<number, HeadingStyle>): Record<number
  * surface, reached through {@link chapterLayoutChannel}.
  */
 export interface ChapterLayoutChannel {
-  /** Whether the cached advances were measured for the family, size and heading scales of `config`. */
+  /**
+   * Whether the cached advances were measured for the family, size, heading
+   * scales, letter spacing and ruby visibility of `config`.
+   */
   measuredAt(config: MeasurementConfig): boolean;
   /**
    * Applies a layout config that changes no measured field, marking the line
@@ -584,8 +614,8 @@ export class ChapterLayout {
 
   /** Typography the layout's advances were last measured with. */
   get typography(): ChapterTypography {
-    const { fontFamily, fontSize, lineSpacing } = this.config;
-    return { fontFamily, fontSize, lineSpacing };
+    const { fontFamily, fontSize, lineSpacing, letterSpacing = 0 } = this.config;
+    return { fontFamily, fontSize, lineSpacing, letterSpacing };
   }
 
   private applyConfig(config: LayoutConfig): void {
@@ -905,6 +935,8 @@ export class ChapterLayout {
           : {}),
         ...(this.config.breakCost ? { breakCost: { ...this.config.breakCost } } : {}),
         ...(this.config.analyzer ? { analyzer: { ...this.config.analyzer } } : {}),
+        ...(this.config.letterSpacing ? { letterSpacing: this.config.letterSpacing } : {}),
+        ...(this.config.showRuby === false ? { showRuby: false } : {}),
       },
       size: { pageWidth, lineWidth, paddingX, paddingY },
       paragraphs,
@@ -1062,7 +1094,8 @@ export class ChapterLayout {
       const br = computeBreaks({
         text: para.text,
         advances: para.advances,
-        lineWidth,
+        // The advances carry the spacing after every character, the line's last included.
+        lineWidth: lineWidth + paragraphLetterSpacing(para, this.config),
         kinsoku: this.config.kinsoku,
         enableHanging: this.config.enableHanging,
         rubyAnnotations: para.layoutRubyAnnotations,
@@ -1078,7 +1111,7 @@ export class ChapterLayout {
       entries.push({
         chars: para.chars,
         breakPoints: br.breakPoints,
-        inlineAnnotations: para.inlineAnnotations,
+        inlineAnnotations: visibleAnnotations(para.inlineAnnotations, this.config.showRuby),
         headingLevel: para.headingLevel,
         kind: para.kind,
       });
@@ -1286,7 +1319,7 @@ export class ChapterLayout {
     return {
       chars: para.chars,
       breakPoints: new Uint32Array(0),
-      inlineAnnotations: para.inlineAnnotations,
+      inlineAnnotations: visibleAnnotations(para.inlineAnnotations, this.config.showRuby),
       headingLevel: para.headingLevel,
       kind: para.kind,
     };
@@ -1363,11 +1396,12 @@ export class ChapterLayout {
   }
 
   private breakWithLineWidths(para: CachedParagraph, lineWidths?: Float32Array): Uint32Array {
+    const spacing = paragraphLetterSpacing(para, this.config);
     return computeBreaks({
       text: para.text,
       advances: para.advances,
-      lineWidth: this.size.lineWidth,
-      lineWidths,
+      lineWidth: this.size.lineWidth + spacing,
+      lineWidths: spacing > 0 ? lineWidths?.map((w) => w + spacing) : lineWidths,
       kinsoku: this.config.kinsoku,
       enableHanging: this.config.enableHanging,
       rubyAnnotations: para.layoutRubyAnnotations,

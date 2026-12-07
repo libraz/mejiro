@@ -23,7 +23,7 @@ const measuredLayout = {
     pageHeight: 440,
     contentHeight: 400,
   },
-  typography: { fontFamily: 'serif', fontSize: 18, lineSpacing: 2 },
+  typography: { fontFamily: 'serif', fontSize: 18, lineSpacing: 2, letterSpacing: 0 },
 } as unknown as ChapterLayout;
 
 describe('MejiroSpread (Vue) — spread mode', () => {

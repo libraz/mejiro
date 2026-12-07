@@ -1,3 +1,4 @@
+import { resolveLetterSpacing } from '../browser/integration.js';
 import { MejiroError } from '../errors.js';
 import type { HeadingStyle } from '../render/measures.js';
 import type { RubyType } from '../ruby.js';
@@ -101,6 +102,19 @@ export interface ChapterLayoutSnapshotConfig {
    * set of hints survives a restore into a book that likewise has no analyzer.
    */
   analyzer?: AnalyzerIdentity;
+  /**
+   * Letter spacing in em the advances include, in [0, 0.5]. Omitted at the
+   * default `0`. On restore a finite number is clamped to the range; any
+   * other value rejects the snapshot.
+   */
+  letterSpacing?: number;
+  /**
+   * Whether ruby was laid out. Omitted at the default `true`; `false` means
+   * the break points and pitches ignore ruby, while
+   * {@link ParagraphSnapshot.inlineAnnotations} still holds it. A non-boolean
+   * value rejects the snapshot.
+   */
+  showRuby?: boolean;
 }
 
 /** Per-paragraph snapshot entry. */
@@ -457,6 +471,10 @@ export function readChapterLayoutSnapshot(value: unknown): ChapterLayoutSnapshot
   checkHeadingStyles(config.headingStyles);
   checkBreakCost(config.breakCost);
   checkAnalyzer(config.analyzer);
+  checkOptionalNumber(config.letterSpacing, Number.isFinite, 'config.letterSpacing');
+  if (config.showRuby !== undefined && typeof config.showRuby !== 'boolean') {
+    malformed('config.showRuby is invalid');
+  }
   if (!isRecord(size)) malformed('size is not an object');
   for (const key of ['pageWidth', 'lineWidth'] as const) {
     if (!isFinitePositive(size[key])) malformed(`size.${key} is not a positive number`);
@@ -484,5 +502,8 @@ export function readChapterLayoutSnapshot(value: unknown): ChapterLayoutSnapshot
       });
     });
   }
-  return value as unknown as ChapterLayoutSnapshot;
+  const snapshot = value as unknown as ChapterLayoutSnapshot;
+  if (snapshot.config.letterSpacing === undefined) return snapshot;
+  const letterSpacing = resolveLetterSpacing(snapshot.config.letterSpacing);
+  return { ...snapshot, config: { ...snapshot.config, letterSpacing } };
 }

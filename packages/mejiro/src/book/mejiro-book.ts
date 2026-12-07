@@ -1,4 +1,10 @@
-import { MejiroBrowser, measurerOf, verticalLineWidth } from '../browser/integration.js';
+import {
+  letterSpacedAdvances,
+  MejiroBrowser,
+  measurerOf,
+  resolveLetterSpacing,
+  verticalLineWidth,
+} from '../browser/integration.js';
 import type { CharMeasurer } from '../browser/measure.js';
 import { deriveRubyFont } from '../browser/measure.js';
 import type { FontFamily } from '../browser/types.js';
@@ -34,6 +40,7 @@ import {
   chapterLayoutChannel,
   createChapterLayout,
   paragraphFontSize,
+  visibleAnnotations,
 } from './chapter-layout.js';
 import { DEFAULT_PAGE_GEOMETRY, DEFAULT_PAGE_PADDING } from './constants.js';
 import { type ChapterLayoutSnapshot, readChapterLayoutSnapshot } from './snapshot.js';
@@ -86,6 +93,8 @@ interface InternalOptions {
   enableHanging: boolean;
   headingStyles?: Record<number, HeadingStyle>;
   headingScale: number;
+  letterSpacing: number;
+  showRuby: boolean;
 }
 
 /** The geometry a book lays out for: a page size, and its heights when a fit measured them. */
@@ -239,6 +248,8 @@ export class MejiroBook {
       enableHanging: options.enableHanging ?? true,
       headingStyles: options.headingStyles,
       headingScale: options.headingScale ?? 1.4,
+      letterSpacing: resolveLetterSpacing(options.letterSpacing),
+      showRuby: options.showRuby !== false,
     };
     this.analyzer = options.analyzer;
     this.wordAwareBreaking = options.wordAwareBreaking ?? 'off';
@@ -313,8 +324,9 @@ export class MejiroBook {
    *
    * Changes that need no re-measurement (`lineSpacing` / `kinsoku` /
    * `enableHanging`) are applied synchronously and the returned promise is
-   * already resolved. Font family / size / heading scale changes require
-   * re-measurement: the new values are staged and only become visible to
+   * already resolved. Font family / size / heading scale / letter spacing /
+   * ruby visibility changes require re-measurement: the new values are staged
+   * and only become visible to
    * {@link getOptions} once the font has loaded, so every live layout always
    * holds advances measured with the font recorded in its own config.
    * Subscribers are notified once the change has reached the layouts.
@@ -339,6 +351,8 @@ export class MejiroBook {
     if (patch.enableHanging != null) next.enableHanging = patch.enableHanging;
     if (patch.headingStyles !== undefined) next.headingStyles = patch.headingStyles;
     if (patch.headingScale != null) next.headingScale = patch.headingScale;
+    if (patch.letterSpacing != null) next.letterSpacing = resolveLetterSpacing(patch.letterSpacing);
+    if (patch.showRuby != null) next.showRuby = patch.showRuby !== false;
 
     // A layout restored from a snapshot may hold advances measured at another
     // size; it is re-measured on the first option change, not relabelled.
@@ -347,6 +361,8 @@ export class MejiroBook {
       next.fontSize !== this.opts.fontSize ||
       next.headingStyles !== this.opts.headingStyles ||
       next.headingScale !== this.opts.headingScale ||
+      next.letterSpacing !== this.opts.letterSpacing ||
+      next.showRuby !== this.opts.showRuby ||
       [...this.liveLayouts()].some((layout) => !chapterLayoutChannel(layout).measuredAt(next));
 
     const generation = ++this.optionsGeneration;
@@ -413,25 +429,47 @@ export class MejiroBook {
   /** Re-measures one layout at `cfg` and adopts `cfg`. */
   private remeasureLayout(layout: ChapterLayout, cfg: LayoutConfig): void {
     const channel = chapterLayoutChannel(layout);
-    const { fontFamily, fontSize } = cfg;
-    const baseFontSpec = toFontSpec(fontFamily, fontSize);
     for (const para of channel.cachedParagraphs()) {
-      const pFontSize = paragraphFontSize(para, cfg);
-      const spec = pFontSize === fontSize ? baseFontSpec : toFontSpec(fontFamily, pFontSize);
-      // Ruby is measured at half the *paragraph's* scaled size, matching the
-      // initial layout path and the shipped `rt { font-size: 0.5em }` rule.
-      const rubySpec = deriveRubyFont(fontFamily, pFontSize);
-      para.advances = this.measurer.measureAll(spec, para.text);
-      para.layoutRubyAnnotations = buildLayoutRubyAnnotations(
-        para.inlineAnnotations,
-        rubySpec,
-        this.measurer,
+      Object.assign(
+        para,
+        this.measureParagraph(para.text, para.inlineAnnotations, paragraphFontSize(para, cfg), cfg),
       );
-      // The combined box is one em of the paragraph's own size, so it has to
-      // be rebuilt whenever that size changes.
-      para.layoutTcyAnnotations = buildTcyAnnotations(para.inlineAnnotations, pFontSize);
     }
     channel.recomputeAfterMeasurement(cfg);
+  }
+
+  /**
+   * Measures a paragraph's advances, ruby and tate-chu-yoko at its font size,
+   * with only the visible annotations and with the letter spacing added. Every
+   * measurement a cached paragraph holds is made here.
+   */
+  private measureParagraph(
+    text: Uint32Array,
+    annotations: readonly InlineAnnotation[],
+    pFontSize: number,
+    cfg: Pick<LayoutConfig, 'fontFamily' | 'letterSpacing' | 'showRuby'>,
+  ): Pick<CachedParagraph, 'advances' | 'layoutRubyAnnotations' | 'layoutTcyAnnotations'> {
+    const visible = visibleAnnotations(annotations, cfg.showRuby);
+    const measured = this.measurer.measureAll(toFontSpec(cfg.fontFamily, pFontSize), text);
+    // The combined box is one em of the paragraph's own size, so it has to
+    // be rebuilt whenever that size changes.
+    const spaced = letterSpacedAdvances(
+      text,
+      measured,
+      pFontSize * (cfg.letterSpacing ?? 0),
+      buildTcyAnnotations(visible, pFontSize),
+    );
+    return {
+      advances: spaced.advances,
+      // Ruby is measured at half the *paragraph's* scaled size, matching the
+      // initial layout path and the shipped `rt { font-size: 0.5em }` rule.
+      layoutRubyAnnotations: buildLayoutRubyAnnotations(
+        visible,
+        deriveRubyFont(cfg.fontFamily, pFontSize),
+        this.measurer,
+      ),
+      layoutTcyAnnotations: spaced.tcyAnnotations,
+    };
   }
 
   /**
@@ -470,6 +508,8 @@ export class MejiroBook {
       enableHanging: this.opts.enableHanging,
       breakCost: this.breakCost,
       analyzer: this.analyzer?.identity,
+      letterSpacing: this.opts.letterSpacing,
+      showRuby: this.opts.showRuby,
     };
   }
 
@@ -691,7 +731,8 @@ export class MejiroBook {
 
     const opts: InternalOptions = { ...this.opts };
     const size: BookPageSize = { ...this.size };
-    const { fontFamily, fontSize, lineSpacing, kinsoku, enableHanging } = opts;
+    const { fontFamily, fontSize, lineSpacing, kinsoku, enableHanging, letterSpacing, showRuby } =
+      opts;
     const { lineWidth } = size;
 
     // Normalize once, up front: text and its annotations have to move to NFC
@@ -702,6 +743,7 @@ export class MejiroBook {
       const annotated = normalizeAnnotatedText(p.text, p.inlineAnnotations ?? []);
       return {
         ...annotated,
+        visibleAnnotations: visibleAnnotations(annotated.inlineAnnotations, showRuby),
         isHeading,
         paragraphFontSize: paragraphFontSize(p, opts),
         // The analysis runs here, once, against the NFC text — the same string
@@ -716,7 +758,7 @@ export class MejiroBook {
     const result = await this.browser.layoutParagraphs({
       paragraphs: normalized.map((p) => ({
         text: p.text,
-        inlineAnnotations: p.inlineAnnotations.length ? p.inlineAnnotations : undefined,
+        inlineAnnotations: p.visibleAnnotations.length ? p.visibleAnnotations : undefined,
         fontSize: p.isHeading ? p.paragraphFontSize : undefined,
         hints: p.hints,
       })),
@@ -726,37 +768,27 @@ export class MejiroBook {
       kinsoku,
       enableHanging,
       breakCost: this.breakCost,
+      letterSpacing,
     });
 
     // Build render entries from initial layout results
     const renderEntries: RenderEntry[] = chapter.paragraphs.map((p, i) => ({
       chars: result.paragraphs[i].chars,
       breakPoints: result.paragraphs[i].breakResult.breakPoints,
-      inlineAnnotations: normalized[i].inlineAnnotations,
+      inlineAnnotations: normalized[i].visibleAnnotations,
       headingLevel: p.headingLevel,
       kind: p.kind,
     }));
 
     // Cache paragraph data for re-layout on resize/exclusion
-    const baseFontSpec = toFontSpec(fontFamily, fontSize);
     const cached: CachedParagraph[] = chapter.paragraphs.map((p, i) => {
       const { text, inlineAnnotations, paragraphFontSize, hints } = normalized[i];
-      const spec =
-        paragraphFontSize === fontSize ? baseFontSpec : toFontSpec(fontFamily, paragraphFontSize);
-      const rubySpec = deriveRubyFont(fontFamily, paragraphFontSize);
       const codepoints = toCodepoints(text);
-      const advances = this.measurer.measureAll(spec, codepoints);
       return {
         text: codepoints,
-        advances,
+        ...this.measureParagraph(codepoints, inlineAnnotations, paragraphFontSize, opts),
         chars: result.paragraphs[i].chars,
         inlineAnnotations,
-        layoutRubyAnnotations: buildLayoutRubyAnnotations(
-          inlineAnnotations,
-          rubySpec,
-          this.measurer,
-        ),
-        layoutTcyAnnotations: buildTcyAnnotations(inlineAnnotations, paragraphFontSize),
         headingLevel: p.headingLevel,
         // Cached so every re-break replays this analysis instead of redoing it.
         hintClusterIds: hints?.clusterIds,
@@ -776,6 +808,8 @@ export class MejiroBook {
       enableHanging,
       breakCost: this.breakCost,
       analyzer: this.analyzer?.identity,
+      letterSpacing,
+      showRuby,
     };
 
     return this.registerLayout(createChapterLayout(cached, renderEntries, config, size), true);
@@ -882,7 +916,7 @@ export class MejiroBook {
     const entries: RenderEntry[] = snapshot.paragraphs.map((p, i) => ({
       chars: cached[i].chars,
       breakPoints: new Uint32Array(p.breakPoints),
-      inlineAnnotations: p.inlineAnnotations,
+      inlineAnnotations: visibleAnnotations(p.inlineAnnotations, snapshot.config.showRuby),
       ...(p.kind != null ? { kind: p.kind } : {}),
       ...(p.headingLevel != null ? { headingLevel: p.headingLevel } : {}),
     }));
@@ -898,6 +932,8 @@ export class MejiroBook {
       // Only claim the analyzer whose hints survived the restore, so a snapshot
       // taken of the restored layout records what its breaks really depend on.
       ...(keepHints && snapshot.config.analyzer ? { analyzer: snapshot.config.analyzer } : {}),
+      letterSpacing: snapshot.config.letterSpacing ?? 0,
+      showRuby: snapshot.config.showRuby !== false,
     };
     const layout = createChapterLayout(cached, entries, config, { ...snapshot.size });
     // Restoring adopts the images without reflowing once per spread.

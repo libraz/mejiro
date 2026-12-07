@@ -95,6 +95,12 @@ export interface ChapterLayoutOptions {
    * penalties in them.
    */
   breakCost?: BreakCostOptions;
+  /**
+   * Extra space after every character, in em of each paragraph's own font
+   * size; see {@link LayoutOptions.letterSpacing}.
+   * @defaultValue 0
+   */
+  letterSpacing?: number;
 }
 
 /**
@@ -149,6 +155,15 @@ export interface LayoutOptions {
    * penalties.
    */
   breakCost?: BreakCostOptions;
+  /**
+   * Extra space after every character, in em of `fontSize`, as CSS
+   * `letter-spacing` adds it. A tate-chu-yoko box takes it once. The spacing
+   * after a line's last character is not counted against `lineWidth`. Range
+   * [0, 0.5]: a value outside it is clamped, a non-finite or non-number value
+   * is 0.
+   * @defaultValue 0
+   */
+  letterSpacing?: number;
 }
 
 /**

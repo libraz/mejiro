@@ -54,6 +54,22 @@ export interface BookOptions {
    */
   headingScale?: number;
   /**
+   * Extra space after every character, in em of each paragraph's own font
+   * size, as CSS `letter-spacing` adds it. A tate-chu-yoko box takes it once.
+   * The spacing after a line's last character is not counted against the
+   * line width. Range [0, 0.5]: a value outside it is clamped, a non-finite or
+   * non-number value is 0.
+   * @defaultValue 0
+   */
+  letterSpacing?: number;
+  /**
+   * Whether ruby is laid out and drawn. When `false`, ruby annotations take
+   * no part in line breaking, line pitch or render data; the source
+   * annotations are kept, so setting it back to `true` restores them.
+   * @defaultValue true
+   */
+  showRuby?: boolean;
+  /**
    * Morphological analyzer used to derive line breaking hints.
    *
    * Consulted only when {@link BookOptions.wordAwareBreaking} asks for hints,
@@ -144,6 +160,8 @@ export type BookOptionsPatch = Partial<
     | 'enableHanging'
     | 'headingStyles'
     | 'headingScale'
+    | 'letterSpacing'
+    | 'showRuby'
   >
 >;
 
@@ -161,6 +179,8 @@ export type ResolvedBookOptions = Readonly<
       | 'kinsoku'
       | 'enableHanging'
       | 'headingScale'
+      | 'letterSpacing'
+      | 'showRuby'
       | 'wordAwareBreaking'
     >
   > &
@@ -210,6 +230,8 @@ export interface ChapterTypography {
   readonly fontSize: number;
   /** Line spacing multiplier. */
   readonly lineSpacing: number;
+  /** Letter spacing in em the advances include, in [0, 0.5]. */
+  readonly letterSpacing: number;
 }
 
 /** Overrides for {@link MejiroBook.fitPageSize}. */

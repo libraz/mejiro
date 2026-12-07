@@ -95,7 +95,7 @@ function pageResult(text: string): PageResult {
 function fakeScrollLayout(pageCount: number): ChapterLayout {
   return {
     pageCount,
-    typography: { fontFamily: 'serif', fontSize: 16, lineSpacing: 1.8 },
+    typography: { fontFamily: 'serif', fontSize: 16, lineSpacing: 1.8, letterSpacing: 0 },
     geometry: { pageWidth: 320, pageHeight: 460, contentHeight: 360 },
     getPage: (index: number) => pageResult(`頁${index + 1}`),
   } as unknown as ChapterLayout;

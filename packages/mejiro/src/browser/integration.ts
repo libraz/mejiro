@@ -3,7 +3,7 @@ import { computeBreaks } from '../layout.js';
 import { normalizeAnnotatedText } from '../normalize.js';
 import type { RubyAnnotation } from '../ruby.js';
 import type { TcyAnnotation } from '../tcy.js';
-import { buildTcyAnnotations } from '../tcy.js';
+import { buildTcyAnnotations, preprocessTcy } from '../tcy.js';
 import { toCodepoints } from '../text.js';
 import type { BreakResult } from '../types.js';
 import { FontLoader } from './font-loader.js';
@@ -47,6 +47,54 @@ const VERTICAL_SAFETY_RATIO = 0.5;
  */
 export function verticalLineWidth(containerHeight: number, fontSize: number): number {
   return containerHeight - fontSize * VERTICAL_SAFETY_RATIO;
+}
+
+/** @internal Largest letter spacing, in em. */
+export const MAX_LETTER_SPACING = 0.5;
+
+/**
+ * @internal Resolves a letter spacing in em: a finite number clamped to
+ * [0, {@link MAX_LETTER_SPACING}], anything else 0.
+ */
+export function resolveLetterSpacing(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.min(Math.max(value, 0), MAX_LETTER_SPACING);
+}
+
+/** @internal Advances and tate-chu-yoko spans with a letter spacing applied. */
+export interface SpacedAdvances {
+  /** Advances with the spacing added. */
+  advances: Float32Array;
+  /** The spans, each box widened by the spacing once. */
+  tcyAnnotations?: TcyAnnotation[];
+}
+
+/**
+ * @internal Adds `spacing` px after every character, and once per
+ * tate-chu-yoko box, after its last character. The caller breaks at a line
+ * width widened by `spacing`, so a line's trailing spacing is not counted.
+ *
+ * Boxes are collapsed here; the breaker's own collapse of the widened spans
+ * then reproduces these advances unchanged.
+ */
+export function letterSpacedAdvances(
+  text: Uint32Array,
+  advances: Float32Array,
+  spacing: number,
+  tcyAnnotations: TcyAnnotation[] | undefined,
+): SpacedAdvances {
+  if (!(spacing > 0)) return { advances, tcyAnnotations };
+  const tcy = tcyAnnotations?.length ? preprocessTcy(text, advances, tcyAnnotations) : undefined;
+  const spaced = tcy ? tcy.effectiveAdvances : new Float32Array(advances);
+  const boxes = tcy?.clusterIds;
+  for (let i = 0; i < spaced.length; i++) {
+    if (boxes && i + 1 < spaced.length && boxes[i + 1] === boxes[i]) continue;
+    spaced[i] += spacing;
+  }
+  return {
+    advances: spaced,
+    tcyAnnotations: tcyAnnotations?.map((t) => ({ ...t, advance: t.advance + spacing })),
+  };
 }
 
 /**
@@ -209,15 +257,17 @@ export async function layoutText(options: LayoutTextOptions): Promise<BreakResul
     rubyAnnotations = buildRubyAnnotations(inlineAnnotations, rubyFontSpec, measurer);
     tcyAnnotations = buildTcyAnnotations(inlineAnnotations, options.fontSize);
   }
+  const spacing = options.fontSize * resolveLetterSpacing(options.letterSpacing);
+  const spaced = letterSpacedAdvances(codepoints, advances, spacing, tcyAnnotations);
 
   return computeBreaks({
     text: codepoints,
-    advances,
-    lineWidth: options.lineWidth,
+    advances: spaced.advances,
+    lineWidth: options.lineWidth + spacing,
     kinsoku: options.kinsoku,
     enableHanging: options.enableHanging,
     rubyAnnotations,
-    tcyAnnotations,
+    tcyAnnotations: spaced.tcyAnnotations,
     tokenBoundaries: options.tokenBoundaries,
     // Hint clusters go in as the *base* cluster IDs. `computeBreaks` hands them
     // to the tate-chu-yoko preprocessor and then to the ruby one, each of which
@@ -352,15 +402,17 @@ export class MejiroBrowser {
       rubyAnnotations = buildRubyAnnotations(inlineAnnotations, rubyFontSpec, this.measurer);
       tcyAnnotations = buildTcyAnnotations(inlineAnnotations, fontSize);
     }
+    const spacing = fontSize * resolveLetterSpacing(options.letterSpacing);
+    const spaced = letterSpacedAdvances(codepoints, advances, spacing, tcyAnnotations);
 
     return computeBreaks({
       text: codepoints,
-      advances,
-      lineWidth: options.lineWidth,
+      advances: spaced.advances,
+      lineWidth: options.lineWidth + spacing,
       kinsoku: options.kinsoku,
       enableHanging: options.enableHanging,
       rubyAnnotations,
-      tcyAnnotations,
+      tcyAnnotations: spaced.tcyAnnotations,
       tokenBoundaries: options.tokenBoundaries,
       // Hint clusters go in as the *base* cluster IDs. `computeBreaks` hands
       // them to the tate-chu-yoko preprocessor and then to the ruby one, each
@@ -409,7 +461,14 @@ export class MejiroBrowser {
     const fontSize = options.fontSize ?? this.options.fontSize;
     assertFontFamily(fontFamily);
     assertFontSize(fontSize);
-    const { paragraphs: inputs, lineWidth, kinsoku, enableHanging, breakCost } = options;
+    const {
+      paragraphs: inputs,
+      lineWidth,
+      kinsoku,
+      enableHanging,
+      breakCost,
+      letterSpacing,
+    } = options;
 
     const results: ParagraphLayoutResult[] = [];
     for (const para of inputs) {
@@ -430,6 +489,7 @@ export class MejiroBrowser {
         tokenBoundaries: para.tokenBoundaries,
         hints: para.hints,
         breakCost,
+        letterSpacing,
       });
       results.push({ breakResult, chars: [...text] });
     }

@@ -63,4 +63,6 @@ export const DEFAULT_BOOK_OPTIONS: Readonly<BookOptions> = {
   lineSpacing: DEFAULT_LINE_SPACING,
   kinsoku: 'strict',
   enableHanging: true,
+  letterSpacing: 0,
+  showRuby: true,
 };

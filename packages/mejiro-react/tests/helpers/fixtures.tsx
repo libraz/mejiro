@@ -59,7 +59,7 @@ export const FAKE_LAYOUT_METRICS = {
     pageHeight: 460,
     contentHeight: 360,
   },
-  typography: { fontFamily: 'serif', fontSize: 16, lineSpacing: 1.8 },
+  typography: { fontFamily: 'serif', fontSize: 16, lineSpacing: 1.8, letterSpacing: 0 },
 };
 
 export function fakeScrollLayout(pageCount: number): ChapterLayout {

@@ -387,6 +387,7 @@ const old: BookImage = { x: 0, y: 0, w: 10, h: 10 };`,
       fontFamily: '"Noto Serif JP"',
       fontSize: 16,
       lineSpacing: 2,
+      letterSpacing: 0,
     });
     expect(layout.geometry).toMatchObject({ ...PAGE, paddingX: 10, paddingY: 12 });
 
