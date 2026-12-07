@@ -14,6 +14,8 @@ import type { MejiroChapterNavMode, MejiroSpreadMode, PageNumberDisplay } from '
 import {
   MejiroNotationHighlighter,
   MejiroReader,
+  useAnnotations,
+  useBookmarks,
   useEditableEpub,
   useEpub,
   useEpubProject,
@@ -79,6 +81,10 @@ const immersive = ref(COMPACT_AT_LOAD);
 const showPageSlider = ref(COMPACT_AT_LOAD);
 const showPageFurniture = ref(COMPACT_AT_LOAD);
 const enableChapterAdvance = ref(true);
+const showBookmarks = ref(true);
+const showSearch = ref(true);
+const showAnnotationList = ref(true);
+const enableSelection = ref(true);
 const spreadMode = ref<MejiroSpreadMode>(COMPACT_AT_LOAD ? 'single' : 'double');
 const spreadModes: MejiroSpreadMode[] = ['double', 'single', 'auto'];
 const preferences = ref<MejiroReaderPreferences>({
@@ -107,6 +113,10 @@ const chromeOptions = [
   { key: 'showPageSlider', model: showPageSlider },
   { key: 'pageFurniture', model: showPageFurniture },
   { key: 'enableChapterAdvance', model: enableChapterAdvance },
+  { key: 'showBookmarks', model: showBookmarks },
+  { key: 'showSearch', model: showSearch },
+  { key: 'showAnnotationList', model: showAnnotationList },
+  { key: 'enableSelection', model: enableSelection },
 ];
 
 const headerDependentOptions = ['showSettings', 'showImageOverlayButton', 'showStats'];
@@ -146,6 +156,11 @@ const projectPreviewing = project.previewing;
 // `epub-url` would re-run on every remount.
 const sample = useEpub({ url: '/neko.epub' });
 const sampleEpub = sample.epub;
+// Storage-backed bookmarks and highlights of the sample book.
+const bookmarks = useBookmarks({ key: 'mejiro-vue-demo:neko:bookmarks' });
+const savedBookmarks = bookmarks.bookmarks;
+const highlights = useAnnotations({ key: 'mejiro-vue-demo:neko:annotations' });
+const savedHighlights = highlights.annotations;
 const editable = useEditableEpub();
 const editableEditor = editable.editor;
 const editableLoading = editable.loading;
@@ -344,6 +359,17 @@ function setPreviewChapter(nextChapter: number): void {
         :page-furniture="showPageFurniture ? PAGE_FURNITURE : undefined"
         :show-page-slider="showPageSlider"
         :enable-chapter-advance="enableChapterAdvance"
+        :show-bookmarks="showBookmarks"
+        :bookmarks="savedBookmarks"
+        :show-search="showSearch"
+        :show-annotation-list="showAnnotationList"
+        :enable-selection="enableSelection"
+        :annotations="savedHighlights"
+        @bookmark-add="bookmarks.add"
+        @bookmark-remove="bookmarks.remove"
+        @annotation-add="highlights.add"
+        @annotation-update="highlights.update"
+        @annotation-remove="highlights.remove"
       />
       <MejiroReader
         v-else-if="mode === 'custom'"
@@ -471,7 +497,8 @@ function setPreviewChapter(nextChapter: number): void {
             </button>
           </div>
         </div>
-        <pre>&lt;MejiroReader
+        <pre>&lt;!-- preferences: {{ JSON.stringify(preferences) }} --&gt;
+&lt;MejiroReader
   :title="{{ showTitle ? `'${READER_TITLE}'` : 'undefined' }}"
   chapter-nav-mode="{{ effectiveChapterNavMode }}"
   :show-settings="{{ showTitle && showSettings }}"
@@ -482,10 +509,21 @@ function setPreviewChapter(nextChapter: number): void {
   page-numbers="{{ pageNumbers }}"
   spread-mode="{{ spreadMode }}"
   :immersive="{{ immersive }}"
-  v-model:preferences="{{ JSON.stringify(preferences) }}"
-  :page-furniture="{{ showPageFurniture ? JSON.stringify(PAGE_FURNITURE) : 'undefined' }}"
+  v-model:preferences="preferences"
+  :page-furniture='{{ showPageFurniture ? JSON.stringify(PAGE_FURNITURE) : 'undefined' }}'
   :show-page-slider="{{ showPageSlider }}"
   :enable-chapter-advance="{{ enableChapterAdvance }}"
+  :show-bookmarks="{{ showBookmarks }}"
+  :bookmarks="bookmarks.bookmarks"
+  :show-search="{{ showSearch }}"
+  :show-annotation-list="{{ showAnnotationList }}"
+  :enable-selection="{{ enableSelection }}"
+  :annotations="highlights.annotations"
+  @bookmark-add="bookmarks.add"
+  @bookmark-remove="bookmarks.remove"
+  @annotation-add="highlights.add"
+  @annotation-update="highlights.update"
+  @annotation-remove="highlights.remove"
 /&gt;</pre>
       </template>
 

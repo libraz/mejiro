@@ -22,6 +22,8 @@ import {
   type MejiroSpreadMode,
   type MejiroThemeName,
   type PageNumberDisplay,
+  useAnnotations,
+  useBookmarks,
   useEditableEpub,
   useEpub,
   useEpubProject,
@@ -62,6 +64,10 @@ type ReaderChromeOptions = {
   showPageSlider: boolean;
   pageFurniture: boolean;
   enableChapterAdvance: boolean;
+  showBookmarks: boolean;
+  showSearch: boolean;
+  showAnnotationList: boolean;
+  enableSelection: boolean;
 };
 
 const DEFAULT_CHROME_OPTIONS: ReaderChromeOptions = {
@@ -75,7 +81,15 @@ const DEFAULT_CHROME_OPTIONS: ReaderChromeOptions = {
   showPageSlider: COMPACT_AT_LOAD,
   pageFurniture: COMPACT_AT_LOAD,
   enableChapterAdvance: true,
+  showBookmarks: true,
+  showSearch: true,
+  showAnnotationList: true,
+  enableSelection: true,
 };
+
+/** Storage keys of the sample book's bookmarks and highlights. */
+const BOOKMARKS_KEY = 'mejiro-react-demo:neko:bookmarks';
+const ANNOTATIONS_KEY = 'mejiro-react-demo:neko:annotations';
 
 /** Header and footer items drawn on each page while the `pageFurniture` toggle is on. */
 const PAGE_FURNITURE: MejiroPageFurniture = {
@@ -160,6 +174,8 @@ export default function App() {
   // viewer tab is instant — passing `epub={...}` skips the fetch+parse
   // cycle that `epubUrl` would re-run on every remount.
   const sample = useEpub({ url: '/neko.epub' });
+  const bookmarks = useBookmarks({ key: BOOKMARKS_KEY });
+  const highlights = useAnnotations({ key: ANNOTATIONS_KEY });
   const editable = useEditableEpub({ url: '/neko.epub' });
   const exportAndDownload = (
     run: () => Promise<Uint8Array<ArrayBuffer> | null>,
@@ -339,6 +355,17 @@ export default function App() {
             pageFurniture={chrome.pageFurniture ? PAGE_FURNITURE : undefined}
             showPageSlider={chrome.showPageSlider}
             enableChapterAdvance={chrome.enableChapterAdvance}
+            showBookmarks={chrome.showBookmarks}
+            bookmarks={bookmarks.bookmarks}
+            onBookmarkAdd={bookmarks.add}
+            onBookmarkRemove={bookmarks.remove}
+            showSearch={chrome.showSearch}
+            showAnnotationList={chrome.showAnnotationList}
+            enableSelection={chrome.enableSelection}
+            annotations={highlights.annotations}
+            onAnnotationAdd={highlights.add}
+            onAnnotationUpdate={highlights.update}
+            onAnnotationRemove={highlights.remove}
           />
         ) : previewBook ? (
           <MejiroReader
@@ -529,6 +556,17 @@ export default function App() {
   pageFurniture={${chrome.pageFurniture ? JSON.stringify(PAGE_FURNITURE) : 'undefined'}}
   showPageSlider={${chrome.showPageSlider}}
   enableChapterAdvance={${chrome.enableChapterAdvance}}
+  showBookmarks={${chrome.showBookmarks}}
+  bookmarks={bookmarks.bookmarks}
+  onBookmarkAdd={bookmarks.add}
+  onBookmarkRemove={bookmarks.remove}
+  showSearch={${chrome.showSearch}}
+  showAnnotationList={${chrome.showAnnotationList}}
+  enableSelection={${chrome.enableSelection}}
+  annotations={highlights.annotations}
+  onAnnotationAdd={highlights.add}
+  onAnnotationUpdate={highlights.update}
+  onAnnotationRemove={highlights.remove}
 />`}</pre>
           </>
         )}
