@@ -67,19 +67,19 @@
   },
   {
     "rule": "parity",
-    "file": "packages/mejiro-react/src/MejiroReader.tsx",
+    "file": "packages/mejiro-react/src/readerProps.ts",
     "name": "MejiroReader.fallback",
     "reason": "The React prop is the Vue named slot fallback; slots have no prop declaration to compare."
   },
   {
     "rule": "parity",
-    "file": "packages/mejiro-react/src/MejiroReader.tsx",
+    "file": "packages/mejiro-react/src/readerProps.ts",
     "name": "MejiroReader.logo",
     "reason": "The React prop is the Vue named slot logo; slots have no prop declaration to compare."
   },
   {
     "rule": "parity",
-    "file": "packages/mejiro-react/src/MejiroReader.tsx",
+    "file": "packages/mejiro-react/src/readerProps.ts",
     "name": "MejiroReader.renderSettings",
     "reason": "The React prop is the Vue named slot settings; slots have no prop declaration to compare."
   },

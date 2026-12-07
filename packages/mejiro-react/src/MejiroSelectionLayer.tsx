@@ -1,3 +1,4 @@
+import type { MenuAnchorRect } from '@libraz/mejiro';
 import {
   type ComponentPropsWithoutRef,
   type CSSProperties,
@@ -10,6 +11,28 @@ import type { SelectionRect } from './MejiroSpread.js';
 const LIVE_SELECTION = 'live';
 /** Selector of the rectangles of the selection being made. */
 export const LIVE_SELECTION_SELECTOR = `[data-mejiro-selection="${LIVE_SELECTION}"]`;
+
+/** Union of the client rectangles of `elements`, relative to `frame`; a zero rectangle at its origin when empty. */
+export function unionRect(elements: Iterable<Element>, frame: DOMRect): MenuAnchorRect {
+  let left = Number.POSITIVE_INFINITY;
+  let top = Number.POSITIVE_INFINITY;
+  let right = Number.NEGATIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
+  for (const el of elements) {
+    const r = el.getBoundingClientRect();
+    left = Math.min(left, r.left);
+    top = Math.min(top, r.top);
+    right = Math.max(right, r.right);
+    bottom = Math.max(bottom, r.bottom);
+  }
+  if (left > right) return { left: 0, top: 0, width: 0, height: 0 };
+  return {
+    left: left - frame.left,
+    top: top - frame.top,
+    width: right - left,
+    height: bottom - top,
+  };
+}
 
 /** Props for {@link MejiroSelectionLayer}; other `div` attributes go to the root element. */
 export interface MejiroSelectionLayerProps extends ComponentPropsWithoutRef<'div'> {

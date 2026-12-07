@@ -12,6 +12,21 @@ import {
 
 export type { ImageOverlayRect } from '@libraz/mejiro';
 
+/** Default image x (px, relative to the right page), as `useImageOverlay` places it. */
+export const IMAGE_DEFAULT_X = 80;
+
+/**
+ * Where a new image goes when one page is shown alone: on that page, at the
+ * default x — the default cascade walks leftwards, onto the page not shown.
+ */
+export function singlePageImagePlacement(
+  side: 'right' | 'left' | null,
+  pageWidth: number,
+): { x: number } | undefined {
+  if (side == null) return undefined;
+  return { x: side === 'left' ? IMAGE_DEFAULT_X - pageWidth : IMAGE_DEFAULT_X };
+}
+
 /** A single image overlay placed on a specific spread. */
 export interface MultiImageItem {
   /** Stable ID for the overlay (auto-assigned on add). */
