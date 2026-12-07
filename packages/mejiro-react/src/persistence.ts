@@ -181,12 +181,10 @@ export function snapAnnotation(annotation: Annotation): Annotation {
     ...annotation,
     chapterIndex: snapPosition(annotation.chapterIndex),
     start: {
-      ...start,
       paragraphIndex: snapPosition(start.paragraphIndex),
       charIndex: snapPosition(start.charIndex),
     },
     end: {
-      ...end,
       paragraphIndex: snapPosition(end.paragraphIndex),
       charIndex: snapPosition(end.charIndex),
     },

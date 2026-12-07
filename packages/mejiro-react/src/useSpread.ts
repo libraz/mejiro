@@ -83,7 +83,7 @@ export interface UseSpreadReturn {
    * the turn lands on the last index requested. A no-op without a layout or
    * when `count` is `0`.
    *
-   * @throws RangeError when `index` is not an integer (fractions, `NaN`, `±Infinity`).
+   * @throws RangeError If `index` is not a finite integer.
    */
   goTo: (index: number, options?: GoToOptions) => void;
   /** Navigation index that shows the given page. */
@@ -91,7 +91,8 @@ export interface UseSpreadReturn {
   /**
    * Anchor at the start of the text shown at navigation index `index`. A page an
    * image blocks entirely holds no text, so the anchor then comes from the next
-   * page that does, even past `index`; `null` when no page from there on holds text.
+   * page that does, even past `index`; `null` when no page from there on holds text,
+   * or when `index` is not an integer.
    */
   anchorAt: (index: number) => InChapterAnchor | null;
   /**
@@ -291,7 +292,7 @@ export function useSpread(
   const goTo = useCallback(
     (requested: number, goToOptions: GoToOptions = {}) => {
       if (!Number.isInteger(requested)) {
-        throw new RangeError(`goTo index must be an integer; got ${requested}`);
+        throw new RangeError(`useSpread.goTo: index must be a finite integer, got ${requested}`);
       }
       const lo = layoutRef.current;
       if (!lo) return;
@@ -334,7 +335,12 @@ export function useSpread(
 
   const anchorAt = useCallback(
     (at: number): InChapterAnchor | null => {
-      if (!layout || at < 0 || at >= navigationCount(layout.pageCount, single)) return null;
+      if (
+        !(layout && Number.isInteger(at)) ||
+        at < 0 ||
+        at >= navigationCount(layout.pageCount, single)
+      )
+        return null;
       return firstTextAnchorFrom(layout, firstPageOf(at, single));
     },
     [layout, single],

@@ -740,14 +740,12 @@ export const MejiroSpread = defineComponent({
 
     const handleRects = computed(() => {
       const layout = toRaw(props.layout);
-      return selectionEnabled() && props.selection && layout
-        ? layout.selectionRects(props.selection)
-        : [];
+      return props.selection && layout ? layout.selectionRects(props.selection) : [];
     });
 
     // Centred on the top of the first rectangle or the bottom of the last.
     function renderHandle(which: 'start' | 'end', side: 'right' | 'left'): VNode | null {
-      const rects = handleRects.value;
+      const rects = selectionEnabled() ? handleRects.value : [];
       const r = which === 'start' ? rects[0] : rects[rects.length - 1];
       const elsewhere = props.spreadIndex != null && r?.spreadIndex !== props.spreadIndex;
       if (!r || r.side !== side || elsewhere) return null;

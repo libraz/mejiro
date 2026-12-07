@@ -602,7 +602,7 @@ export interface MejiroReaderHandle {
    * Turns to a layout spread (0-based, clamped to the chapter's spreads). In
    * single-page mode the spread opens on its right page.
    *
-   * @throws RangeError when `spreadIndex` is not an integer.
+   * @throws RangeError If `spreadIndex` is not a finite integer.
    */
   goToSpread(spreadIndex: number): void;
   /** Advance one position: a page in single-page mode, a spread otherwise. */
@@ -2432,7 +2432,9 @@ function MejiroReaderInner(
     () => ({
       goToSpread: (spreadIndex: number) => {
         if (!Number.isInteger(spreadIndex)) {
-          throw new RangeError(`goToSpread index must be an integer; got ${spreadIndex}`);
+          throw new RangeError(
+            `MejiroReader.goToSpread: spreadIndex must be a finite integer, got ${spreadIndex}`,
+          );
         }
         spreadGoToRef.current(navigationIndexOfSpread(spreadIndex, singleRef.current));
       },

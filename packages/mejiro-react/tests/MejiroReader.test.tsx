@@ -795,6 +795,14 @@ describe('MejiroReader (React) — imperative handle', () => {
     });
   });
 
+  it('goToSpread rejects a non-integer index', () => {
+    const ref = createRef<MejiroReaderHandle>();
+    render(<MejiroReader ref={ref} epub={fakeEpub()} />);
+    expect(() => ref.current?.goToSpread(1.5)).toThrow(
+      /MejiroReader\.goToSpread: spreadIndex must be a finite integer, got 1\.5/,
+    );
+  });
+
   it('goToChapter reports a controlled chapter and keeps it until the host follows', () => {
     const onChapterIndexChange = vi.fn();
     const ref = createRef<MejiroReaderHandle>();

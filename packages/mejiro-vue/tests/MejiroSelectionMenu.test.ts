@@ -4,7 +4,7 @@ import { DEFAULT_HIGHLIGHT_COLORS, type MenuAnchorRect } from '@libraz/mejiro';
 import { fireEvent, screen } from '@testing-library/vue';
 import { mount as mountVue, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent, h, nextTick } from 'vue';
+import { defineComponent, h, nextTick, ref } from 'vue';
 import { enMessages } from '../src/i18n.js';
 import { MejiroSelectionMenu } from '../src/MejiroSelectionMenu.js';
 
@@ -141,6 +141,12 @@ describe('MejiroSelectionMenu (Vue)', () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
+  it('ignores an Escape that ends an input-method composition', () => {
+    const { onDismiss } = mount();
+    fireEvent.keyDown(document, { key: 'Escape', keyCode: 229, isComposing: false });
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
   it('dismisses on a press outside but not inside', () => {
     const { menu, onDismiss } = mount();
     fireEvent.pointerDown(menu.querySelector('.mejiro-selection-menu-item') as HTMLElement);
@@ -197,6 +203,33 @@ describe('MejiroSelectionMenu (Vue)', () => {
 
     it('stays inside the left edge of the parent', async () => {
       expect((await at({ left: 0, top: 200, width: 10, height: 30 }))[0]).toBe('0px');
+    });
+
+    it('re-measures when an item label changes and the item count does not', async () => {
+      let width = 100;
+      vi.spyOn(ownerOf('offsetWidth') as HTMLElement, 'offsetWidth', 'get').mockImplementation(
+        function (this: HTMLElement) {
+          return this.classList.contains('mejiro-selection-menu') ? width : sizeOf(this, 'width');
+        },
+      );
+      const anchorRect = { left: 300, top: 200, width: 20, height: 30 };
+      const items = ref([{ id: 'a', label: 'Hi' }]);
+      const Host = defineComponent({
+        render: () =>
+          h('div', { class: 'host' }, [h(MejiroSelectionMenu, { anchorRect, items: items.value })]),
+      });
+      const wrapper = mountVue(Host, { attachTo: document.body });
+      mounted.push(wrapper);
+      const menu = wrapper.element.querySelector('.mejiro-selection-menu') as HTMLElement;
+      await nextTick();
+      expect(menu.style.left).toBe(`${360 - 100}px`);
+
+      width = 250;
+      items.value[0].label = 'A much longer label';
+      await nextTick();
+      await nextTick();
+
+      expect(menu.style.left).toBe(`${360 - 250}px`);
     });
 
     it('stays inside the bottom edge when neither side has room', async () => {

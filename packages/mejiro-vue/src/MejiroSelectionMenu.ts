@@ -11,6 +11,7 @@ import {
   watch,
 } from 'vue';
 import { useI18n } from './i18n.js';
+import { isImeKey } from './imeKey.js';
 
 const ITEM_SELECTOR = '[role="menuitem"]';
 
@@ -63,14 +64,20 @@ export const MejiroSelectionMenu = defineComponent({
     watch(
       () => {
         const { left, top, width, height } = props.anchorRect;
-        return [left, top, width, height, props.items.length, props.colors?.length ?? 0];
+        const seen = new Set<string>();
+        const content = props.items
+          .filter((item) => !seen.has(item.id) && seen.add(item.id))
+          .map((item) => `${item.id}\u0000${item.label}`)
+          .concat(props.colors ?? [])
+          .join('\u0000');
+        return [left, top, width, height, content].join('\u0000');
       },
       measure,
       { flush: 'post' },
     );
 
     function onKey(e: KeyboardEvent): void {
-      if (e.key === 'Escape' && !e.isComposing) emit('dismiss');
+      if (e.key === 'Escape' && !isImeKey(e)) emit('dismiss');
     }
     function onPress(e: PointerEvent): void {
       if (!root.value?.contains(e.target as Node | null)) emit('dismiss');

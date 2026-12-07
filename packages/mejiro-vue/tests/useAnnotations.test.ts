@@ -60,6 +60,23 @@ describe('useAnnotations (Vue) — onAnnotationsChange', () => {
     unmount();
   });
 
+  it('stores anchors with exactly paragraphIndex and charIndex', () => {
+    const storage = memoryStorage();
+    const { result, unmount } = withSetup(() => useAnnotations({ key: 'k', storage }));
+    const added = result.add({
+      chapterIndex: 2,
+      start: { chapterIndex: 2, paragraphIndex: 1, charIndex: 0 },
+      end: { chapterIndex: 2, paragraphIndex: 1, charIndex: 4 },
+    } as Parameters<typeof result.add>[0]);
+    expect(Object.keys(added.start).sort()).toEqual(['charIndex', 'paragraphIndex']);
+    expect(Object.keys(added.end).sort()).toEqual(['charIndex', 'paragraphIndex']);
+    expect(Object.keys(result.annotations.value[0].start).sort()).toEqual([
+      'charIndex',
+      'paragraphIndex',
+    ]);
+    unmount();
+  });
+
   it('fires on remove() / update() / clear()', () => {
     const onAnnotationsChange = vi.fn();
     const storage = memoryStorage();

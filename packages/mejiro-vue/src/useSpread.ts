@@ -105,7 +105,8 @@ export interface UseSpreadReturn {
   /**
    * Anchor at the start of the text shown at navigation index `index`. A page an
    * image blocks entirely holds no text, so the anchor then comes from the next
-   * page that does, even past `index`; `null` when no page from there on holds text.
+   * page that does, even past `index`; `null` when no page from there on holds text,
+   * or when `index` is out of range or not an integer.
    */
   anchorAt: (index: number) => InChapterAnchor | null;
   /**
@@ -338,7 +339,7 @@ export function useSpread(
 
   function anchorAt(at: number): InChapterAnchor | null {
     const l = currentLayout();
-    if (!l || at < 0 || at >= count.value) return null;
+    if (!(l && Number.isInteger(at)) || at < 0 || at >= count.value) return null;
     return firstTextAnchorFrom(l, firstPageOf(at, single.value));
   }
 

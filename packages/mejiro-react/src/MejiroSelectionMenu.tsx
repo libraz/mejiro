@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react';
 import { useI18n } from './i18n.js';
+import { isImeKey } from './imeKey.js';
 import { joinClass } from './joinClass.js';
 
 const ITEM_SELECTOR = '[role="menuitem"]';
@@ -67,6 +68,11 @@ export const MejiroSelectionMenu = forwardRef<HTMLDivElement, MejiroSelectionMen
     const swatches = colors ?? [];
 
     const { left, top, width, height } = anchorRect;
+    const seen = new Set<string>();
+    const unique = items.filter((item) => !seen.has(item.id) && seen.add(item.id));
+    const contentKey = [...unique.flatMap((item) => [item.id, item.label]), ...swatches].join(
+      '\u0000',
+    );
     // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure when the content or anchor changes
     useLayoutEffect(() => {
       const el = rootRef.current;
@@ -79,7 +85,7 @@ export const MejiroSelectionMenu = forwardRef<HTMLDivElement, MejiroSelectionMen
           parent: parent ? { width: parent.clientWidth, height: parent.clientHeight } : UNBOUNDED,
         }),
       );
-    }, [left, top, width, height, items.length, swatches.length]);
+    }, [left, top, width, height, contentKey]);
 
     useEffect(() => {
       rootRef.current?.querySelector<HTMLElement>(ITEM_SELECTOR)?.focus({ preventScroll: true });
@@ -87,7 +93,7 @@ export const MejiroSelectionMenu = forwardRef<HTMLDivElement, MejiroSelectionMen
 
     useEffect(() => {
       const onKey = (e: KeyboardEvent) => {
-        if (e.key === 'Escape' && !e.isComposing) onDismiss();
+        if (e.key === 'Escape' && !isImeKey(e)) onDismiss();
       };
       const onPress = (e: PointerEvent) => {
         if (!rootRef.current?.contains(e.target as Node | null)) onDismiss();
@@ -117,9 +123,6 @@ export const MejiroSelectionMenu = forwardRef<HTMLDivElement, MejiroSelectionMen
       e.preventDefault();
       all[(next + all.length) % all.length]?.focus();
     }
-
-    const seen = new Set<string>();
-    const unique = items.filter((item) => !seen.has(item.id) && seen.add(item.id));
 
     return (
       <div

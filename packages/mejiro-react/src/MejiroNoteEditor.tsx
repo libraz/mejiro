@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { useI18n } from './i18n.js';
+import { isImeKey } from './imeKey.js';
 import { joinClass } from './joinClass.js';
 
 /** Props for {@link MejiroNoteEditor}; other `div` attributes go to the root element. */
@@ -26,11 +27,6 @@ export interface MejiroNoteEditorProps extends ComponentPropsWithoutRef<'div'> {
    * note belongs to; to clear only the note, save an empty text.
    */
   onAnnotationRemove?: (id: string) => void;
-}
-
-/** True while an input method is composing, when keys belong to the composition. */
-function composing(e: ReactKeyboardEvent): boolean {
-  return e.nativeEvent.isComposing || e.keyCode === 229;
 }
 
 /**
@@ -55,7 +51,7 @@ export const MejiroNoteEditor = forwardRef<HTMLDivElement, MejiroNoteEditorProps
     }, []);
 
     function handleKeyDown(e: ReactKeyboardEvent<HTMLTextAreaElement>): void {
-      if (composing(e)) return;
+      if (isImeKey(e.nativeEvent)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         onCancel();

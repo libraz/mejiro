@@ -179,8 +179,19 @@ describe('useSpread (Vue) — goTo', () => {
     (value) => {
       const result = harness(shallowRef(pagedLayout(6)), { turnDurationMs: 0 });
       expect(() => result.goTo(value)).toThrow(RangeError);
+      expect(() => result.goTo(value)).toThrow(/useSpread\.goTo: index must be a finite integer/);
     },
   );
+
+  it.each([false, true])('anchorAt returns null for a fractional index (single %s)', (single) => {
+    const result = harness(shallowRef(pagedLayout(6)), {
+      turnDurationMs: 0,
+      spreadMode: single ? 'single' : 'double',
+    });
+    expect(result.anchorAt(0)).not.toBeNull();
+    expect(result.anchorAt(0.5)).toBeNull();
+    expect(result.anchorAt(1.5)).toBeNull();
+  });
 });
 
 describe('useSpread (Vue) — preservePosition', () => {

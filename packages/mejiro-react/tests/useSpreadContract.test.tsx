@@ -132,8 +132,22 @@ describe('useSpread navigation state', () => {
     expect(Object.is(result.current.index, 0)).toBe(true);
     for (const bad of [1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
       expect(() => result.current.goTo(bad)).toThrow(RangeError);
+      expect(() => result.current.goTo(bad)).toThrow(
+        /useSpread\.goTo: index must be a finite integer/,
+      );
     }
     expect(result.current.index).toBe(0);
+  });
+
+  it.each([
+    ['double', false],
+    ['single', true],
+  ])('anchorAt gives null for a non-integer index in %s mode', (_name, single) => {
+    const layout = anchoredLayout(8, (p) => p);
+    const { result } = renderHook(() => useSpread(layout, { turnDurationMs: 0, single }));
+    expect(result.current.anchorAt(1)).not.toBeNull();
+    expect(result.current.anchorAt(0.5)).toBeNull();
+    expect(result.current.anchorAt(1.5)).toBeNull();
   });
 
   it('ignores goTo without a layout and keeps index 0', () => {

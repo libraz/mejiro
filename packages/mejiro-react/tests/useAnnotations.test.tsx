@@ -62,6 +62,22 @@ describe('useAnnotations (React) — onAnnotationsChange', () => {
     expect(onAnnotationsChange.mock.calls[0][0][0].id).toBe(added?.id);
   });
 
+  it('stores anchors with only paragraphIndex and charIndex', () => {
+    const storage = memoryStorage();
+    const { result } = renderHook(() => useAnnotations({ key: 'k', storage }));
+    const start = { chapterIndex: 2, paragraphIndex: 1, charIndex: 0 };
+    const end = { chapterIndex: 2, paragraphIndex: 1, charIndex: 4 };
+    let added: { start: object; end: object } | undefined;
+    act(() => {
+      added = result.current.add({ chapterIndex: 2, start, end });
+    });
+    expect(Object.keys(added?.start ?? {})).toEqual(['paragraphIndex', 'charIndex']);
+    expect(Object.keys(added?.end ?? {})).toEqual(['paragraphIndex', 'charIndex']);
+    const stored = result.current.annotations[0];
+    expect(Object.keys(stored?.start ?? {})).toEqual(['paragraphIndex', 'charIndex']);
+    expect(Object.keys(stored?.end ?? {})).toEqual(['paragraphIndex', 'charIndex']);
+  });
+
   it('fires on remove() / update() / clear()', () => {
     const onAnnotationsChange = vi.fn();
     const storage = memoryStorage();

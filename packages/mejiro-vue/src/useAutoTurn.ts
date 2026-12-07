@@ -29,7 +29,7 @@ export interface UseAutoTurnOptions {
 
 /** Return value of {@link useAutoTurn}. */
 export interface UseAutoTurnReturn {
-  /** Whether a timer is counting: the interval is valid and `paused` is false. */
+  /** Whether auto turn is on: the interval is valid and `paused` is false. */
   running: Readonly<Ref<boolean>>;
 }
 

@@ -4,6 +4,7 @@ import type { AnchorRange, ChapterLayout, SpreadPoint, SpreadResult } from '@lib
 import { AXIS_SLOP_PX, LONG_PRESS_MS } from '@libraz/mejiro/render';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defineComponent, h, nextTick, ref } from 'vue';
 import { enMessages } from '../src/i18n.js';
 import { MejiroSelectionLayer } from '../src/MejiroSelectionLayer.js';
 import { MejiroSpread, type MejiroSpreadProps, type SelectionRect } from '../src/MejiroSpread.js';
@@ -473,6 +474,37 @@ describe('MejiroSpread (Vue) — selection handles', () => {
     const { handle } = mountHandles(extra as Props);
     expect(handle('start')).toBeNull();
     expect(handle('end')).toBeNull();
+  });
+
+  it('follows an update:selection listener added and removed with stable props', async () => {
+    const stable = {
+      ...baseProps,
+      selectionTrigger: 'long-press',
+      anchorAtCoord,
+      layout: layoutOf(RECTS),
+      selection,
+      spreadIndex: 0,
+    } as MejiroSpreadProps;
+    const listening = ref(false);
+    const onSelection = vi.fn();
+    const Parent = defineComponent({
+      render: () =>
+        h(
+          MejiroSpread,
+          listening.value ? { ...stable, 'onUpdate:selection': onSelection } : stable,
+        ),
+    });
+    const { container } = render(Parent);
+    const count = () => container.querySelectorAll('.mejiro-selection-handle').length;
+    expect(count()).toBe(0);
+
+    listening.value = true;
+    await nextTick();
+    expect(count()).toBe(2);
+
+    listening.value = false;
+    await nextTick();
+    expect(count()).toBe(0);
   });
 
   it('draws only the handle on the page shown in single mode', () => {

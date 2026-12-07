@@ -135,6 +135,13 @@ describe('MejiroSelectionMenu (React)', () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
+  it('ignores Escape while an input method is composing', () => {
+    const { onDismiss } = mount();
+    fireEvent.keyDown(document, { key: 'Escape', keyCode: 229, isComposing: false });
+    fireEvent.keyDown(document, { key: 'Escape', isComposing: true });
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
   it('dismisses on a press outside but not inside', () => {
     const { menu, onDismiss } = mount();
     fireEvent.pointerDown(menu.querySelector('.mejiro-selection-menu-item') as HTMLElement);
@@ -181,6 +188,33 @@ describe('MejiroSelectionMenu (React)', () => {
 
     it('stays inside the right edge of the parent', () => {
       expect(at({ left: 330, top: 200, width: 20, height: 30 })[0]).toBe(`${360 - 200}px`);
+    });
+
+    it('re-measures when a label changes and the item count does not', () => {
+      const widths = { current: 100 };
+      vi.spyOn(ownerOf('offsetWidth') as HTMLElement, 'offsetWidth', 'get').mockImplementation(
+        function (this: HTMLElement) {
+          return this.classList.contains('mejiro-selection-menu')
+            ? widths.current
+            : sizeOf(this, 'width');
+        },
+      );
+      const anchorRect = { left: 300, top: 200, width: 20, height: 30 };
+      const props = { anchorRect, onItemSelect: () => {}, onDismiss: () => {} };
+      const { container, rerender } = render(
+        <div className="host">
+          <MejiroSelectionMenu {...props} items={[{ id: 'a', label: 'Hi' }]} />
+        </div>,
+      );
+      const menu = container.querySelector('.mejiro-selection-menu') as HTMLElement;
+      expect(menu.style.left).toBe('260px');
+      widths.current = 250;
+      rerender(
+        <div className="host">
+          <MejiroSelectionMenu {...props} items={[{ id: 'a', label: 'A much longer label' }]} />
+        </div>,
+      );
+      expect(menu.style.left).toBe('110px');
     });
 
     it('stays inside the left edge of the parent', () => {

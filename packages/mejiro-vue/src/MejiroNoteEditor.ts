@@ -1,11 +1,7 @@
 import { defineComponent, getCurrentInstance, h, onMounted, ref, type VNode } from 'vue';
 import { useI18n } from './i18n.js';
+import { isImeKey } from './imeKey.js';
 import { hasVnodeListener } from './vnodeListener.js';
-
-/** True while an input method is composing, when keys belong to the composition. */
-function composing(e: KeyboardEvent): boolean {
-  return e.isComposing || e.keyCode === 229;
-}
 
 /**
  * Editor for the note attached to a highlight: a labelled textarea with save
@@ -54,7 +50,7 @@ export const MejiroNoteEditor = defineComponent({
     });
 
     function handleKeyDown(e: KeyboardEvent): void {
-      if (composing(e)) return;
+      if (isImeKey(e)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         emit('cancel');
