@@ -146,6 +146,13 @@ function sameAnalyzer(a: AnalyzerIdentity | undefined, b: AnalyzerIdentity | und
   return a.name === b.name && a.version === b.version;
 }
 
+/** The `showRuby` option as a boolean: on when absent; anything else that is not a boolean throws. */
+function resolveShowRuby(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (typeof value !== 'boolean') throw new TypeError('showRuby must be a boolean.');
+  return value;
+}
+
 /**
  * Writes a recovered failure to the console, for a book given no `onError`.
  *
@@ -241,7 +248,7 @@ export class MejiroBook {
    * @param options - Typography plus the construction-time keys listed on
    *   {@link BookOptions}.
    * @throws TypeError when `fontFamily` is absent or empty, `fontSize` is absent,
-   *   or `letterSpacing` is given but not a number.
+   *   `letterSpacing` is given but not a number, or `showRuby` is given but not a boolean.
    * @throws RangeError when `fontSize` is not a positive finite number,
    *   `letterSpacing` is not finite or lies outside [0, {@link LETTER_SPACING_MAX_EM} (0.5)], or
    *   `pageSize` fails the checks of {@link MejiroBook.setPageSize}.
@@ -269,7 +276,7 @@ export class MejiroBook {
       headingStyles: options.headingStyles,
       headingScale: options.headingScale ?? 1.4,
       letterSpacing: resolveLetterSpacing(options.letterSpacing),
-      showRuby: options.showRuby !== false,
+      showRuby: resolveShowRuby(options.showRuby),
     };
     this.analyzer = options.analyzer;
     this.wordAwareBreaking = options.wordAwareBreaking ?? 'off';
@@ -354,8 +361,8 @@ export class MejiroBook {
    * Overlapping calls converge on the last one — an earlier call whose font is
    * still loading resolves without overwriting the newer options.
    *
-   * @throws TypeError when `letterSpacing` is not a number; `null` leaves it
-   *   unchanged. Like every failure of this method, it rejects the promise.
+   * @throws TypeError when `letterSpacing` is not a number or `showRuby` is not a boolean; `null`
+   *   leaves either unchanged. Like every failure of this method, it rejects the promise.
    * @throws RangeError when `letterSpacing` is not finite or lies outside [0, {@link LETTER_SPACING_MAX_EM} (0.5)].
    * @throws MejiroError `font-unavailable` if `strictFontCheck` is enabled and
    *   the font of a staged change measures as a fallback, or `font-load-failed`
@@ -381,7 +388,13 @@ export class MejiroBook {
         return Promise.reject(err);
       }
     }
-    if (patch.showRuby != null) next.showRuby = patch.showRuby !== false;
+    if (patch.showRuby != null) {
+      try {
+        next.showRuby = resolveShowRuby(patch.showRuby);
+      } catch (err) {
+        return Promise.reject(err);
+      }
+    }
 
     // A layout restored from a snapshot may hold advances measured at another
     // size; it is re-measured on the first option change, not relabelled.

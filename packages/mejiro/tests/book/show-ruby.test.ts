@@ -164,4 +164,19 @@ describe('showRuby in snapshots', () => {
       expect.objectContaining({ code: 'snapshot-invalid' }),
     );
   });
+
+  it.each([['false'], [0], [null]])(
+    'throws TypeError for a showRuby of %s from the constructor',
+    (given) => {
+      expect(
+        () => new MejiroBook({ fontFamily: 'serif', fontSize: 16, showRuby: given as boolean }),
+      ).toThrow(TypeError);
+    },
+  );
+
+  it.each([['false'], [0]])('rejects a showRuby of %s from updateOptions', async (given) => {
+    const book = new MejiroBook({ fontFamily: 'serif', fontSize: 16, showRuby: false });
+    await expect(book.updateOptions({ showRuby: given as boolean })).rejects.toThrow(TypeError);
+    expect(book.getOptions().showRuby).toBe(false);
+  });
 });
