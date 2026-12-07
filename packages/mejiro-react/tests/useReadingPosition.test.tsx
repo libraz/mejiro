@@ -65,6 +65,23 @@ describe('useReadingPosition (React)', () => {
     });
   });
 
+  it('save() floors and clamps the position so it parses back', () => {
+    const storage = memoryStorage();
+    const { result } = renderHook(() => useReadingPosition({ key: 'k', storage, debounceMs: 100 }));
+    act(() => {
+      result.current.save({ chapterIndex: 1, paragraphIndex: 2.5, charIndex: -1 });
+    });
+    expect(result.current.position).toEqual({ chapterIndex: 1, paragraphIndex: 2, charIndex: 0 });
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(parseReadingPosition(storage.data.get('k') ?? null)).toEqual({
+      chapterIndex: 1,
+      paragraphIndex: 2,
+      charIndex: 0,
+    });
+  });
+
   it('does not roll back an inline storage save before the throttled write', () => {
     const data = new Map<string, string>();
     const { result } = renderHook(() =>

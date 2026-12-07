@@ -57,7 +57,7 @@ export interface BookOptions {
    * Extra space after every character, in em of each paragraph's own font
    * size, as CSS `letter-spacing` adds it. A tate-chu-yoko box takes it once.
    * The spacing after a line's last character is not counted against the
-   * line width. Range [0, {@link LETTER_SPACING_MAX_EM}]: a value outside it or a
+   * line width. Range [0, {@link LETTER_SPACING_MAX_EM} (0.5)]: a value outside it or a
    * non-finite value is a `RangeError`, and a non-number a `TypeError`; the
    * `MejiroBook` constructor throws `RangeError` / `TypeError` for an invalid
    * value, and `updateOptions` rejects with them.
@@ -232,7 +232,7 @@ export interface ChapterTypography {
   readonly fontSize: number;
   /** Line spacing multiplier. */
   readonly lineSpacing: number;
-  /** Letter spacing in em the advances include, in [0, {@link LETTER_SPACING_MAX_EM}]. */
+  /** Letter spacing in em the advances include, in [0, {@link LETTER_SPACING_MAX_EM} (0.5)]. */
   readonly letterSpacing: number;
 }
 

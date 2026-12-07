@@ -21,7 +21,7 @@ export interface EditableSettings {
   /** Whether hanging punctuation is enabled. */
   enableHanging?: boolean;
   /**
-   * Extra space between characters in em, from 0 to {@link LETTER_SPACING_MAX_EM}; the `MejiroBook`
+   * Extra space between characters in em, from 0 to {@link LETTER_SPACING_MAX_EM} (0.5); the `MejiroBook`
    * constructor throws `RangeError` / `TypeError` for an invalid value, and `updateOptions` rejects with them.
    * @defaultValue 0
    */

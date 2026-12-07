@@ -51,6 +51,7 @@ export type ManuscriptChapter = any;
 export type MejiroStorage = any;
 export type Annotation = any;
 export type Bookmark = any;
+export type ReadingAnchor = any;
 export type MejiroBook = any;
 export type EpubBook = any;
 export type ManuscriptDialect = any;

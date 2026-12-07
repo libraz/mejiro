@@ -10,7 +10,7 @@ import {
   toSortedBookmarks,
 } from '@libraz/mejiro';
 import { useCallback } from 'react';
-import { mergeDefined, snapBookmark } from './persistence.js';
+import { mergeDefined, snapBookmark, withoutBadCreatedAt } from './persistence.js';
 import { usePersistedList } from './usePersistedList.js';
 
 /**
@@ -60,14 +60,18 @@ export interface UseBookmarksReturn {
   /**
    * Add a bookmark. `id` and `createdAt` are auto-filled when omitted (an
    * empty `id` or a non-finite `createdAt` counts as omitted); an existing
-   * bookmark with the same `id` is replaced. Positions are floored and clamped to 0 or more (`NaN` counts as 0), so a stored entry always parses back.
+   * bookmark with the same `id` is replaced. Positions are floored and
+   * clamped to 0..`Number.MAX_SAFE_INTEGER` (`NaN` counts as 0), so a stored
+   * entry always parses back.
    */
   add(input: BookmarkInput): Bookmark;
   /** Remove a bookmark by id. */
   remove(id: string): void;
   /**
    * Patch a bookmark by id. Pass `undefined` on a field to leave it untouched.
-   * Positions are floored and clamped to 0 or more (`NaN` counts as 0), so a stored entry always parses back.
+   * Positions are floored and clamped to 0..`Number.MAX_SAFE_INTEGER` (`NaN`
+   * counts as 0) and a non-finite `createdAt` is ignored, so a stored entry
+   * always parses back.
    */
   update(id: string, patch: BookmarkPatch): void;
   /** Remove all bookmarks. */
@@ -129,7 +133,10 @@ export function useBookmarks(options: UseBookmarksOptions): UseBookmarksReturn {
       const next = getItems().map((bookmark) => {
         if (bookmark.id !== id) return bookmark;
         changed = true;
-        return { ...snapBookmark(mergeDefined<Bookmark>(bookmark, patch)), id };
+        return {
+          ...snapBookmark(mergeDefined<Bookmark>(bookmark, withoutBadCreatedAt(patch))),
+          id,
+        };
       });
       if (!changed) return;
       const sorted = toSortedBookmarks(next);

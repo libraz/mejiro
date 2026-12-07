@@ -5,7 +5,7 @@ export const LETTER_SPACING_MAX_EM = 0.5;
  * @internal Checks a letter spacing in em; `undefined` is 0.
  *
  * @throws TypeError when `value` is not a number.
- * @throws RangeError when `value` is not finite or lies outside [0, {@link LETTER_SPACING_MAX_EM}].
+ * @throws RangeError when `value` is not finite or lies outside [0, {@link LETTER_SPACING_MAX_EM} (0.5)].
  */
 export function resolveLetterSpacing(value: unknown): number {
   if (value === undefined) return 0;

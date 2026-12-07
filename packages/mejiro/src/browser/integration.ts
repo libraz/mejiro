@@ -212,7 +212,7 @@ function rubyTextOf(annotations: readonly InlineAnnotation[]): string {
  * @throws TypeError when `fontFamily` is empty, `kinsoku` is not a built-in mode,
  *   or `letterSpacing` is given but not a number.
  * @throws RangeError when `fontSize` is not a positive finite number,
- *   `kinsoku` names an unknown mode, or `letterSpacing` is not finite or lies outside [0, 0.5].
+ *   `kinsoku` names an unknown mode, or `letterSpacing` is not finite or lies outside [0, {@link LETTER_SPACING_MAX_EM} (0.5)].
  * @throws MejiroError `environment-unsupported` when no canvas is available to measure with.
  * @see {@link LayoutOptions}
  */
@@ -381,7 +381,7 @@ export class MejiroBrowser {
    *   given and no defaults were configured, `kinsoku` is not a built-in mode,
    *   or `letterSpacing` is given but not a number.
    * @throws RangeError when the font size is not a positive finite number,
-   *   `kinsoku` names an unknown mode, or `letterSpacing` is not finite or lies outside [0, 0.5].
+   *   `kinsoku` names an unknown mode, or `letterSpacing` is not finite or lies outside [0, {@link LETTER_SPACING_MAX_EM} (0.5)].
    * @throws MejiroError `font-unavailable` when `strictFontCheck` is enabled and
    *   the requested family measures like the host's default font, i.e. it
    *   silently fell back. Without `strictFontCheck`, a font that fails to load

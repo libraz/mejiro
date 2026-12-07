@@ -722,4 +722,21 @@ describe('useAnnotations (React) — stored shape', () => {
     ]);
     expect(parseAnnotations(serializeAnnotations(result.current.annotations))).toHaveLength(1);
   });
+
+  it('keeps the previous createdAt when update gets a non-finite one', () => {
+    const storage = memoryStorage();
+    const { result } = renderHook(() => useAnnotations({ key: 'k', storage }));
+    act(() => {
+      result.current.add({ id: 'a', createdAt: 1234, ...range(0, 0, 2) });
+    });
+    for (const createdAt of [Number.NaN, Number.NEGATIVE_INFINITY]) {
+      act(() => {
+        result.current.update('a', { createdAt });
+      });
+      expect(result.current.annotations[0]?.createdAt).toBe(1234);
+      expect(parseAnnotations(serializeAnnotations(result.current.annotations))).toEqual(
+        result.current.annotations,
+      );
+    }
+  });
 });

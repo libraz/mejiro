@@ -60,17 +60,20 @@ export interface UseBookmarksReturn {
   /** Currently saved bookmarks, sorted by chapter / paragraph / charIndex. */
   bookmarks: Readonly<Ref<readonly Bookmark[]>>;
   /**
-   * Add a bookmark. `id` and `createdAt` are auto-filled when omitted; an
-   * existing bookmark with the same `id` is replaced. An empty `id` or a
-   * non-finite `createdAt` counts as omitted, and positions are floored and
-   * clamped to 0 or more (`NaN` gives 0).
+   * Add a bookmark. `id` and `createdAt` are auto-filled when omitted (an
+   * empty `id` or a non-finite `createdAt` counts as omitted); an existing
+   * bookmark with the same `id` is replaced. Positions are floored and
+   * clamped to 0..`Number.MAX_SAFE_INTEGER` (`NaN` counts as 0), so a stored
+   * entry always parses back.
    */
   add(input: BookmarkInput): Bookmark;
   /** Remove a bookmark by id. */
   remove(id: string): void;
   /**
    * Patch a bookmark by id. Pass `undefined` on a field to leave it untouched.
-   * Positions are floored and clamped to 0 or more (`NaN` gives 0).
+   * Positions are floored and clamped to 0..`Number.MAX_SAFE_INTEGER` (`NaN`
+   * counts as 0) and a non-finite `createdAt` is ignored, so a stored entry
+   * always parses back.
    */
   update(id: string, patch: BookmarkPatch): void;
   /** Remove all bookmarks. */
@@ -83,13 +86,14 @@ function parseSorted(raw: string | null): readonly Bookmark[] | null {
   return parsed ? toSortedBookmarks(parsed) : null;
 }
 
-/** Floors and clamps the position fields present on `value` to what the stored-list parser accepts. */
+/** Floors and clamps the position fields present on `value` to what the stored-list parser accepts; drops a non-finite `createdAt`. */
 function withIndexes<T extends BookmarkPatch>(value: T): T {
   const next = { ...value };
   for (const key of ['chapterIndex', 'paragraphIndex', 'charIndex'] as const) {
     const index = next[key];
     if (index !== undefined) next[key] = toIndex(index);
   }
+  if (next.createdAt !== undefined && !Number.isFinite(next.createdAt)) delete next.createdAt;
   return next;
 }
 

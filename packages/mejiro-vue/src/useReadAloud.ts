@@ -17,7 +17,7 @@ import { nonFatalReporter } from './errors.js';
 export interface UseReadAloudOptions {
   /** BCP 47 language of the voice; a voice whose language starts with it is preferred. @defaultValue 'ja-JP' */
   lang?: MaybeRefOrGetter<string | undefined>;
-  /** Speech rate, clamped to [{@link READ_ALOUD_RATE_MIN}, {@link READ_ALOUD_RATE_MAX}]; a non-finite value counts as 1. @defaultValue 1 */
+  /** Speech rate, clamped to [{@link READ_ALOUD_RATE_MIN} (0.5), {@link READ_ALOUD_RATE_MAX} (2)]; a non-finite value counts as 1. @defaultValue 1 */
   rate?: MaybeRefOrGetter<number | undefined>;
   /** Called when a segment starts being spoken, with its index in the list given to `speak`. */
   onSegmentStart?: (segment: SpeechSegment, index: number) => void;

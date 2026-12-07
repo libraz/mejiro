@@ -16,6 +16,7 @@ import {
   reportStorageError,
   resolveDebounceMs,
   resolveDefaultStorage,
+  snapAnchor,
   storageWriteError,
 } from './persistence.js';
 
@@ -55,7 +56,11 @@ export interface UseReadingPositionOptions {
 export interface UseReadingPositionReturn {
   /** Most recently persisted position, or `null` if none. */
   position: ReadingAnchor | null;
-  /** Persist a new position (debounced by `debounceMs`). */
+  /**
+   * Persist a new position (debounced by `debounceMs`). Positions are floored
+   * and clamped to 0..`Number.MAX_SAFE_INTEGER` (`NaN` counts as 0), so the
+   * stored position always parses back; `position` reports the snapped value.
+   */
   save(next: ReadingAnchor): void;
   /** Remove the persisted position. */
   clear(): void;
@@ -145,7 +150,8 @@ export function useReadingPosition(options: UseReadingPositionOptions): UseReadi
   onChangeRef.current = options.onPositionChange;
 
   const save = useCallback(
-    (next: ReadingAnchor) => {
+    (anchor: ReadingAnchor) => {
+      const next = snapAnchor(anchor);
       setHydrated({ key, value: next, error: null });
       const currentStorage = storageRef.current;
       if (currentStorage) {

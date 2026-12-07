@@ -5,6 +5,7 @@ import {
   type BookmarkInput,
   type MejiroStorage,
   parseBookmarks,
+  serializeBookmarks,
 } from '@libraz/mejiro';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type App, createApp, defineComponent, nextTick, ref } from 'vue';
@@ -264,6 +265,21 @@ describe('useBookmarks (Vue)', () => {
     });
     vi.runAllTimers();
     expect(parseBookmarks(storage.data.get('k') ?? null)).toEqual(result.bookmarks.value);
+    unmount();
+  });
+
+  it('update() keeps the previous createdAt when given a non-finite one', () => {
+    const { result, unmount } = withSetup(() =>
+      useBookmarks({ key: 'k', storage: memoryStorage() }),
+    );
+    result.add({ id: 'a', createdAt: 1234, ...at(1) });
+    for (const createdAt of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      result.update('a', { createdAt });
+      expect(result.bookmarks.value[0]?.createdAt).toBe(1234);
+      expect(parseBookmarks(serializeBookmarks(result.bookmarks.value))).toEqual(
+        result.bookmarks.value,
+      );
+    }
     unmount();
   });
 });

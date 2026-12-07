@@ -22,6 +22,7 @@ import {
   removeStorage,
   resolveDebounceMs,
   resolveDefaultStorage,
+  toIndex,
   writeStorage,
 } from './persistence.js';
 
@@ -66,7 +67,11 @@ export interface UseReadingPositionOptions {
 export interface UseReadingPositionReturn {
   /** Most recently persisted position, or `null` if none. Change it through `save` / `clear`. */
   position: Readonly<Ref<ReadingAnchor | null>>;
-  /** Persist a new position (debounced by `debounceMs`). */
+  /**
+   * Persist a new position (debounced by `debounceMs`). Positions are floored
+   * and clamped to 0..`Number.MAX_SAFE_INTEGER` (`NaN` counts as 0), so the
+   * stored position always parses back; `position` reports the snapped value.
+   */
   save(next: ReadingAnchor): void;
   /** Remove the persisted position. */
   clear(): void;
@@ -102,7 +107,13 @@ export function useReadingPosition(options: UseReadingPositionOptions): UseReadi
     },
   );
 
-  function save(next: ReadingAnchor): void {
+  function save(anchor: ReadingAnchor): void {
+    const next: ReadingAnchor = {
+      ...anchor,
+      chapterIndex: toIndex(anchor.chapterIndex),
+      paragraphIndex: toIndex(anchor.paragraphIndex),
+      charIndex: toIndex(anchor.charIndex),
+    };
     position.value = next;
     if (storage) {
       const keyAtSave = key;

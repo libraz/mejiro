@@ -64,10 +64,11 @@ export interface UseAnnotationsReturn {
   annotations: Readonly<Ref<readonly Annotation[]>>;
   /**
    * Add an annotation. `start` and `end` may come in either order; they are
-   * stored in reading order. `id` and `createdAt` are auto-filled when omitted;
-   * an existing annotation with the same `id` is replaced. An empty `id` or a
-   * non-finite `createdAt` counts as omitted, and positions are floored and
-   * clamped to 0 or more (`NaN` gives 0).
+   * stored in reading order. `id` and `createdAt` are auto-filled when omitted
+   * (an empty `id` or a non-finite `createdAt` counts as omitted); an existing
+   * annotation with the same `id` is replaced. Positions are floored and
+   * clamped to 0..`Number.MAX_SAFE_INTEGER` (`NaN` counts as 0), so a stored
+   * entry always parses back.
    */
   add(input: AnnotationInput): Annotation;
   /** Remove an annotation by id. */
@@ -75,7 +76,9 @@ export interface UseAnnotationsReturn {
   /**
    * Patch an annotation by id. Pass `undefined` on a field to leave it untouched.
    * `start` and `end` may come in either order; they are stored in reading order.
-   * Positions are floored and clamped to 0 or more (`NaN` gives 0).
+   * Positions are floored and clamped to 0..`Number.MAX_SAFE_INTEGER` (`NaN`
+   * counts as 0) and a non-finite `createdAt` is ignored, so a stored entry
+   * always parses back.
    */
   update(id: string, patch: AnnotationPatch): void;
   /** Remove all annotations. */
@@ -92,12 +95,13 @@ function withIndexes(anchor: InChapterAnchor): InChapterAnchor {
   return { paragraphIndex: toIndex(anchor.paragraphIndex), charIndex: toIndex(anchor.charIndex) };
 }
 
-/** Floors and clamps the position fields present on `value` to what the stored-list parser accepts. */
+/** Floors and clamps the position fields present on `value` to what the stored-list parser accepts; drops a non-finite `createdAt`. */
 function withIndexesIn<T extends AnnotationPatch>(value: T): T {
   const next = { ...value };
   if (next.chapterIndex !== undefined) next.chapterIndex = toIndex(next.chapterIndex);
   if (next.start) next.start = withIndexes(next.start);
   if (next.end) next.end = withIndexes(next.end);
+  if (next.createdAt !== undefined && !Number.isFinite(next.createdAt)) delete next.createdAt;
   return next;
 }
 

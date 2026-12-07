@@ -76,6 +76,22 @@ describe('useReadingPosition (Vue)', () => {
     unmount();
   });
 
+  it('save() floors and clamps the position so it parses back', () => {
+    const storage = memoryStorage();
+    const { result, unmount } = withSetup(() =>
+      useReadingPosition({ key: 'k', storage, debounceMs: 100 }),
+    );
+    result.save({ chapterIndex: 1, paragraphIndex: 2.5, charIndex: -1 });
+    expect(result.position.value).toEqual({ chapterIndex: 1, paragraphIndex: 2, charIndex: 0 });
+    vi.advanceTimersByTime(100);
+    expect(parseReadingPosition(storage.data.get('k') ?? null)).toEqual({
+      chapterIndex: 1,
+      paragraphIndex: 2,
+      charIndex: 0,
+    });
+    unmount();
+  });
+
   it('clear() removes both state and storage', () => {
     const storage = memoryStorage();
     storage.setItem('k', JSON.stringify({ version: 2, chapter: 4, paragraph: 0, charIndex: 0 }));

@@ -9,7 +9,7 @@ export type TapZoneAction = TurnDirection | 'chrome' | 'none';
 
 /** Tap zone settings supplied by the host; absent fields take their defaults. */
 export interface MejiroTapZones {
-  /** Width of each side zone as a fraction of the page surface, clamped to 0..{@link TAP_ZONE_SIDE_RATIO_MAX}. @defaultValue 0.25 */
+  /** Width of each side zone as a fraction of the page surface, clamped to 0..{@link TAP_ZONE_SIDE_RATIO_MAX} (0.5). @defaultValue 0.25 */
   sideRatio?: number;
   /** Action of the left zone. @defaultValue 'next' for `rtl`, 'prev' for `ltr` */
   left?: TapZoneAction;
@@ -21,7 +21,7 @@ export interface MejiroTapZones {
 
 /** {@link MejiroTapZones} with every default applied. */
 export interface ResolvedTapZones {
-  /** Width of each side zone as a fraction of the page surface, 0..0.5. */
+  /** Width of each side zone as a fraction of the page surface, 0..{@link TAP_ZONE_SIDE_RATIO_MAX} (0.5). */
   sideRatio: number;
   /** Action of the left zone. */
   left: TapZoneAction;

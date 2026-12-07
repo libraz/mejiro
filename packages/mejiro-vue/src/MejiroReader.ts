@@ -546,7 +546,7 @@ export interface MejiroReaderEventMap {
 
 /** Slot payload passed to the `dropZone` slot of {@link MejiroReader}. */
 export interface MejiroReaderDropZoneSlot {
-  /** Opens a picked file as the reader's book; resolves `null` when it cannot be read. */
+  /** Opens a picked file as the reader's book; resolves `null` when it cannot be read (the error is emitted as `error`) or when a later load replaces it. */
   load: (file: File) => Promise<EpubBook | null>;
 }
 
@@ -1018,8 +1018,12 @@ export const MejiroReader = defineComponent({
     /** Toggle the chrome by tapping the spread center. @defaultValue true */
     enableSurfaceTap: { type: Boolean, default: true },
     /**
-     * Give a phone-sized viewport wholly to the page, with the chrome floating
-     * over it and hidden until the spread center is tapped. @defaultValue false
+     * Give a phone-sized viewport wholly to the page: the header and settings
+     * panel float over the page instead of taking room above it, and start
+     * hidden; a tap on the center of the spread shows them. Larger viewports
+     * are unaffected. Ignored without
+     * {@link MejiroReaderProps.enableSurfaceTap}, since nothing could then bring
+     * the chrome back. @defaultValue false
      */
     immersive: { type: Boolean, default: false },
     /** Built-in locale for UI strings; defaults to the nearest provider's, else `'en'`. */
@@ -1068,8 +1072,14 @@ export const MejiroReader = defineComponent({
       default: undefined,
     },
     /**
-     * Reader preferences; controlled while `update:preferences` is listened to,
-     * otherwise read once, at mount, as the initial value. @defaultValue `{}`
+     * Reader preferences: page-turn effect, auto-turn interval, paper and ink
+     * colors, paper texture. Without an `update:preferences` listener it is read
+     * once, at mount, as the initial value; with one (`v-model:preferences`) it
+     * is controlled. The built-in settings panel edits them. The `curl`,
+     * `slide` and `none` effects apply in `paginated` mode; under
+     * `prefers-reduced-motion: reduce`, `curl` and `slide` turn without motion.
+     * Type settings are `options`; page padding is `pageGeometry`.
+     * @defaultValue `{}`
      */
     preferences: {
       type: Object as PropType<MejiroReaderPreferences>,
@@ -1110,9 +1120,10 @@ export const MejiroReader = defineComponent({
     /** Bookmarks listed in the bookmarks panel. Pair with `useBookmarks`. @defaultValue `[]` */
     bookmarks: { type: Array as PropType<readonly Bookmark[]>, default: () => [] },
     /**
-     * Show the whole-book search button and panel; the hit the user picks is
-     * marked with `--mejiro-search-bg` until the next move. Draws the header
-     * even without a `title` or `logo`. @defaultValue false
+     * Show a header button opening the whole-book search panel, which searches
+     * every chapter of the book and opens the hit the user picks, marking it with
+     * `--mejiro-search-bg` until the next move. Draws the header even without a
+     * `title` or `logo`. @defaultValue false
      */
     showSearch: { type: Boolean, default: false },
     /**
@@ -1123,14 +1134,19 @@ export const MejiroReader = defineComponent({
      */
     showAnnotationList: { type: Boolean, default: false },
     /**
-     * Let the reader select text in `paginated` mode: a touch or pen held still,
-     * or a mouse press, starts a selection with a menu of actions. A press that
-     * moves first still turns the page. Tapping a highlight that has an `id`
+     * Let the reader select text in `paginated` mode: a touch or pen held still
+     * on the page, or a mouse press, starts a selection whose menu offers
+     * highlight, note, copy, search (with `showSearch`) and `selectionActions`.
+     * A press that moves first still turns the page. Tapping a highlight that has an `id`
      * opens its menu when an `annotation-update` or `annotation-remove`
      * listener is given. @defaultValue false
      */
     enableSelection: { type: Boolean, default: false },
-    /** Host-defined selection menu items, reported through `selection-action`. @defaultValue [] */
+    /**
+     * Host-defined items appended to the selection menu, reported through
+     * `selection-action`. Items reusing a built-in id or an earlier id are dropped.
+     * @defaultValue []
+     */
     selectionActions: {
       type: Array as PropType<readonly SelectionMenuItem[]>,
       default: () => [],

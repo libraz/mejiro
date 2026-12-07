@@ -11,7 +11,7 @@ import {
 } from '@libraz/mejiro';
 import { orderAnchorRange } from '@libraz/mejiro/book';
 import { useCallback } from 'react';
-import { mergeDefined, snapAnnotation } from './persistence.js';
+import { mergeDefined, snapAnnotation, withoutBadCreatedAt } from './persistence.js';
 import { usePersistedList } from './usePersistedList.js';
 
 /**
@@ -64,7 +64,9 @@ export interface UseAnnotationsReturn {
    * Add an annotation. `start` and `end` may come in either order; they are
    * stored in reading order. `id` and `createdAt` are auto-filled when omitted
    * (an empty `id` or a non-finite `createdAt` counts as omitted); an existing
-   * annotation with the same `id` is replaced. Positions are floored and clamped to 0 or more (`NaN` counts as 0), so a stored entry always parses back.
+   * annotation with the same `id` is replaced. Positions are floored and
+   * clamped to 0..`Number.MAX_SAFE_INTEGER` (`NaN` counts as 0), so a stored
+   * entry always parses back.
    */
   add(input: AnnotationInput): Annotation;
   /** Remove an annotation by id. */
@@ -72,7 +74,9 @@ export interface UseAnnotationsReturn {
   /**
    * Patch an annotation by id. Pass `undefined` on a field to leave it untouched.
    * `start` and `end` may come in either order; they are stored in reading order.
-   * Positions are floored and clamped to 0 or more (`NaN` counts as 0), so a stored entry always parses back.
+   * Positions are floored and clamped to 0..`Number.MAX_SAFE_INTEGER` (`NaN`
+   * counts as 0) and a non-finite `createdAt` is ignored, so a stored entry
+   * always parses back.
    */
   update(id: string, patch: AnnotationPatch): void;
   /** Remove all annotations. */
@@ -142,7 +146,9 @@ export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsRe
       const next = getItems().map((annotation) => {
         if (annotation.id !== id) return annotation;
         changed = true;
-        const snapped = snapAnnotation(mergeDefined<Annotation>(annotation, patch));
+        const snapped = snapAnnotation(
+          mergeDefined<Annotation>(annotation, withoutBadCreatedAt(patch)),
+        );
         return { ...snapped, ...orderAnchorRange(snapped), id };
       });
       if (!changed) return;

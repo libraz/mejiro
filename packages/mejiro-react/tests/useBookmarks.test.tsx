@@ -281,5 +281,21 @@ describe('useBookmarks (React)', () => {
       ]);
       expect(parseBookmarks(serializeBookmarks(result.current.bookmarks))).toHaveLength(1);
     });
+
+    it('keeps the previous createdAt when update gets a non-finite one', () => {
+      const { result } = mount();
+      act(() => {
+        result.current.add({ id: 'a', createdAt: 1234, ...at(1) });
+      });
+      for (const createdAt of [Number.NaN, Number.POSITIVE_INFINITY]) {
+        act(() => {
+          result.current.update('a', { createdAt });
+        });
+        expect(result.current.bookmarks[0]?.createdAt).toBe(1234);
+        expect(parseBookmarks(serializeBookmarks(result.current.bookmarks))).toEqual(
+          result.current.bookmarks,
+        );
+      }
+    });
   });
 });

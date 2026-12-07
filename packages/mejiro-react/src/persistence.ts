@@ -10,6 +10,7 @@ import {
   type ManuscriptChapter,
   MejiroError,
   type MejiroStorage,
+  type ReadingAnchor,
 } from '@libraz/mejiro';
 
 /** Receives a storage failure as a `storage-*` {@link MejiroError}. */
@@ -144,6 +145,23 @@ export function resolveDebounceMs(value: number | undefined, fallback: number): 
 /** Floors `value` to a non-negative safe integer; `NaN` counts as 0. */
 function snapPosition(value: number): number {
   return Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(value) || 0));
+}
+
+/** Returns `anchor` with its positions snapped to what `parseReadingPosition` accepts. */
+export function snapAnchor(anchor: ReadingAnchor): ReadingAnchor {
+  return {
+    ...anchor,
+    chapterIndex: snapPosition(anchor.chapterIndex),
+    paragraphIndex: snapPosition(anchor.paragraphIndex),
+    charIndex: snapPosition(anchor.charIndex),
+  };
+}
+
+/** Returns `patch` without a non-finite `createdAt`, so merging it leaves the stored value unchanged. */
+export function withoutBadCreatedAt<T extends { createdAt?: number }>(patch: T): T {
+  if (patch.createdAt === undefined || Number.isFinite(patch.createdAt)) return patch;
+  const { createdAt: _ignored, ...rest } = patch;
+  return rest as T;
 }
 
 /** Returns `bookmark` with its positions snapped to what `parseBookmarks` accepts. */

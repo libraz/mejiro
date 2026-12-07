@@ -588,4 +588,24 @@ describe('useAnnotations (Vue) — stored shape', () => {
     expect(parseAnnotations(storage.data.get('k') ?? null)).toEqual(result.annotations.value);
     unmount();
   });
+
+  it('update() keeps the previous createdAt when given a non-finite one', () => {
+    const { result, unmount } = withSetup(() =>
+      useAnnotations({ key: 'k', storage: memoryStorage() }),
+    );
+    const { id } = result.add({
+      createdAt: 1234,
+      chapterIndex: 0,
+      start: { paragraphIndex: 0, charIndex: 0 },
+      end: { paragraphIndex: 0, charIndex: 3 },
+    });
+    for (const createdAt of [Number.NaN, Number.NEGATIVE_INFINITY]) {
+      result.update(id, { createdAt });
+      expect(result.annotations.value[0]?.createdAt).toBe(1234);
+      expect(parseAnnotations(serializeAnnotations(result.annotations.value))).toEqual(
+        result.annotations.value,
+      );
+    }
+    unmount();
+  });
 });
