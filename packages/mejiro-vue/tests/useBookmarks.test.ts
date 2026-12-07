@@ -231,6 +231,19 @@ describe('useBookmarks (Vue)', () => {
     unmount();
   });
 
+  it('reports an entry that cannot be serialised as storage-write-failed instead of throwing', () => {
+    const storage = memoryStorage();
+    const onError = vi.fn();
+    const { result, unmount } = withSetup(() => useBookmarks({ key: 'k', storage, onError }));
+    result.add({ ...at(0), note: 1n as never });
+    expect(() => vi.runAllTimers()).not.toThrow();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0]).toMatchObject({ code: 'storage-write-failed' });
+    expect(result.bookmarks.value).toHaveLength(1);
+    expect(storage.data.has('k')).toBe(false);
+    unmount();
+  });
+
   it('add() stores only what the parser keeps: empty id, bad createdAt and fractional positions are normalised', () => {
     vi.setSystemTime(new Date(1_700_000_000_000));
     const storage = memoryStorage();

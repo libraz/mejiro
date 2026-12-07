@@ -17,6 +17,7 @@ import {
   removeStorage,
   resolveDebounceMs,
   resolveDefaultStorage,
+  storageWriteError,
   writeStorage,
 } from './persistence.js';
 
@@ -60,7 +61,9 @@ export function usePersistedList<T extends { id: string }>(
   const items = shallowRef<readonly T[]>(
     readStorage(storage, toValue(config.key), config.parse, [], report),
   );
-  const pending = createPendingWrite();
+  // Key of the write in flight, so a failure names the slot it targeted.
+  let writeKey = toValue(config.key);
+  const pending = createPendingWrite((cause) => report(storageWriteError(writeKey, cause)));
 
   watch(
     () => toValue(config.key),
@@ -81,6 +84,7 @@ export function usePersistedList<T extends { id: string }>(
   function commit(next: readonly T[]): void {
     if (storage) {
       const keyAtCommit = toValue(config.key);
+      writeKey = keyAtCommit;
       pending.schedule(() => {
         writeStorage(storage, keyAtCommit, config.serialize(next), report);
       }, debounceMs);

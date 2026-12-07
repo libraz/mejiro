@@ -24,6 +24,7 @@ import {
   resolveDebounceMs,
   resolveDefaultStorage,
   snapAnchor,
+  storageWriteError,
   writeStorage,
 } from './persistence.js';
 
@@ -96,7 +97,9 @@ export function useReadingPosition(options: UseReadingPositionOptions): UseReadi
   const position = shallowRef<ReadingAnchor | null>(
     readStorage(storage, key, parseReadingPosition, null, report),
   );
-  const pending = createPendingWrite();
+  // Key of the write in flight, so a failure names the slot it targeted.
+  let writeKey = key;
+  const pending = createPendingWrite((cause) => report(storageWriteError(writeKey, cause)));
 
   watch(
     () => toValue(options.key),
@@ -113,6 +116,7 @@ export function useReadingPosition(options: UseReadingPositionOptions): UseReadi
     position.value = next;
     if (storage) {
       const keyAtSave = key;
+      writeKey = keyAtSave;
       pending.schedule(() => {
         writeStorage(storage, keyAtSave, serializeReadingPosition(next), report);
       }, debounceMs);

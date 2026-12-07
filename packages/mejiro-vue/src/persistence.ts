@@ -177,14 +177,17 @@ export function mergeDefined<T extends object>(base: T, patch: Partial<T>): T {
 export interface PendingWrite {
   /** Replaces the pending write and runs it after `delayMs`. */
   schedule(write: () => void, delayMs: number): void;
-  /** Runs the pending write now, if any. */
+  /**
+   * Runs the pending write now, if any. A throwing write keeps the in-memory
+   * state and goes to the `onWriteError` the queue was created with.
+   */
   flush(): void;
   /** Drops the pending write without running it. */
   cancel(): void;
 }
 
-/** Creates a {@link PendingWrite}. */
-export function createPendingWrite(): PendingWrite {
+/** Creates a {@link PendingWrite} whose failed writes go to `onWriteError`. */
+export function createPendingWrite(onWriteError: (cause: unknown) => void): PendingWrite {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pending: (() => void) | null = null;
   function cancel(): void {
@@ -197,7 +200,12 @@ export function createPendingWrite(): PendingWrite {
   function flush(): void {
     const write = pending;
     cancel();
-    write?.();
+    if (!write) return;
+    try {
+      write();
+    } catch (cause) {
+      onWriteError(cause);
+    }
   }
   return {
     schedule(write, delayMs) {
