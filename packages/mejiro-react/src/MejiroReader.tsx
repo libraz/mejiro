@@ -1206,10 +1206,7 @@ function MejiroReaderInner(
     const source = e?.chapters[chapter];
     return {
       text: source ? textOfRange(source, range) : '',
-      range: {
-        start: toReadingAnchor(range.start),
-        end: toReadingAnchor(range.end),
-      },
+      range: { chapterIndex: chapter, start: { ...range.start }, end: { ...range.end } },
     };
   };
 
@@ -1443,10 +1440,7 @@ function MejiroReaderInner(
         const start = spreadCtx.anchorAt(spreadCtx.index);
         if (!start) return null;
         const end = spreadCtx.anchorAt(spreadCtx.index + 1) ?? layout.endAnchor() ?? start;
-        return {
-          start: toReadingAnchor(start),
-          end: toReadingAnchor(end),
-        };
+        return { chapterIndex: chapter, start: { ...start }, end: { ...end } };
       },
       goBack,
       canGoBack,

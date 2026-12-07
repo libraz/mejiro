@@ -1,4 +1,4 @@
-import type { KinsokuMode, ReadingAnchor } from './types.js';
+import type { InChapterAnchor, KinsokuMode } from './types.js';
 
 /** A font choice shown in reader settings UIs. */
 export interface FontChoice {
@@ -117,12 +117,14 @@ export interface MenuAnchorRect {
   height: number;
 }
 
-/** Half-open range of reading anchors; `start` and `end` lie in the same chapter, in reading order. */
+/** Half-open range of text inside one chapter, in reading order. */
 export interface ReadingAnchorRange {
+  /** Zero-based index of the chapter the range lies in. */
+  chapterIndex: number;
   /** First position of the range (inclusive). */
-  start: ReadingAnchor;
+  start: InChapterAnchor;
   /** Position just past the last character of the range (exclusive). */
-  end: ReadingAnchor;
+  end: InChapterAnchor;
 }
 
 /** The text a reader has selected, with the range it covers. */

@@ -505,8 +505,9 @@ const menuItem: SelectionMenuItem = { id: 'dict', label: 'Dictionary' };
 const selection: ReaderSelection = {
   text: '',
   range: {
-    start: { chapterIndex: 0, paragraphIndex: 0, charIndex: 0 },
-    end: { chapterIndex: 0, paragraphIndex: 0, charIndex: 1 },
+    chapterIndex: 0,
+    start: { paragraphIndex: 0, charIndex: 0 },
+    end: { paragraphIndex: 0, charIndex: 1 },
   },
 };
 const bookmark: BookmarkInput = { id: 'remote', chapterIndex: 0, paragraphIndex: 0, charIndex: 0 };

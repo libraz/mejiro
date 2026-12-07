@@ -326,11 +326,30 @@ export const MejiroReader = defineComponent({
     },
     /** Manuscript notation dialect, read with `manuscript`. @defaultValue 'mejiro' */
     dialect: { type: String as PropType<ManuscriptDialect>, default: undefined },
-    /** Chapter shown; controlled while `update:chapterIndex` is listened to. */
+    /**
+     * Chapter to show. The initial chapter unless `update:chapterIndex` is
+     * listened to (`v-model:chapter-index`), which makes it controlled. An
+     * uncontrolled chapter resets to 0 when the book changes. @defaultValue 0
+     */
     chapterIndex: { type: Number, default: undefined },
-    /** Layout spread shown; controlled while `update:spreadIndex` is listened to. */
+    /**
+     * Layout spread to show — always a spread of the chapter layout, also in
+     * single-page mode, where the spread opens on its right page (the first in
+     * reading order). The initial spread unless `update:spreadIndex` is listened
+     * to (`v-model:spread-index`), which makes it controlled. Turning from the
+     * right to the left page of one spread in single-page mode keeps the spread,
+     * so `update:spreadIndex` does not fire; follow `anchor` for page-level
+     * changes. A spread index does not survive a re-layout; use `anchor` to keep a
+     * reading position. @defaultValue 0
+     */
     spreadIndex: { type: Number, default: undefined },
-    /** Reading position shown; controlled while `update:anchor` is listened to. */
+    /**
+     * Reading position to show. When given, it decides the chapter and spread
+     * and `chapterIndex` / `spreadIndex` are not read. The initial position
+     * unless one of the three position events is listened to: any of them makes
+     * the reader hold the anchor. `update:anchor` carries the anchor at the start of the text the
+     * reader moves to, on each move of the visible page(s) or chapter.
+     */
     anchor: { type: Object as PropType<ReadingAnchor | null>, default: undefined },
     /** Visual theme preset, or `{ name, override }`. @defaultValue 'light' */
     theme: {
@@ -579,6 +598,9 @@ export const MejiroReader = defineComponent({
     const chapterControlled = (): boolean => listens('chapterIndex');
     const spreadControlled = (): boolean => listens('spreadIndex');
     const anchorControlled = (): boolean => listens('anchor');
+    // A given anchor is held while any position pair is controlled.
+    const positionControlled = (): boolean =>
+      anchorControlled() || chapterControlled() || spreadControlled();
     const preferencesControlled = (): boolean => listens('preferences');
     const geometryControlled = (): boolean => listens('pageGeometry');
 
@@ -619,6 +641,12 @@ export const MejiroReader = defineComponent({
     const chapterProp = computed(() => positionValue(props.chapterIndex));
     const spreadProp = computed(() => positionValue(props.spreadIndex));
     const anchorProp = computed<ReadingAnchor | null>(() => props.anchor ?? null);
+    // An uncontrolled position prop is read once, at mount.
+    const initialAnchor = anchorProp.value;
+    const initialSpread = spreadProp.value;
+    /** The anchor the position follows: the prop while held, else the one given at mount. */
+    const givenAnchor = (): ReadingAnchor | null =>
+      positionControlled() ? anchorProp.value : initialAnchor;
 
     function toggleSettings(): void {
       settingsOpen.value = !settingsOpen.value;
@@ -767,9 +795,9 @@ export const MejiroReader = defineComponent({
 
     // ── Chapter ──
     // The chapter the reader keeps itself; the starting value prefers the anchor.
-    const chapterState = ref(positionValue(props.anchor?.chapterIndex) ?? chapterProp.value ?? 0);
-    // A chapter value only counts for the book it was set on, so a swap reads
-    // as chapter 0 in the same step the new book is published: one layout, for it.
+    const chapterState = ref(positionValue(initialAnchor?.chapterIndex) ?? chapterProp.value ?? 0);
+    // An uncontrolled chapter only counts for the book it was set on, so a swap
+    // reads as chapter 0 in the same step the new book is published: one layout, for it.
     const chapterBook = shallowRef<unknown>(FIRST_SHOWN);
     watch(
       bookKey,
@@ -779,27 +807,15 @@ export const MejiroReader = defineComponent({
       { immediate: true, flush: 'sync' },
     );
     const activeChapter = computed(() => {
-      const anchor = anchorProp.value;
-      if (anchor && anchorControlled()) {
+      const anchor = givenAnchor();
+      if (anchor && positionControlled()) {
         return clampChapter(positionValue(anchor.chapterIndex) ?? 0, epub.epub.value);
       }
-      const value = !anchor && chapterControlled() ? (chapterProp.value ?? 0) : chapterState.value;
+      if (!anchor && chapterControlled()) {
+        return clampChapter(chapterProp.value ?? 0, epub.epub.value);
+      }
       const owns = chapterBook.value === FIRST_SHOWN || chapterBook.value === bookKey.value;
-      return clampChapter(owns ? value : 0, epub.epub.value);
-    });
-    // A new chapter value moves the reader there and binds it to the book shown.
-    watch(
-      chapterProp,
-      (next) => {
-        if (next === undefined || anchorProp.value) return;
-        chapterState.value = next;
-        if (bookKey.value != null) chapterBook.value = bookKey.value;
-      },
-      { flush: 'sync' },
-    );
-    // The reset on a book swap is a chapter change the host has not been told about yet.
-    watch([bookKey, activeChapter], ([nextBook, next], [prevBook, prev]) => {
-      if (nextBook !== prevBook && next !== prev) emit('update:chapterIndex', next);
+      return clampChapter(owns ? chapterState.value : 0, epub.epub.value);
     });
     // A controlled source owns the book, so the reader offers no file of its own.
     const filePicker = computed(
@@ -884,7 +900,7 @@ export const MejiroReader = defineComponent({
     // Layout spread and anchor last reported to the host; nothing is reported
     // for the position the reader settles on when it mounts.
     let reportedSpread: number | null = null;
-    let reportedAnchor: ReadingAnchor | null = anchorProp.value;
+    let reportedAnchor: ReadingAnchor | null = initialAnchor;
 
     /** Whether `anchor` lies on the navigation position on screen. */
     function anchorOnScreen(anchor: ReadingAnchor | null): boolean {
@@ -954,9 +970,9 @@ export const MejiroReader = defineComponent({
      * (the reader then moves on its own).
      */
     function hostTarget(): { index: number } | { spreadIndex: number } | null {
-      const anchor = anchorProp.value;
+      const anchor = givenAnchor();
       if (anchor) {
-        if (!anchorControlled()) return null;
+        if (!positionControlled()) return null;
         const layout = chapterLayout.value;
         if (!layout) return null;
         const loc = layout.locateAnchor(anchor);
@@ -980,7 +996,7 @@ export const MejiroReader = defineComponent({
       if (atHostTarget()) return;
       const target = hostTarget();
       if (!target) return;
-      reportedAnchor = anchorProp.value;
+      reportedAnchor = givenAnchor();
       spreadCtx.goTo('index' in target ? target.index : indexOfSpread(target.spreadIndex), {
         animate: false,
       });
@@ -1093,28 +1109,26 @@ export const MejiroReader = defineComponent({
     // Images belong to the chapter they were placed on; another chapter starts bare.
     watch(activeChapter, () => imageCtx.clearOverlays());
 
-    // A new spread value moves the reader there, turning the page like a
-    // navigation request, and binds it to the chapter shown.
+    // A new controlled spread value moves the reader there, turning the page
+    // like a navigation request, and binds it to the chapter shown.
     watch(spreadProp, (next) => {
-      if (next === undefined || anchorProp.value) return;
+      if (next === undefined || givenAnchor() || !spreadControlled()) return;
       spreadOwner = { book: bookKey.value, chapterIndex: activeChapter.value };
       if (!chapterLayout.value || spreadCtx.spreadIndex.value === clampSpread(next)) return;
       spreadCtx.goTo(indexOfSpread(next));
     });
 
-    // A new anchor moves the reader there: through the chapter it names, then
-    // straight to its page.
+    // A new held anchor moves the reader there: through the chapter it
+    // names, then straight to its page.
     watch(
       () => {
         const a = anchorProp.value;
         return a ? `${a.chapterIndex}:${a.paragraphIndex}:${a.charIndex}` : null;
       },
       (key) => {
-        const anchor = anchorProp.value;
-        reportedAnchor = anchor;
-        if (!(key && anchor)) return;
-        if (anchorControlled()) enforceHostTarget();
-        else void anchorResolver.request(anchor, anchorTarget());
+        if (!positionControlled()) return;
+        reportedAnchor = anchorProp.value;
+        if (key) enforceHostTarget();
       },
     );
 
@@ -1128,15 +1142,18 @@ export const MejiroReader = defineComponent({
     function setChapter(index: number): void {
       const next = clampChapter(index, epub.epub.value);
       if (next === activeChapter.value) return;
-      const anchor = anchorProp.value;
-      if (!(anchor ? anchorControlled() : chapterControlled())) {
+      const anchor = givenAnchor();
+      if (!(anchor ? positionControlled() : chapterControlled())) {
         chapterState.value = next;
         chapterBook.value = bookKey.value;
       }
       emit('update:chapterIndex', next);
-      if (anchor && anchorControlled()) {
-        reportAnchor({ chapterIndex: next, paragraphIndex: 0, charIndex: 0 });
+      // Another chapter opens at its first spread.
+      if (spreadCtx.spreadIndex.value !== 0) {
+        reportedSpread = 0;
+        emit('update:spreadIndex', 0);
       }
+      reportAnchor({ chapterIndex: next, paragraphIndex: 0, charIndex: 0 });
     }
 
     // ── Event bus + anchor handling ──
@@ -1161,7 +1178,7 @@ export const MejiroReader = defineComponent({
           reportedSpread = spreadCtx.spreadIndex.value;
           const here = spreadCtx.anchorAt(spreadCtx.index.value);
           reportedAnchor =
-            anchorProp.value ?? (here ? { chapterIndex: owner.chapterIndex, ...here } : null);
+            givenAnchor() ?? (here ? { chapterIndex: owner.chapterIndex, ...here } : null);
           return;
         }
         enforceHostTarget();
@@ -1177,14 +1194,14 @@ export const MejiroReader = defineComponent({
 
     /** Shows the position the props name on the first layout: the anchor, else the spread. */
     function applyInitialPosition(layout: ChapterLayout): void {
-      const anchor = anchorProp.value;
+      const anchor = givenAnchor();
       if (anchor) {
         if (anchor.chapterIndex !== activeChapter.value) return;
         const loc = layout.locateAnchor(anchor);
         if (loc) spreadCtx.goTo(spreadCtx.indexOfPage(loc.pageIndex), { animate: false });
         return;
       }
-      const value = spreadProp.value;
+      const value = spreadControlled() ? spreadProp.value : initialSpread;
       if (value !== undefined) spreadCtx.goTo(indexOfSpread(value), { animate: false });
     }
 
@@ -1578,7 +1595,7 @@ export const MejiroReader = defineComponent({
       const chapter = epub.epub.value?.chapters[chapterIndex];
       return {
         text: chapter ? textOfRange(chapter, { start, end }) : '',
-        range: { start: { chapterIndex, ...start }, end: { chapterIndex, ...end } },
+        range: { chapterIndex, start: { ...start }, end: { ...end } },
       };
     }
 
@@ -1884,10 +1901,7 @@ export const MejiroReader = defineComponent({
         const start = spreadCtx.anchorAt(spreadCtx.index.value);
         if (!start) return null;
         const end = spreadCtx.anchorAt(spreadCtx.index.value + 1) ?? layout.endAnchor() ?? start;
-        return {
-          start: { chapterIndex: activeChapter.value, ...start },
-          end: { chapterIndex: activeChapter.value, ...end },
-        };
+        return { chapterIndex: activeChapter.value, start: { ...start }, end: { ...end } };
       },
       updateOptions,
       subscribe,

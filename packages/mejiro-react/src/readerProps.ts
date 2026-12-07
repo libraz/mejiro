@@ -186,8 +186,8 @@ export interface MejiroReaderCommonProps {
   /**
    * Reading position to show. When given, it decides the chapter and spread
    * and `chapterIndex` / `spreadIndex` are not read. The initial position
-   * unless {@link MejiroReaderCommonProps.onAnchorChange} is given, which
-   * makes it controlled.
+   * unless one of the three position handlers is given: any of them makes the
+   * reader hold the anchor.
    */
   anchor?: ReadingAnchor | null;
   /**

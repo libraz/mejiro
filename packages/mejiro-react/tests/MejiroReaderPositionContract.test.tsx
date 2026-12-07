@@ -31,6 +31,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { createRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  type InChapterAnchor,
   MejiroReader,
   type MejiroReaderHandle,
   type MejiroReaderProps,
@@ -91,8 +92,8 @@ async function settle(step?: () => void): Promise<void> {
 /** Whether `anchor` lies in the visible range of the reader. */
 function visible(handle: MejiroReaderHandle, anchor: ReadingAnchor): boolean {
   const range = handle.getVisibleRange();
-  if (!range || range.start.chapterIndex !== anchor.chapterIndex) return false;
-  const cmp = (a: ReadingAnchor, b: ReadingAnchor) =>
+  if (!range || range.chapterIndex !== anchor.chapterIndex) return false;
+  const cmp = (a: InChapterAnchor, b: InChapterAnchor) =>
     a.paragraphIndex - b.paragraphIndex || a.charIndex - b.charIndex;
   return cmp(range.start, anchor) <= 0 && cmp(anchor, range.end) < 0;
 }

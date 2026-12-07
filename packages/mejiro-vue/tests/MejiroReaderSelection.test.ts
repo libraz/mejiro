@@ -457,10 +457,7 @@ describe('MejiroReader (Vue) — selection menu', () => {
         'dict',
         {
           text: '0',
-          range: {
-            start: { chapterIndex: 0, ...ONE_CHAR.start },
-            end: { chapterIndex: 0, ...ONE_CHAR.end },
-          },
+          range: { chapterIndex: 0, start: ONE_CHAR.start, end: ONE_CHAR.end },
         },
       ],
     ]);
@@ -648,10 +645,7 @@ describe('MejiroReader (Vue) — ordered ranges and placement', () => {
         'dict',
         {
           text: '0。段',
-          range: {
-            start: { chapterIndex: 0, ...BACKWARD.start },
-            end: { chapterIndex: 0, ...BACKWARD.end },
-          },
+          range: { chapterIndex: 0, start: BACKWARD.start, end: BACKWARD.end },
         },
       ],
     ]);

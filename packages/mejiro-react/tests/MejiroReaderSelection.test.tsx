@@ -495,10 +495,7 @@ describe('MejiroReader (React) — selection menu', () => {
 
     expect(onSelectionAction).toHaveBeenCalledWith('dict', {
       text: selectedText(reader),
-      range: {
-        start: { chapterIndex: 0, ...RANGE.start },
-        end: { chapterIndex: 0, ...RANGE.end },
-      },
+      range: { chapterIndex: 0, start: RANGE.start, end: RANGE.end },
     });
   });
 

@@ -123,12 +123,15 @@ export interface MejiroReaderSettingsSlot {
  * A `showXxx` prop adds a visible control; an `enableXxx` prop turns on an
  * input behaviour.
  *
- * A position pair (`chapterIndex`, `spreadIndex`, `anchor`) is controlled only
- * while its `update:` event is listened to (`v-model:chapter-index`,
- * `v-model:spread-index`, `v-model:anchor`): the reader then shows the prop
- * value and reports navigation through the event instead of moving on its
- * own. Without a listener the value is where the reader starts, and a later
- * change moves it there.
+ * The position props come in value / event pairs (`chapterIndex` /
+ * `update:chapterIndex`, `spreadIndex` / `update:spreadIndex`, `anchor` /
+ * `update:anchor`, bound with `v-model:chapter-index`, `v-model:spread-index`
+ * and `v-model:anchor`). A value without a listener on its event is the
+ * initial position; with one the pair is controlled: the reader reports each
+ * navigation through the event and shows the value it is given, returning to
+ * it when the host keeps it unchanged (an absent index reads as 0). When
+ * `anchor` is given it decides the chapter and spread, and `chapterIndex` /
+ * `spreadIndex` are not read.
  */
 export interface MejiroReaderCommonProps {
   /**
@@ -150,24 +153,28 @@ export interface MejiroReaderCommonProps {
   /** Font choices displayed in the settings panel. */
   fonts?: readonly FontChoice[];
   /**
-   * Chapter shown (zero-based). Clamped to the book's chapters. A value counts
-   * for the book it was set on: a book swap starts the new book at chapter 0
-   * and reports it through `update:chapterIndex`.
+   * Chapter to show. The initial chapter unless `update:chapterIndex` is
+   * listened to (`v-model:chapter-index`), which makes it controlled. An
+   * uncontrolled chapter resets to 0 when the book changes. @defaultValue 0
    */
   chapterIndex?: number;
   /**
-   * Layout spread shown (zero-based), whatever the spread mode. With one page
-   * shown at a time, a spread index alone shows that spread's right page, and
-   * turning to its left page keeps the spread index, so `update:spreadIndex`
-   * does not fire; follow `anchor` for page granularity. A value counts for
-   * the chapter it was set on.
+   * Layout spread to show — always a spread of the chapter layout, also in
+   * single-page mode, where the spread opens on its right page (the first in
+   * reading order). The initial spread unless `update:spreadIndex` is listened
+   * to (`v-model:spread-index`), which makes it controlled. Turning from the
+   * right to the left page of one spread in single-page mode keeps the spread,
+   * so `update:spreadIndex` does not fire; follow `anchor` for page-level
+   * changes. A spread index does not survive a re-layout; use `anchor` to keep a
+   * reading position. @defaultValue 0
    */
   spreadIndex?: number;
   /**
-   * Reading position shown. When set it decides the position, and
-   * `chapterIndex` / `spreadIndex` are not read; their events still fire.
-   * Reported at page granularity: `update:anchor` carries the start of the
-   * first page now on screen.
+   * Reading position to show. When given, it decides the chapter and spread
+   * and `chapterIndex` / `spreadIndex` are not read. The initial position
+   * unless one of the three position events is listened to: any of them makes
+   * the reader hold the anchor. `update:anchor` carries the anchor at the start of the text the
+   * reader moves to, on each move of the visible page(s) or chapter.
    */
   anchor?: ReadingAnchor | null;
   /** Visual theme preset, or `{ name, override }`. @defaultValue 'light' */

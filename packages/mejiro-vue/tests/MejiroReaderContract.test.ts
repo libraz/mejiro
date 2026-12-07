@@ -20,8 +20,9 @@
  *   | given  | absent | absent | absent | given  | given  |
  *   | given  | given  | given  | absent | given  | given  |
  *
- * A given anchor decides the position, so the chapter and spread pairs are not
- * read while it is set; the handlers in the rows decline every change.
+ * A given anchor is the position the reader opens at and the one a controlled
+ * pair holds, so with an anchor and any handler both the chapter and the
+ * spread stay where the anchor puts them. The handlers decline every change.
  */
 
 import type { ReadingAnchor } from '@libraz/mejiro/book';
@@ -159,25 +160,27 @@ describe('MejiroReader (Vue) — controlled position props', () => {
         spreadIndex: startSpread,
       });
 
-      // Page navigation is held by the anchor pair while an anchor is set, else by the spread pair.
-      const spreadHeld = anchorGiven
-        ? row.onAnchorChange === 'given'
-        : row.onSpreadIndexChange === 'given';
+      // A given anchor is held while any handler is given; otherwise each pair holds itself.
+      const anyHandler =
+        row.onChapterIndexChange === 'given' ||
+        row.onSpreadIndexChange === 'given' ||
+        row.onAnchorChange === 'given';
+      const anchorHolds = anchorGiven && anyHandler;
+      const spreadHeld = row.onSpreadIndexChange === 'given' || anchorHolds;
       await settle(() => handle().next());
       expect(handle().getSpreadPosition().spreadIndex).toBe(
         spreadHeld ? startSpread : startSpread + 1,
       );
-      if (spreadHeld && !anchorGiven) expect(onSpreadIndexChange).toHaveBeenCalledWith(1);
-      if (spreadHeld && anchorGiven) {
+      if (row.onSpreadIndexChange === 'given') {
+        expect(onSpreadIndexChange).toHaveBeenCalledWith(startSpread + 1);
+      }
+      if (row.onAnchorChange === 'given') {
         expect(onAnchorChange).toHaveBeenCalledWith(
           expect.objectContaining({ chapterIndex: startChapter }),
         );
       }
 
-      // Chapter navigation is held by the anchor pair while an anchor is set, else by the chapter pair.
-      const chapterHeld = anchorGiven
-        ? row.onAnchorChange === 'given'
-        : row.onChapterIndexChange === 'given';
+      const chapterHeld = row.onChapterIndexChange === 'given' || anchorHolds;
       const otherChapter = 1 - startChapter;
       await settle(() => handle().goToChapter(otherChapter));
       expect(handle().getSpreadPosition().chapterIndex).toBe(
@@ -186,7 +189,7 @@ describe('MejiroReader (Vue) — controlled position props', () => {
       if (row.onChapterIndexChange === 'given') {
         expect(onChapterIndexChange).toHaveBeenCalledWith(otherChapter);
       }
-      if (chapterHeld && anchorGiven) {
+      if (anchorHolds && row.onAnchorChange === 'given') {
         expect(onAnchorChange).toHaveBeenLastCalledWith({
           chapterIndex: otherChapter,
           paragraphIndex: 0,
@@ -294,6 +297,198 @@ describe('MejiroReader (Vue) — anchor binding', () => {
       anchor.value = { chapterIndex: 0, paragraphIndex: 0, charIndex: 0 };
     });
     expect(reader.value?.getSpreadPosition()).toMatchObject({ chapterIndex: 0, spreadIndex: 0 });
+  });
+});
+
+describe('MejiroReader (Vue) — uncontrolled position props', () => {
+  it('keeps its chapter when chapterIndex changes without an update:chapterIndex listener', async () => {
+    vi.useFakeTimers();
+    const chapterIndex = ref(0);
+    const { handle } = renderReader({
+      epub: EPUB,
+      get chapterIndex() {
+        return chapterIndex.value;
+      },
+    });
+    await settle();
+    await settle(() => {
+      chapterIndex.value = 1;
+    });
+    expect(handle().getSpreadPosition()).toMatchObject({ chapterIndex: 0, spreadIndex: 0 });
+  });
+
+  it('moves to the chapter chapterIndex names while update:chapterIndex is listened to', async () => {
+    vi.useFakeTimers();
+    const chapterIndex = ref(0);
+    const { handle } = renderReader({
+      epub: EPUB,
+      get chapterIndex() {
+        return chapterIndex.value;
+      },
+      'onUpdate:chapterIndex': (next: number) => {
+        chapterIndex.value = next;
+      },
+    });
+    await settle();
+    await settle(() => {
+      chapterIndex.value = 1;
+    });
+    expect(handle().getSpreadPosition().chapterIndex).toBe(1);
+  });
+
+  it('keeps its spread when spreadIndex changes without an update:spreadIndex listener', async () => {
+    vi.useFakeTimers();
+    const spreadIndex = ref(1);
+    const { handle } = renderReader({
+      epub: EPUB,
+      get spreadIndex() {
+        return spreadIndex.value;
+      },
+    });
+    await settle();
+    expect(handle().getSpreadPosition().spreadIndex).toBe(1);
+    await settle(() => {
+      spreadIndex.value = 3;
+    });
+    expect(handle().getSpreadPosition().spreadIndex).toBe(1);
+  });
+
+  it('keeps its position when anchor changes without an update:anchor listener', async () => {
+    vi.useFakeTimers();
+    const atAnchor = await anchorSpread();
+    const anchor = ref<ReadingAnchor | null>(ANCHOR);
+    const { handle } = renderReader({
+      epub: EPUB,
+      get anchor() {
+        return anchor.value;
+      },
+    });
+    await settle();
+    await settle(() => {
+      anchor.value = { chapterIndex: 0, paragraphIndex: 0, charIndex: 0 };
+    });
+    expect(handle().getSpreadPosition()).toMatchObject({ chapterIndex: 1, spreadIndex: atAnchor });
+    await settle(() => {
+      anchor.value = null;
+    });
+    expect(handle().getSpreadPosition()).toMatchObject({ chapterIndex: 1, spreadIndex: atAnchor });
+  });
+
+  it('starts at the anchor given at mount when it changes before the first layout', async () => {
+    vi.useFakeTimers();
+    const atAnchor = await anchorSpread();
+    const anchor = ref<ReadingAnchor | null>(ANCHOR);
+    const { handle } = renderReader({
+      epub: EPUB,
+      get anchor() {
+        return anchor.value;
+      },
+    });
+    anchor.value = { chapterIndex: 1, paragraphIndex: 0, charIndex: 0 };
+    await settle();
+    expect(handle().getSpreadPosition()).toMatchObject({ chapterIndex: 1, spreadIndex: atAnchor });
+  });
+});
+
+describe('MejiroReader (Vue) — chapter switch reports', () => {
+  it('reports a chapter switch it makes through each listener: chapter, first spread, first anchor', async () => {
+    vi.useFakeTimers();
+    const onSpreadIndexChange = vi.fn();
+    const onAnchorChange = vi.fn();
+    const spreadIndex = ref(0);
+    const { handle } = renderReader({
+      epub: EPUB,
+      get spreadIndex() {
+        return spreadIndex.value;
+      },
+      'onUpdate:spreadIndex': (next: number) => {
+        onSpreadIndexChange(next);
+        spreadIndex.value = next;
+      },
+      'onUpdate:anchor': onAnchorChange,
+    });
+    await settle();
+    await settle(() => handle().goToSpread(2));
+    expect(handle().getSpreadPosition().spreadIndex).toBe(2);
+    onSpreadIndexChange.mockClear();
+    onAnchorChange.mockClear();
+
+    await settle(() => handle().goToChapter(1));
+    expect(onSpreadIndexChange.mock.calls).toEqual([[0]]);
+    expect(onAnchorChange.mock.calls).toEqual([
+      [{ chapterIndex: 1, paragraphIndex: 0, charIndex: 0 }],
+    ]);
+    expect(handle().getSpreadPosition()).toMatchObject({ chapterIndex: 1, spreadIndex: 0 });
+  });
+
+  it('reports a chapter switch a declining host holds through each listener and stays put', async () => {
+    vi.useFakeTimers();
+    const onChapterIndexChange = vi.fn();
+    const onSpreadIndexChange = vi.fn();
+    const onAnchorChange = vi.fn();
+    const { handle } = renderReader({
+      epub: EPUB,
+      chapterIndex: 0,
+      'onUpdate:chapterIndex': onChapterIndexChange,
+      spreadIndex: 2,
+      'onUpdate:spreadIndex': onSpreadIndexChange,
+      'onUpdate:anchor': onAnchorChange,
+    });
+    await settle();
+    expect(handle().getSpreadPosition()).toMatchObject({ chapterIndex: 0, spreadIndex: 2 });
+
+    await settle(() => handle().goToChapter(1));
+    expect(onChapterIndexChange.mock.calls).toEqual([[1]]);
+    expect(onSpreadIndexChange.mock.calls).toEqual([[0]]);
+    expect(onAnchorChange.mock.calls).toEqual([
+      [{ chapterIndex: 1, paragraphIndex: 0, charIndex: 0 }],
+    ]);
+    expect(handle().getSpreadPosition()).toMatchObject({ chapterIndex: 0, spreadIndex: 2 });
+  });
+});
+
+describe('MejiroReader (Vue) — anchor held by another pair', () => {
+  it('holds a given anchor while only update:chapterIndex is listened to and follows its change', async () => {
+    vi.useFakeTimers();
+    const atAnchor = await anchorSpread();
+    const anchor = ref<ReadingAnchor>(ANCHOR);
+    const onChapterIndexChange = vi.fn();
+    const { handle } = renderReader({
+      epub: EPUB,
+      get anchor() {
+        return anchor.value;
+      },
+      'onUpdate:chapterIndex': onChapterIndexChange,
+    });
+    await settle();
+    await settle(() => handle().next());
+    expect(handle().getSpreadPosition()).toMatchObject({ chapterIndex: 1, spreadIndex: atAnchor });
+
+    await settle(() => handle().goToChapter(0));
+    expect(onChapterIndexChange).toHaveBeenCalledWith(0);
+    expect(handle().getSpreadPosition()).toMatchObject({ chapterIndex: 1, spreadIndex: atAnchor });
+
+    await settle(() => {
+      anchor.value = { chapterIndex: 0, paragraphIndex: 0, charIndex: 0 };
+    });
+    expect(handle().getSpreadPosition()).toMatchObject({ chapterIndex: 0, spreadIndex: 0 });
+  });
+
+  it('holds a given anchor over spreadIndex while only update:spreadIndex is listened to', async () => {
+    vi.useFakeTimers();
+    const atAnchor = await anchorSpread();
+    const onSpreadIndexChange = vi.fn();
+    const { handle } = renderReader({
+      epub: EPUB,
+      anchor: ANCHOR,
+      spreadIndex: 1,
+      'onUpdate:spreadIndex': onSpreadIndexChange,
+    });
+    await settle();
+    expect(handle().getSpreadPosition()).toMatchObject({ chapterIndex: 1, spreadIndex: atAnchor });
+    await settle(() => handle().next());
+    expect(onSpreadIndexChange).toHaveBeenCalledWith(atAnchor + 1);
+    expect(handle().getSpreadPosition()).toMatchObject({ chapterIndex: 1, spreadIndex: atAnchor });
   });
 });
 

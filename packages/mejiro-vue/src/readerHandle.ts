@@ -98,9 +98,10 @@ export interface MejiroReaderHandle {
    */
   getAnchor(): ReadingAnchor | null;
   /**
-   * Returns the half-open range of {@link ReadingAnchor}s visible at the
-   * current position. `end` points at the start of the text on the next
-   * position that has any (or the end of the chapter when none does).
+   * Returns the half-open range of text visible on the current position, in
+   * the chapter `chapterIndex`, or `null` if the layout is not ready. `end`
+   * points at the start of the text on the next position that has any (or
+   * the end of the chapter when none does).
    */
   getVisibleRange(): ReadingAnchorRange | null;
   /**

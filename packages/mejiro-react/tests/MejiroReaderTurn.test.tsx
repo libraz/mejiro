@@ -693,7 +693,10 @@ describe('MejiroReader (React) — chapter edges', () => {
       const position = handle().getSpreadPosition();
       expect(position.chapterIndex).toBe(0);
       expect(position.spreadIndex).toBe(position.spreadCount - 1);
-      expect(handle().getVisibleRange()?.end).toEqual(chapterEnd(book, 0));
+      const { chapterIndex, ...end } = chapterEnd(book, 0);
+      const range = handle().getVisibleRange();
+      expect(range?.chapterIndex).toBe(chapterIndex);
+      expect(range?.end).toEqual(end);
     },
   );
 

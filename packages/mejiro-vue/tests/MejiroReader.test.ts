@@ -1126,7 +1126,7 @@ describe('MejiroReader (Vue) — reading position', () => {
       expect(handle().getSpreadPosition().chapterIndex).toBe(1);
       expect(handle().getSpreadPosition().spreadIndex).toBeGreaterThan(0);
       const range = handle().getVisibleRange();
-      expect(range?.start.chapterIndex).toBe(1);
+      expect(range?.chapterIndex).toBe(1);
       expect(inRange(target, range as NonNullable<typeof range>)).toBe(true);
     } finally {
       vi.useRealTimers();
@@ -1633,11 +1633,9 @@ describe('MejiroReader (Vue) — image overlays', () => {
         } satisfies EpubBook,
       });
       await settle();
-      expect(handle().getVisibleRange()?.end).toEqual({
-        chapterIndex: 0,
-        paragraphIndex: 0,
-        charIndex: 3,
-      });
+      const range = handle().getVisibleRange();
+      expect(range?.chapterIndex).toBe(0);
+      expect(range?.end).toEqual({ paragraphIndex: 0, charIndex: 3 });
     } finally {
       vi.useRealTimers();
     }
@@ -1773,7 +1771,7 @@ describe('MejiroReader (Vue) — goToAnchor settles on every path', () => {
     await waitFor(() => expect(handle().getSpreadPosition().spreadIndex).toBeGreaterThan(0));
     expect(handle().getSpreadPosition().chapterIndex).toBe(1);
     const range = handle().getVisibleRange();
-    expect(range?.start.chapterIndex).toBe(1);
+    expect(range?.chapterIndex).toBe(1);
     expect(inRange(target, range as NonNullable<typeof range>)).toBe(true);
   });
 });

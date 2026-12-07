@@ -100,7 +100,7 @@ function parseSorted(raw: string | null): readonly Annotation[] | null {
  *
  * // Save a highlight at the current visible range:
  * const range = handle.current?.getVisibleRange();
- * if (range) add({ chapterIndex: range.start.chapterIndex, start: range.start, end: range.end, color: 'yellow' });
+ * if (range) add({ ...range, color: 'yellow' });
  *
  * <MejiroReader epub={book} annotations={annotations} ref={handle} />
  * ```

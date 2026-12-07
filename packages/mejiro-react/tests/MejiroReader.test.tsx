@@ -1036,7 +1036,7 @@ describe('MejiroReader (React) — reading position', () => {
       expect(handle().getSpreadPosition().chapterIndex).toBe(1);
       expect(handle().getSpreadPosition().spreadIndex).toBeGreaterThan(0);
       const range = handle().getVisibleRange();
-      expect(range?.start.chapterIndex).toBe(1);
+      expect(range?.chapterIndex).toBe(1);
       expect(inRange(target, range as NonNullable<typeof range>)).toBe(true);
     } finally {
       vi.useRealTimers();
@@ -1550,11 +1550,9 @@ describe('MejiroReader (React) — image overlays', () => {
       };
       render(<MejiroReader ref={ref} epub={decomposed} />);
       await settle();
-      expect(ref.current?.getVisibleRange()?.end).toEqual({
-        chapterIndex: 0,
-        paragraphIndex: 0,
-        charIndex: 3,
-      });
+      const range = ref.current?.getVisibleRange();
+      expect(range?.chapterIndex).toBe(0);
+      expect(range?.end).toEqual({ paragraphIndex: 0, charIndex: 3 });
     } finally {
       vi.useRealTimers();
     }
@@ -1690,7 +1688,7 @@ describe('MejiroReader (React) — goToAnchor settles on every path', () => {
     await waitFor(() => expect(ref.current?.getSpreadPosition().spreadIndex).toBeGreaterThan(0));
     expect(ref.current?.getSpreadPosition().chapterIndex).toBe(1);
     const range = ref.current?.getVisibleRange();
-    expect(range?.start.chapterIndex).toBe(1);
+    expect(range?.chapterIndex).toBe(1);
     expect(inRange(target, range as NonNullable<typeof range>)).toBe(true);
   });
 });
