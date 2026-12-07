@@ -226,7 +226,7 @@ const compact = window.matchMedia(COMPACT_VIEWPORT_QUERY).matches;
 
 #### タップ領域
 
-`tapZones` は、紙面の左・右・中央をタップしたときの動作を決めます。値は `'next'`、`'prev'`、`'chrome'`（リーダーの UI の表示を切り替える）、`'none'` のいずれかです。指定しない項目はページ進行方向に従い、右から左へ進む本では左の領域で先へ、右の領域で前へめくり、中央で UI の表示を切り替えます（中央は既定で有効な `enableSurfaceTap` のときだけ働きます）。`sideRatio`（既定 `0.25`、最大 `0.5`）は左右それぞれの領域が紙面の幅に占める割合で、リーダーはこれを `--mejiro-tap-zone-width` として領域に渡します。
+`tapZones` は、紙面の左・右・中央をタップしたときの動作を決めます。値は `'next'`、`'prev'`、`'chrome'`（リーダーの UI の表示を切り替える）、`'none'` のいずれかです。指定しない項目はページ進行方向に従い、右から左へ進む本では左の領域で先へ、右の領域で前へめくり、中央で UI の表示を切り替えます（中央は既定で有効な `enableSurfaceTap` のときだけ働きます）。`sideRatio`（既定 `0.25`、最大 `TAP_ZONE_SIDE_RATIO_MAX`（0.5））は左右それぞれの領域が紙面の幅に占める割合で、リーダーはこれを `--mejiro-tap-zone-width` として領域に渡します。
 
 ```tsx
 <MejiroReader epubUrl="/books/sample.epub" tapZones={{ sideRatio: 0.3, center: 'next' }} />
@@ -319,7 +319,7 @@ function Reader({ bookId, epub }) {
 
 `showAnnotationList` で開くマーカーの一覧には、`annotations` のうち `id` を持つエントリを、色・章・本文・メモとともに並べます。行を選ぶとそのマーカーの位置を開き、`onAnnotationRemove` があれば各行に削除ボタンが出ます。
 
-表示する文字列は次の `MejiroMessages` のキーから取り、`messages` で上書きできます: `bookmarksButton`、`bookmarksTitle`、`bookmarkAdd`、`bookmarkRemove`、`bookmarksEmpty`、`searchButton`、`searchTitle`、`searchPlaceholder`、`searchEmpty`（`{query}`）、`searchResultCount`（`{count}`）、`annotationsButton`、`annotationsTitle`、`annotationsEmpty`、`annotationRemove`、`selectionHighlight`、`selectionNote`、`selectionCopy`、`selectionSearch`、`selectionHandleStart`、`selectionHandleEnd`、`noteEditorPlaceholder`、`noteEditorSave`、`noteEditorCancel`、`goBack`、`closePanel`。
+表示する文字列は次の `MejiroMessages` のキーから取り、`messages` で上書きできます: `bookmarksButton`、`bookmarksTitle`、`bookmarkAdd`、`bookmarkRemove`、`bookmarksEmpty`、`searchButton`、`searchTitle`、`searchPlaceholder`（本全体の検索欄。目次の絞り込み欄は `tocSearchPlaceholder`）、`searchEmpty`（`{query}`）、`searchResultCount`（`{count}`）、`annotationsButton`、`annotationsTitle`、`annotationsEmpty`、`annotationRemove`、`selectionHighlight`、`selectionNote`、`selectionCopy`、`selectionSearch`、`selectionHandleStart`、`selectionHandleEnd`、`noteEditorPlaceholder`、`noteEditorSave`、`noteEditorCancel`、`goBack`、`closePanel`。
 
 #### パネルを自分で組む
 
@@ -347,7 +347,7 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({});
 
 #### 字間とルビ
 
-`letterSpacing` と `showRuby` は本の設定で、文字サイズと同じく `options` に渡します。どちらも改行位置を変えるためです。`letterSpacing` は各文字の後ろに足す字間で、単位は em、範囲は 0〜0.5（既定 `0`）です。`showRuby: false` にすると、ルビが無いものとして組むので、空のルビ欄を残さずに行が詰まります（既定 `true`）。設定パネルのレイアウトの欄には、字間の入力（0〜0.5、0.02 刻み）とルビ表示のオン・オフが並びます。変更するたびに章を組み直します。ほかの組版の項目と同じく `EditableSettings` のフィールドなので、独自の `renderSettings` のフォームからは `update` で変更できます。0〜0.5 の外にある `options.letterSpacing` をリーダーは丸めません。そのような値への変更は `RangeError` として `onError` に届き、以前の設定が残ります。マウント時に渡した場合は `MejiroBook` のコンストラクタが例外を投げます。保存しておいた値は、渡す前に `LETTER_SPACING_MAX_EM`（0.5）と照らして確かめてください。独自のフォームでも、この定数を入力の `max` に使えます。
+`letterSpacing` と `showRuby` は本の設定で、文字サイズと同じく `options` に渡します。どちらも改行位置を変えるためです。`letterSpacing` は各文字の後ろに足す字間で、単位は em、範囲は 0〜0.5（既定 `0`）です。`showRuby: false` にすると、ルビが無いものとして組むので、空のルビ欄を残さずに行が詰まります（既定 `true`）。設定パネルのレイアウトの欄には、字間の入力（0〜0.5、0.02 刻み）とルビ表示のオン・オフが並びます。変更するたびに章を組み直します。ほかの組版の項目と同じく `EditableSettings` のフィールドなので、独自の `renderSettings` のフォームからは `update` で変更できます。0〜`LETTER_SPACING_MAX_EM` の外にある `options.letterSpacing` をリーダーは丸めません。そのような値への変更は `RangeError` として `onError` に届き、以前の設定が残ります。マウント時に渡した場合は `MejiroBook` のコンストラクタが例外を投げます。保存しておいた値は、渡す前に `LETTER_SPACING_MAX_EM`（0.5）と照らして確かめてください。独自のフォームでも、この定数を入力の `max` に使えます。
 
 `MejiroPageView`・`MejiroSpread`・`MejiroScrollView` は、`layout.typography.letterSpacing` の値を `--mejiro-letter-spacing` カスタムプロパティとして描画に反映します。`letterSpacing` prop（em）を渡すとそちらが優先されます。レイアウトを測ったときと違う値で描く理由がない限り、指定しないでください。スタイルシートでの扱いは [ブラウザ統合](./05-browser-integration.md#字間) を参照してください。
 
@@ -399,7 +399,7 @@ useAutoTurn({ intervalSeconds: 15, paused: menuOpen || readAloud.speaking, onTur
 | オプション | 型 | デフォルト | 説明 |
 |---|---|---|---|
 | `lang` | `string` | `'ja-JP'` | 発話の言語。言語がこれで始まる最初の音声を使い、無ければ既定の音声を使います。 |
-| `rate` | `number` | `1` | 読む速さ。[0.5, 2] に丸め、有限でない値は 1 として扱います。 |
+| `rate` | `number` | `1` | 読む速さ。[`READ_ALOUD_RATE_MIN`, `READ_ALOUD_RATE_MAX`]（0.5〜2）に丸め、有限でない値は 1 として扱います。 |
 | `onSegmentStart` | `(segment: SpeechSegment, index: number) => void` | — | 各文を読み始めたときに、`speak` に渡した配列での位置とともに呼ばれます。 |
 | `onEnd` | `() => void` | — | 最後の文を読み終えたときに呼ばれます。空の配列ならすぐに呼ばれます。`stop` やエラーでは呼ばれません。 |
 | `onError` | `(error: MejiroError) => void` | `console.warn` | 発話に失敗すると `speech-failed`（`cause` はイベントの `error` コード）、音声合成の無い環境で `speak` を呼ぶと `environment-unsupported` を受け取ります。読み上げは止まります。 |

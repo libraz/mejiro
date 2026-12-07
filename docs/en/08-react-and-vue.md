@@ -228,7 +228,7 @@ const compact = window.matchMedia(COMPACT_VIEWPORT_QUERY).matches;
 
 #### Tap zones
 
-`tapZones` sets what a tap on the left, right and center of the page does: `'next'`, `'prev'`, `'chrome'` (show or hide the reader chrome) or `'none'`. Unset fields follow the page progression: in a right-to-left book the left zone turns forward and the right zone back, and the center toggles the chrome (with `enableSurfaceTap`, the default). `sideRatio` (default `0.25`, at most `0.5`) is the share of the page width each side zone takes; the reader passes it to the zones as `--mejiro-tap-zone-width`.
+`tapZones` sets what a tap on the left, right and center of the page does: `'next'`, `'prev'`, `'chrome'` (show or hide the reader chrome) or `'none'`. Unset fields follow the page progression: in a right-to-left book the left zone turns forward and the right zone back, and the center toggles the chrome (with `enableSurfaceTap`, the default). `sideRatio` (default `0.25`, at most `TAP_ZONE_SIDE_RATIO_MAX`, 0.5) is the share of the page width each side zone takes; the reader passes it to the zones as `--mejiro-tap-zone-width`.
 
 ```tsx
 <MejiroReader epubUrl="/books/sample.epub" tapZones={{ sideRatio: 0.3, center: 'next' }} />
@@ -321,7 +321,7 @@ Closing the menu clears the selection, and a page change closes both. A tap on a
 
 The highlight list opened by `showAnnotationList` shows each `annotations` entry that has an `id`, with its color, chapter, text and note. Selecting a row opens the highlight; with `onAnnotationRemove`, each row has a remove button.
 
-The labels come from these `MejiroMessages` keys, which `messages` overrides: `bookmarksButton`, `bookmarksTitle`, `bookmarkAdd`, `bookmarkRemove`, `bookmarksEmpty`, `searchButton`, `searchTitle`, `searchPlaceholder`, `searchEmpty` (`{query}`), `searchResultCount` (`{count}`), `annotationsButton`, `annotationsTitle`, `annotationsEmpty`, `annotationRemove`, `selectionHighlight`, `selectionNote`, `selectionCopy`, `selectionSearch`, `selectionHandleStart`, `selectionHandleEnd`, `noteEditorPlaceholder`, `noteEditorSave`, `noteEditorCancel`, `goBack` and `closePanel`.
+The labels come from these `MejiroMessages` keys, which `messages` overrides: `bookmarksButton`, `bookmarksTitle`, `bookmarkAdd`, `bookmarkRemove`, `bookmarksEmpty`, `searchButton`, `searchTitle`, `searchPlaceholder` (the whole-book search field; the table-of-contents filter uses `tocSearchPlaceholder`), `searchEmpty` (`{query}`), `searchResultCount` (`{count}`), `annotationsButton`, `annotationsTitle`, `annotationsEmpty`, `annotationRemove`, `selectionHighlight`, `selectionNote`, `selectionCopy`, `selectionSearch`, `selectionHandleStart`, `selectionHandleEnd`, `noteEditorPlaceholder`, `noteEditorSave`, `noteEditorCancel`, `goBack` and `closePanel`.
 
 #### Building the panels yourself
 
@@ -349,7 +349,7 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({});
 
 #### Letter spacing and ruby
 
-`letterSpacing` and `showRuby` are book options, passed in `options` like the font size, because both change where lines break. `letterSpacing` is extra space after every character in em, from 0 to 0.5 (default `0`); `showRuby: false` lays the text out as if it had no ruby, so the lines close up instead of keeping an empty ruby column (default `true`). The settings panel shows both in its layout group: a letter spacing input from 0 to 0.5 in steps of 0.02, and an on/off choice for ruby. Each change lays the chapter out again. Like the other typography fields, they are `EditableSettings` fields, so a custom `renderSettings` form edits them through `update`. The reader does not clamp an `options.letterSpacing` outside 0 to 0.5. A change to such a value is reported through `onError` as a `RangeError` and the previous options stay in place; passed at mount, it makes the `MejiroBook` constructor throw. Check a stored value against `LETTER_SPACING_MAX_EM` (0.5) before passing it back; a custom form can use the same constant as the `max` of its input.
+`letterSpacing` and `showRuby` are book options, passed in `options` like the font size, because both change where lines break. `letterSpacing` is extra space after every character in em, from 0 to 0.5 (default `0`); `showRuby: false` lays the text out as if it had no ruby, so the lines close up instead of keeping an empty ruby column (default `true`). The settings panel shows both in its layout group: a letter spacing input from 0 to 0.5 in steps of 0.02, and an on/off choice for ruby. Each change lays the chapter out again. Like the other typography fields, they are `EditableSettings` fields, so a custom `renderSettings` form edits them through `update`. The reader does not clamp an `options.letterSpacing` outside 0 to `LETTER_SPACING_MAX_EM`. A change to such a value is reported through `onError` as a `RangeError` and the previous options stay in place; passed at mount, it makes the `MejiroBook` constructor throw. Check a stored value against `LETTER_SPACING_MAX_EM` (0.5) before passing it back; a custom form can use the same constant as the `max` of its input.
 
 `MejiroPageView`, `MejiroSpread` and `MejiroScrollView` draw the spacing through the `--mejiro-letter-spacing` custom property, taking the value from `layout.typography.letterSpacing`. Their `letterSpacing` prop (em) overrides it; leave it unset unless the page is drawn from a layout measured with a different value. See [Browser Integration](./05-browser-integration.md#letter-spacing) for how the stylesheet applies it.
 
@@ -401,7 +401,7 @@ useAutoTurn({ intervalSeconds: 15, paused: menuOpen || readAloud.speaking, onTur
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `lang` | `string` | `'ja-JP'` | Language of the utterances; the first voice whose language starts with it is used, else the default voice. |
-| `rate` | `number` | `1` | Speech rate, clamped to [0.5, 2]; a non-finite value counts as 1. |
+| `rate` | `number` | `1` | Speech rate, clamped to [`READ_ALOUD_RATE_MIN`, `READ_ALOUD_RATE_MAX`] (0.5 to 2); a non-finite value counts as 1. |
 | `onSegmentStart` | `(segment: SpeechSegment, index: number) => void` | — | Called as each segment starts, with its index in the list given to `speak`. |
 | `onEnd` | `() => void` | — | Called after the last segment, and at once for an empty list. Not called by `stop` or on an error. |
 | `onError` | `(error: MejiroError) => void` | `console.warn` | Called with `speech-failed` when an utterance fails (the event's `error` code as `cause`), or `environment-unsupported` when `speak` runs where there is no speech synthesis. Speaking stops. |
