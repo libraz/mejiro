@@ -46,7 +46,7 @@ import { MejiroReader } from '@libraz/mejiro-react';
 
 原稿モードでは、各章の本文が空行で段落に分割され、`parseManuscript()` を通してからレイアウトされます。自作の原稿エディタでライブプレビューを出す場合はこのモードを使います。
 
-最短の呼び出しでは、ページインジケーター、設定ボタン、章の選択が表示されます。ヘッダーはリーダーに `title`（または `logo`）を渡すまで出ず、開発用の統計も出ません。各クロムには個別のスイッチがあります: `showSettings`、`showPageIndicator`、`showStats`、`showImageOverlayButton`、`chapterNavMode`（`'none'` で章ナビゲーションを隠す）。
+最短の呼び出しでは、ページインジケーター、設定ボタン、章の選択が表示されます。ヘッダーはリーダーに `title`（または `logo`）を渡すまで出ず、開発用の統計も出ません。各クロムには個別のスイッチがあります: `showSettings`、`showPageIndicator`、`showStats`、`showImageOverlayButton`、`chapterNavMode`（`'none'` で章ナビゲーションを隠す）。リーダーの props 全体を通じて、`showXxx` の prop は見える操作部品を足し、`enableXxx` の prop は入力のふるまいを有効にします。
 
 ```tsx
 <MejiroReader epubUrl="/books/sample.epub" title="吾輩は猫である" showSettings={false} />
@@ -90,11 +90,11 @@ reader.current?.goToSpread(12);
 | `prev` | `() => void` | 1 見開き戻す。 |
 | `goToChapter` | `(index: number) => void` | 章へ移動し（インデックスは書籍の章の範囲に丸める）、見開きを 0 にリセット。 |
 | `getSpreadPosition` | `() => SpreadPosition` | 現在の `{ chapterIndex, spreadIndex, spreadCount, pageCount }` を取得。 |
-| `goToAnchor` | `(anchor: ReadingAnchor) => Promise<void>` | `ReadingAnchor` へ、ページめくりのアニメーションなしで移動。章が異なれば章を切り替えてからアンカー解決。書籍の読み込み前に呼んだ場合は、読み込み後に適用されます。Promise は見開きが適用された時点で resolve し、アンカーの章や位置が書籍に存在しない場合は移動せずに resolve します。続けて別の `goToAnchor` が呼ばれた場合、先の Promise は即座に resolve（supersede）。アンマウント時も resolve するので `await` がハングしません。 |
+| `goToAnchor` | `(anchor: ReadingAnchor) => Promise<void>` | `ReadingAnchor` へ、ページめくりのアニメーションなしで移動。章が異なれば章を切り替えてからアンカー解決。書籍の読み込み前に呼んだ場合は、読み込み後に適用されます。Promise は見開きが適用された時点で resolve し、アンカーの章や位置が書籍に存在しない場合は移動せずに resolve します。続けて別の `goToAnchor` が呼ばれた場合、先の Promise は即座に resolve（supersede）。アンマウント時も resolve するので `await` がハングしません。戻るスタックには積みません。 |
 | `getAnchor` | `() => ReadingAnchor \| null` | 現在の見開きに表示中の本文の先頭の `ReadingAnchor`。レイアウト未確定時は `null`。画像がページ全体を覆っているときは、本文のある次のページから取ります。 |
 | `getVisibleRange` | `() => ReadingAnchorRange \| null` | 見開きに表示中のアンカー半開区間（`end` は本文のある次の見開きの本文先頭、なければ章末）。 |
 | `goBack` | `() => Promise<void>` | 直前の移動で離れた位置に戻り（[戻る](#戻る) を参照）、その位置を戻るスタックから取り除きます。`goToAnchor` と同じように解決し、戻る先がなければすぐに解決します。 |
-| `canGoBack` | `() => boolean` | `goBack` で戻れる位置があるかどうか。 |
+| `canGoBack` | `() => boolean` | `goBack` で戻れる位置があるかどうか。リーダー自身のジャンプ、`goBack`、本の差し替えで変わるので、`spreadIndexChange` の購読の中で読み直してください。表示中の見開きから動かないジャンプや `goBack`、本の差し替えではイベントが出ません。 |
 | `updateOptions` | `(patch: BookOptionsPatch) => Promise<void>` | フォントや行間などを実行時変更。再計測・再レイアウトを伴います。 |
 | `subscribe` | `(event, listener) => () => void` | ライフサイクルイベントを購読。返り値で解除。 |
 
@@ -202,11 +202,27 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({ turnEf
 
 `MejiroReaderPreferences` は、読み手が変える見た目をまとめた値です。`turnEffect`、`paperColor` と `inkColor`（CSS の色）、`paperTexture`（既定 `'grain'`、ほかに `'laid'` と `'none'`）を持ちます。組み込みの設定パネルには、めくりの項目と紙の項目（紙と文字の色、それぞれの解除ボタン、地紋）が出て、この値を編集します。
 
-`preferences` だけを渡すとそれが初期値になり、編集はリーダーが保持します。`onPreferencesChange` も渡すと controlled になるので、読み手の選択を保存したいホストはこちらを使います。値は素の JSON なので、そのまま `localStorage` やサーバに保存できます。`paperColor` と `inkColor` はリーダーのルートでテーマの `--mejiro-bg-paper` と `--mejiro-ink` を上書きし、補助的な文字色はこの 2 色から導くので、好みの紙色でも読みやすさが保たれます。独自の `renderSettings` フォームには、スロット経由で `preferences` と `updatePreferences(patch)` が渡ります。
+`preferences` だけを渡すとマウント時に 1 回だけ初期値として読み、編集はリーダーが保持します。`onPreferencesChange` も渡すと controlled になるので、読み手の選択を保存したいホストはこちらを使います。値は素の JSON なので、そのまま `localStorage` やサーバに保存できます。`paperColor` と `inkColor` はリーダーのルートでテーマの `--mejiro-bg-paper` と `--mejiro-ink` を上書きし、補助的な文字色はこの 2 色から導くので、好みの紙色でも読みやすさが保たれます。独自の `renderSettings` フォームには、スロット経由で `preferences` と `updatePreferences(patch)` が渡ります。
+
+リーダーの設定は 3 つの props に分かれ、各項目はそのどれか 1 つに属します:
+
+| prop | 持つもの |
+|---|---|
+| `options` | 組版の設定（`BookOptions`）: `fontFamily`、`fontSize`、`lineSpacing`、`letterSpacing`、`showRuby`、`kinsoku`、`enableHanging` と、構築時だけ読むキー |
+| `preferences` | めくり・自動めくり・紙（`MejiroReaderPreferences`）: `turnEffect`、`autoTurnSeconds`、`paperColor`、`inkColor`、`paperTexture` |
+| `pageGeometry` | ページの形とパディング（`FitPageSizeOptions`）: `paddingX`、`paddingY`、`paddingBottom`、`aspect`、`minWidth`、`minHeight`、`maxHeight`、`headerOffset`、`gutterOffset`、`fullBleed`、`columns` |
 
 #### 余白
 
 設定パネルには余白の項目もあり、左右・上・下を 0〜200 px で編集できます。編集した項目は `pageGeometry` の同じ項目に重ねられ、章を組み直します。編集していない項目は引き続き `pageGeometry` かスタイルシートに従います。余白をホストで管理したい場合は `onPageGeometryChange` を渡してください。編集を重ねた `pageGeometry` を受け取るので、その値を `pageGeometry` に渡し返したときに反映されます。独自の `renderSettings` フォームには、`pagePadding`（実際に効いている余白）と `updatePagePadding(patch)` が渡ります。
+
+スマートフォン大のビューポート、つまり `@libraz/mejiro/render` の `COMPACT_VIEWPORT_QUERY` が一致する画面では、リーダーのスタイルシートが既定のパディングを狭め、ページに読書面の全体を使わせます（`--mejiro-page-fit: full-bleed`）。ホストが自分の UI を同じ区切りで切り替えるには、この定数を使います:
+
+```ts
+import { COMPACT_VIEWPORT_QUERY } from '@libraz/mejiro/render';
+
+const compact = window.matchMedia(COMPACT_VIEWPORT_QUERY).matches;
+```
 
 #### タップ領域
 
@@ -238,7 +254,7 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({ turnEf
 
 #### ページめくりを自分で組む
 
-リーダーは、独自のリーダーでもそのまま使える部品から組み立てられています。`usePageTurn` はドラッグと着地を動かし、`turn`、`layerRef`、`handlers`、`start(direction)` を返します。`MejiroPageTurn` は生きた見開きを包む層を描き、行き先のページを `destination` に、見開きで `curl` を使うときはめくれる紙の面を `flap` に受け取ります。`useSpread().peek(index)` は、隣の位置に描くものを移動せずに返します。ホストは `onTurn` で位置を動かし（`goTo(index, { animate: false })`）、章の端を越える要求を `onBoundary` で受け取ります。残りは、`@libraz/mejiro/book` の `createReadingProgress` と組み合わせる `MejiroPageSlider`、`@libraz/mejiro/render` の `resolveTapZones` / `resolvePageFurniture` で賄えます。シグネチャは [API リファレンス](./10-api-reference.md) を参照してください。
+リーダーは、独自のリーダーでもそのまま使える部品から組み立てられています。`usePageTurn` はドラッグと着地を動かし、`turn`、`layerProps`、`start(direction)`、`cancel()` を返します。`MejiroPageTurn` は `{...pageTurn.layerProps}` を受け取って生きた見開きを包む層を描き、行き先のページを `destination` に、見開きで `curl` を使うときはめくれる紙の面を `flap` に受け取ります。`useSpread().viewAt(index)` は、隣の位置に描くものを移動せずに返します。ホストは `onTurn` で位置を動かし（`goTo(index, { animate: false })`）、章の端を越える要求を `onBoundary` で受け取ります。残りは、`@libraz/mejiro/book` の `createReadingProgress` と組み合わせる `MejiroPageSlider`、`@libraz/mejiro/render` の `resolveTapZones` / `resolvePageFurniture` で賄えます。シグネチャは [API リファレンス](./10-api-reference.md) を参照してください。
 
 ### しおり・検索・選択
 
@@ -283,7 +299,7 @@ function Reader({ bookId, epub }) {
 
 #### 戻る
 
-ページスライダー・しおり・検索結果・マーカーの一覧・章ナビゲーションによる移動では、移動前に表示していた位置を戻るスタックに積みます。スタックは最大 20 件で、超えると古いものから捨てます。ページめくりと章送りでは積みません。スタックに位置がある間は、`showPageSlider` がなくても紙面の下のバーを描き、1 つ戻る `button.mejiro-reader-back` を置きます。ハンドルの `goBack()` と `canGoBack()` を使えば、ホスト側の操作からも同じことができます。本が変わるとスタックは空になります。
+ページスライダー・しおり・検索結果・マーカーの一覧・章ナビゲーションによる移動では、移動前に表示していた位置を戻るスタックに積みます。スタックは最大 20 件で、超えると古いものから捨てます。ページめくり、章送り、`goToAnchor()` の呼び出しでは積まず、スタックにはリーダー自身のジャンプだけが入ります。スタックに位置がある間は、`showPageSlider` がなくても紙面の下のバーを描き、1 つ戻る `button.mejiro-reader-back` を置きます。ハンドルの `goBack()` と `canGoBack()` を使えば、ホスト側の操作からも同じことができます。本が変わるとスタックは空になります。
 
 #### テキスト選択とマーカー
 
@@ -295,7 +311,7 @@ function Reader({ bookId, epub }) {
 |---|---|---|
 | マーカー（色見本付き） | `onAnnotationAdd` がある | `onAnnotationAdd({ chapterIndex, start, end, color })`。色は選んだ色見本か `highlightColors` の先頭 |
 | メモ | `onAnnotationAdd` がある | メモの編集欄を開き、保存すると先頭の色で `note` 付きのマーカーを足す |
-| コピー | 常に | 本文をクリップボードに書く。拒否されたら `onError` に渡す |
+| コピー | 常に | 本文をクリップボードに書く。失敗は `environment-unsupported`（Clipboard API が無い）か `clipboard-failed`（書き込みが拒否された）として `onError` に渡す |
 | 本文検索 | `showSearch` | 選択した本文を検索語にして検索のシートを開く |
 | `selectionActions` の項目 | 常に | `onSelectionAction(id, { text, range })` |
 
@@ -303,7 +319,7 @@ function Reader({ bookId, epub }) {
 
 `showAnnotationList` で開くマーカーの一覧には、`annotations` のうち `id` を持つエントリを、色・章・本文・メモとともに並べます。行を選ぶとそのマーカーの位置を開き、`onAnnotationRemove` があれば各行に削除ボタンが出ます。
 
-表示する文字列は次の `MejiroMessages` のキーから取り、`messages` で上書きできます: `bookmarksButton`、`bookmarksTitle`、`bookmarkAdd`、`bookmarkRemove`、`bookmarksEmpty`、`searchButton`、`searchTitle`、`searchPlaceholder`、`searchEmpty`（`{query}`）、`searchResultCount`（`{count}`）、`notesButton`、`notesTitle`、`notesEmpty`、`annotationRemove`、`selectionHighlight`、`selectionNote`、`selectionCopy`、`selectionFind`、`selectionHandleStart`、`selectionHandleEnd`、`noteEditorPlaceholder`、`noteEditorSave`、`noteEditorCancel`、`goBack`、`closePanel`。
+表示する文字列は次の `MejiroMessages` のキーから取り、`messages` で上書きできます: `bookmarksButton`、`bookmarksTitle`、`bookmarkAdd`、`bookmarkRemove`、`bookmarksEmpty`、`searchButton`、`searchTitle`、`searchPlaceholder`、`searchEmpty`（`{query}`）、`searchResultCount`（`{count}`）、`annotationsButton`、`annotationsTitle`、`annotationsEmpty`、`annotationRemove`、`selectionHighlight`、`selectionNote`、`selectionCopy`、`selectionSearch`、`selectionHandleStart`、`selectionHandleEnd`、`noteEditorPlaceholder`、`noteEditorSave`、`noteEditorCancel`、`goBack`、`closePanel`。
 
 #### パネルを自分で組む
 
@@ -331,13 +347,13 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({});
 
 #### 字間とルビ
 
-`letterSpacing` と `showRuby` は本の設定で、文字サイズと同じく `options` に渡します。どちらも改行位置を変えるためです。`letterSpacing` は各文字の後ろに足す字間で、単位は em、範囲は 0〜0.5（既定 `0`）です。`showRuby: false` にすると、ルビが無いものとして組むので、空のルビ欄を残さずに行が詰まります（既定 `true`）。設定パネルのレイアウトの欄には、字間の入力（0〜0.5、0.02 刻み）とルビ表示のオン・オフが並びます。変更するたびに章を組み直します。ほかの組版の項目と同じく `EditableSettings` のフィールドなので、独自の `renderSettings` のフォームからは `update` で変更できます。
+`letterSpacing` と `showRuby` は本の設定で、文字サイズと同じく `options` に渡します。どちらも改行位置を変えるためです。`letterSpacing` は各文字の後ろに足す字間で、単位は em、範囲は 0〜0.5（既定 `0`）です。`showRuby: false` にすると、ルビが無いものとして組むので、空のルビ欄を残さずに行が詰まります（既定 `true`）。設定パネルのレイアウトの欄には、字間の入力（0〜0.5、0.02 刻み）とルビ表示のオン・オフが並びます。変更するたびに章を組み直します。ほかの組版の項目と同じく `EditableSettings` のフィールドなので、独自の `renderSettings` のフォームからは `update` で変更できます。0〜0.5 の外にある `options.letterSpacing` をリーダーは丸めません。そのような値への変更は `RangeError` として `onError` に届き、以前の設定が残ります。マウント時に渡した場合は `MejiroBook` のコンストラクタが例外を投げます。保存しておいた値は渡す前に確かめてください。
 
 `MejiroPageView`・`MejiroSpread`・`MejiroScrollView` は、`layout.typography.letterSpacing` の値を `--mejiro-letter-spacing` カスタムプロパティとして描画に反映します。`letterSpacing` prop（em）を渡すとそちらが優先されます。レイアウトを測ったときと違う値で描く理由がない限り、指定しないでください。スタイルシートでの扱いは [ブラウザ統合](./05-browser-integration.md#字間) を参照してください。
 
 #### 自動ページめくり
 
-`preferences.autoTurnSeconds` を指定すると、その秒数ごとにページをめくります。使われるのは 3〜120 の値で、120 を超える値は 120 として扱います。`null`、未指定、3 未満の値では自動めくりは止まったままです（既定）。設定パネルのページめくりの欄では、なし・5・10・15・20・30・45・60 秒から選べます。保存した値が選択肢に無い場合は、その値も選択肢に加わります。
+`preferences.autoTurnSeconds` を指定すると、その秒数ごとにページをめくります。使われるのは `AUTO_TURN_MIN_SECONDS`（3）〜`AUTO_TURN_MAX_SECONDS`（120）の値で、120 を超える値は 120 として扱います。`null`、未指定、3 未満の値では自動めくりは止まったままです（既定）。設定パネルのページめくりの欄では、なし・5・10・15・20・30・45・60 秒から選べます。保存した値が選択肢に無い場合は、その値も選択肢に加わります。
 
 章の最後のページでは、`enableChapterAdvance` の有無にかかわらず、次の周期で次の章を先頭から開きます。ページを指やマウスで押している間、設定パネル・シート・メニュー・メモ編集のいずれかが開いている間、文書が非表示の間、読み上げ中または読み上げの一時停止中、本の最後のページにいる間は、めくりを待ちます。待つ状態が終わると、間隔を最初から数え直します。
 
@@ -355,7 +371,7 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({});
 
 読み上げは、画面に出ているページの先頭から始まります。読んでいる文は `--mejiro-speech-bg` カスタムプロパティ（既定 `rgba(80, 160, 255, 0.3)`）で塗られ、その文が別のページから始まるときはそのページへめくります。ルビの付いた語は、親文字ではなくルビの読みで読み上げます。章の終わりまで来ると次の章を開き、その先頭から読み続けます。最後の章を読み終えたとき、次の章が開かなかったとき（`chapterIndex` を controlled にしたホストが章を変えなかった場合）、ほかの操作で章や本が変わったときは、読み上げを終えます。
 
-読み上げは Web Speech API（`speechSynthesis`）を使います。ブラウザがこれを持たない場合、開始ボタンは押せなくなり、ツールチップに `readAloudUnsupported` の文言が出ます。1 文を 1 回の発話として読むので、一時停止するとその文の途中で止まり、再開するとその文の頭から読み直します。タブが非表示になると一時停止し、30 秒たっても終わりが通知されない文は飛ばします。音声は、言語が `ja-JP` で始まる最初の音声を選び、無ければブラウザの既定の音声を使います。
+読み上げは Web Speech API（`speechSynthesis`）を使います。ブラウザがこれを持たない場合、開始ボタンは押せなくなり、ツールチップに `readAloudUnsupported` の文言が出ます。読み上げ中の失敗は `speech-failed` として `onError` に届きます。1 文を 1 回の発話として読むので、一時停止するとその文の途中で止まり、再開するとその文の頭から読み直します。タブが非表示になると一時停止し、30 秒たっても終わりが通知されない文は飛ばします。音声は、言語が `ja-JP` で始まる最初の音声を選び、無ければブラウザの既定の音声を使います。
 
 ページの下のバーは、`showPageSlider`、`showReadAloud`、動いている自動めくり、空でない戻るスタックのいずれかがあると描かれます。ボタンは共通の `mejiro-reader-aid` クラスを持ち、縦横 44 px 以上で、押せないときは薄く表示されます。
 
@@ -386,7 +402,7 @@ useAutoTurn({ intervalSeconds: 15, paused: menuOpen || readAloud.speaking, onTur
 | `rate` | `number` | `1` | 読む速さ。[0.5, 2] に丸め、有限でない値は 1 として扱います。 |
 | `onSegmentStart` | `(segment: SpeechSegment, index: number) => void` | — | 各文を読み始めたときに、`speak` に渡した配列での位置とともに呼ばれます。 |
 | `onEnd` | `() => void` | — | 最後の文を読み終えたときに呼ばれます。空の配列ならすぐに呼ばれます。`stop` やエラーでは呼ばれません。 |
-| `onError` | `(error: Error) => void` | — | 発話に失敗したとき、または音声合成の無い環境で `speak` を呼んだときに呼ばれます。読み上げは止まります。 |
+| `onError` | `(error: MejiroError) => void` | `console.warn` | 発話に失敗すると `speech-failed`（`cause` はイベントの `error` コード）、音声合成の無い環境で `speak` を呼ぶと `environment-unsupported` を受け取ります。読み上げは止まります。 |
 
 `useReadAloud` の戻り値:
 
@@ -406,7 +422,7 @@ useAutoTurn({ intervalSeconds: 15, paused: menuOpen || readAloud.speaking, onTur
 
 | オプション | 型 | デフォルト | 説明 |
 |---|---|---|---|
-| `intervalSeconds` | `number \| null` | (必須) | めくる間隔の秒数。120 を超える値は 120。`null`、有限でない値、3 未満の値では止まったままです。 |
+| `intervalSeconds` | `number \| null` | `null` | めくる間隔の秒数。`AUTO_TURN_MAX_SECONDS`（120）を超える値は 120。未指定、`null`、有限でない値、`AUTO_TURN_MIN_SECONDS`（3）未満の値では止まったままです。 |
 | `paused` | `boolean` | `false` | `true` の間はめくりません。`false` に戻ると間隔を最初から数え直します。 |
 | `onTurn` | `() => void` | (必須) | 間隔ごとに呼ばれます。 |
 
@@ -705,7 +721,7 @@ const { position, save } = useReadingPosition({ key: `mejiro:position:${props.bo
 </template>
 ```
 
-[リーダーの機能](#リーダーの機能) は Vue でも同じ props です。`preferences` は `v-model:preferences` で結び、React の `onPageGeometryChange` は `update:pageGeometry` イベントになります。`MejiroPageTurn` は行き先とめくれ面を `destination` と `flap` スロットで受け取ります:
+[リーダーの機能](#リーダーの機能) は Vue でも同じ props です。`preferences` は `v-model:preferences` で結び、React の `onPageGeometryChange` は `update:pageGeometry` イベントになります。`MejiroPageTurn` は行き先とめくれ面を `destination` と `flap` スロットで受け取り、残りは `usePageTurn` から `v-bind="pageTurn.layerProps.value"` で渡します。`update:preferences` を購読しなければ、`preferences` はマウント時に 1 回だけ読みます:
 
 ```vue
 <script setup lang="ts">

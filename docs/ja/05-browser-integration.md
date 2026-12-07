@@ -105,7 +105,7 @@ const result = await mejiro.layout({
 | `tokenBoundaries` | `Uint32Array \| readonly number[]` | `undefined` | 改行改善のためのトークン境界インデックス。 |
 | `hints` | `TypographyHints` | `undefined` | `deriveTypographyHints()` で作った改行ヒント。オフセットは NFC 正規化後のテキストを指す。 |
 | `breakCost` | `BreakCostOptions` | `undefined` | ペナルティ探索の重み。`hints` に改行ペナルティが含まれていなければ効果はない。 |
-| `letterSpacing` | `number` | `0` | 各文字の後ろに足す字間。`fontSize` に対する em 単位。[0, 0.5] に丸められ、有限でない値は 0 になる。[字間](#字間) を参照。 |
+| `letterSpacing` | `number` | `0` | 各文字の後ろに足す字間。`fontSize` に対する em 単位。0〜0.5 で、範囲外や有限でない値は `RangeError`、数値以外は `TypeError` で reject する。[字間](#字間) を参照。 |
 
 ## 5. layoutParagraphs() -- 複数段落
 

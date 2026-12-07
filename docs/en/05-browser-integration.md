@@ -105,7 +105,7 @@ const result = await mejiro.layout({
 | `tokenBoundaries` | `Uint32Array \| readonly number[]` | `undefined` | Token boundary indices for improved line breaking. |
 | `hints` | `TypographyHints` | `undefined` | Line breaking hints from `deriveTypographyHints()`; offsets address the NFC form of the text. |
 | `breakCost` | `BreakCostOptions` | `undefined` | Weights for the penalty search. No effect unless `hints` carries break penalties. |
-| `letterSpacing` | `number` | `0` | Extra space after every character, in em of `fontSize`. Clamped to [0, 0.5]; a non-finite value is 0. See [Letter spacing](#letter-spacing). |
+| `letterSpacing` | `number` | `0` | Extra space after every character, in em of `fontSize`. From 0 to 0.5: a value outside that range or not finite rejects with `RangeError`, a non-number with `TypeError`. See [Letter spacing](#letter-spacing). |
 
 ## 5. layoutParagraphs() -- Multiple Paragraphs
 

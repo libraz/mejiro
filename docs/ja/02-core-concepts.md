@@ -187,7 +187,7 @@ verticalLineWidth(containerHeight, fontSize)
 | `epub-limit-exceeded` | アーカイブが解析の上限を超えた | `mejiro/epub`、React、Vue |
 | `epub-unsupported-content` | 編集した章に、失わずには書き戻せない内容がある | `mejiro/epub`、React、Vue |
 | `dom-unavailable` | `DOMParser` などの必要な DOM API がない | `mejiro/epub` |
-| `environment-unsupported` | `createImageBitmap`、canvas、FontFace API がない | `mejiro/image`、`mejiro/browser` |
+| `environment-unsupported` | 必要なブラウザ API がない（`createImageBitmap`、canvas、FontFace API、`speechSynthesis`、Clipboard API） | `mejiro/image`、`mejiro/browser`、React、Vue |
 | `font-unavailable` | `strictFontCheck` のもとでフォントが代替フォントと同じ幅に計測された、または canvas がフォント指定を拒否した | `mejiro/browser`、`mejiro/book`、React、Vue |
 | `font-load-failed` | フォントフェイスの読み込みに失敗した | `mejiro/browser`、`mejiro/book`、React、Vue |
 | `page-size-unset` | ページサイズを設定する前に章をレイアウトした | `mejiro/book` |
@@ -202,6 +202,8 @@ verticalLineWidth(containerHeight, fontSize)
 | `storage-corrupt` | 保存したデータを読み戻せない | React、Vue |
 | `snapshot-invalid` | レイアウトのスナップショットが不正、または未知のバージョン | `mejiro/book` |
 | `regex-unsafe` | 検索パターンが評価するには危険として拒否された | `mejiro/book` |
+| `speech-failed` | 音声合成が発話に失敗した（`cause` はイベントの `error` コード） | React、Vue |
+| `clipboard-failed` | クリップボードへの書き込みが拒否された（`cause` は元の例外） | React、Vue |
 
 警告のコードは `alignment-failed` と `morphemes-dropped`（解析器の出力がテキストと整列できなかった）、`max-bytes-exceeded`（`prepareImage` が画像を `maxBytes` に収められなかった）です。
 

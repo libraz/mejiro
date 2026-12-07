@@ -314,7 +314,7 @@ Note: When `enableHanging` is `false`, `hangingAdjustments` is still present, wi
 
 For example, at 16px with `letterSpacing: 0.25`, `s` is 4: each advance becomes 20 and an 80px line becomes 84. Four characters (80) fit and a fifth (100) does not, and the four characters take 76px on the page, with three gaps between them.
 
-`letterSpacing` is in em, from 0 to 0.5. A value outside that range is clamped and a non-finite value counts as 0. Because the spacing changes the advances, changing it on a `MejiroBook` re-measures the text, like a font size change.
+`letterSpacing` is in em, from 0 to 0.5. A value outside that range or not finite is rejected with `RangeError`, and a non-number with `TypeError`. Because the spacing changes the advances, changing it on a `MejiroBook` re-measures the text, like a font size change.
 
 ---
 

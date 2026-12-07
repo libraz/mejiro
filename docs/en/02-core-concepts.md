@@ -189,7 +189,7 @@ The rules below hold across every subpath and both framework packages, so a rule
 | `epub-limit-exceeded` | The archive passes one of the parse limits | `mejiro/epub`, React, Vue |
 | `epub-unsupported-content` | An edited chapter holds content the exporter cannot write back without losing it | `mejiro/epub`, React, Vue |
 | `dom-unavailable` | `DOMParser` or another required DOM API is missing | `mejiro/epub` |
-| `environment-unsupported` | `createImageBitmap`, canvas or the FontFace API is missing | `mejiro/image`, `mejiro/browser` |
+| `environment-unsupported` | A required browser API is missing: `createImageBitmap`, canvas, the FontFace API, `speechSynthesis` or the Clipboard API | `mejiro/image`, `mejiro/browser`, React, Vue |
 | `font-unavailable` | The font measures like the fallback under `strictFontCheck`, or the canvas rejects the font specification | `mejiro/browser`, `mejiro/book`, React, Vue |
 | `font-load-failed` | Loading a font face failed | `mejiro/browser`, `mejiro/book`, React, Vue |
 | `page-size-unset` | A chapter is laid out before a page size is set | `mejiro/book` |
@@ -204,6 +204,8 @@ The rules below hold across every subpath and both framework packages, so a rule
 | `storage-corrupt` | Stored data cannot be read back | React, Vue |
 | `snapshot-invalid` | A layout snapshot is malformed or of an unknown version | `mejiro/book` |
 | `regex-unsafe` | A search pattern is rejected as unsafe to evaluate | `mejiro/book` |
+| `speech-failed` | Speech synthesis failed to speak an utterance (the event's `error` code as `cause`) | React, Vue |
+| `clipboard-failed` | The clipboard refused a write (the original error as `cause`) | React, Vue |
 
 The warning codes are `alignment-failed` and `morphemes-dropped` (analyzer output that did not line up with the text) and `max-bytes-exceeded` (`prepareImage` could not bring the image under `maxBytes`).
 
