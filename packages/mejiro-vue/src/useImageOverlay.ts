@@ -87,6 +87,21 @@ export function overlayPageSide(rect: ImageOverlayRect): 'right' | 'left' {
   return rect.x + rect.width / 2 < 0 ? 'left' : 'right';
 }
 
+/** Default image x (px, relative to the right page), as `useImageOverlay` places it. */
+export const IMAGE_DEFAULT_X = 80;
+
+/**
+ * Where a new image goes when one page is shown alone: on that page, at the
+ * default x — the default cascade walks leftwards, onto the page not shown.
+ */
+export function singlePageImagePlacement(
+  side: 'right' | 'left' | null,
+  pageWidth: number,
+): { x: number } | undefined {
+  if (side == null) return undefined;
+  return { x: side === 'left' ? IMAGE_DEFAULT_X - pageWidth : IMAGE_DEFAULT_X };
+}
+
 /**
  * Vue composable that manages draggable, resizable image overlays per spread,
  * reflowing the text around them via {@link ChapterLayout.setImages}.

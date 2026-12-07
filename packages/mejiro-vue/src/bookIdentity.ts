@@ -1,3 +1,4 @@
+import type { ManuscriptChapter } from '@libraz/mejiro/book';
 import type { EpubBook, EpubChapter } from '@libraz/mejiro/epub';
 import { toRaw } from 'vue';
 
@@ -56,4 +57,18 @@ export function resolveLayoutEpub(
     return { ...prev, source };
   }
   return { book, chapter, source, key, epub };
+}
+
+/** Book-swap key standing for any manuscript source, whatever its content. */
+export const MANUSCRIPT_SOURCE = Symbol('manuscript');
+
+/**
+ * Content key of a manuscript source: equal chapters give an equal key whatever
+ * the array identity, and the key parses back into those chapters.
+ */
+export function manuscriptKey(
+  manuscript: readonly ManuscriptChapter[] | undefined,
+): string | undefined {
+  if (manuscript === undefined) return undefined;
+  return JSON.stringify(manuscript.map(({ id, title, body }) => ({ id, title, body })));
 }

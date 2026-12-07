@@ -13,11 +13,9 @@ import {
   type PageProgressionDirection,
   type PageTurnEffect,
   type ReaderSelection,
-  type ReadingAnchorRange,
   resolvePageProgressionDirection,
   SELECTION_ACTION_IDS,
   type SelectionMenuItem,
-  toCodepoints,
 } from '@libraz/mejiro';
 import type {
   AnchorRange,
@@ -72,7 +70,12 @@ import {
   type VNode,
   watch,
 } from 'vue';
-import { bookIdentity, resolveLayoutEpub } from './bookIdentity.js';
+import {
+  bookIdentity,
+  MANUSCRIPT_SOURCE,
+  manuscriptKey,
+  resolveLayoutEpub,
+} from './bookIdentity.js';
 import { toError } from './errors.js';
 import {
   formatMessage,
@@ -98,11 +101,31 @@ import { MejiroSettingsPanel } from './MejiroSettingsPanel.js';
 import { MejiroSpread, type ReaderAnnotation, type SelectionRect } from './MejiroSpread.js';
 import { MejiroStats } from './MejiroStats.js';
 import { mergeDefined } from './persistence.js';
+import type { MejiroReaderEventMap, MejiroReaderHandle, SpreadPosition } from './readerHandle.js';
+import { createLifecycleTracker } from './readerLifecycle.js';
+import {
+  type AnchorTarget,
+  chapterEndAnchor,
+  clampChapter,
+  createAnchorResolver,
+  positionValue,
+  scrollTargetPage,
+} from './readerNavigation.js';
+import type {
+  MejiroChapterNavMode,
+  MejiroReaderDropZoneSlot,
+  MejiroReaderFit,
+  MejiroReaderMode,
+  MejiroReaderSettingsSlot,
+  MejiroSpreadMode,
+  MejiroTheme,
+  MejiroThemeName,
+} from './readerProps.js';
 import { renderCloseButton } from './renderCloseButton.js';
 import { resolveIntervalMs, useAutoTurn } from './useAutoTurn.js';
 import { useChapterLayout } from './useChapterLayout.js';
 import { type FetchEpubOptions, useEpub } from './useEpub.js';
-import { useImageOverlay } from './useImageOverlay.js';
+import { IMAGE_DEFAULT_X, singlePageImagePlacement, useImageOverlay } from './useImageOverlay.js';
 import { useMejiroBook } from './useMejiroBook.js';
 import { usePageTurn } from './usePageTurn.js';
 import { useReadAloud } from './useReadAloud.js';
@@ -117,11 +140,32 @@ import {
 } from './useSpread.js';
 import { hasVnodeListener } from './vnodeListener.js';
 
-/**
- * Where {@link MejiroReader} places its chapter navigation: the header
- * dropdown (`'select'`), the side chapter list (`'panel'`), both, or neither.
- */
-export type MejiroChapterNavMode = 'select' | 'panel' | 'both' | 'none';
+export type {
+  MejiroReaderChapterFinishedEvent,
+  MejiroReaderEventMap,
+  MejiroReaderHandle,
+  MejiroReaderSpreadIndexChangeEvent,
+  MejiroReaderTurnEndEvent,
+  MejiroReaderTurnStartEvent,
+  ReadingAnchorRange,
+  SpreadPosition,
+} from './readerHandle.js';
+export type {
+  MejiroChapterNavMode,
+  MejiroReaderCommonProps,
+  MejiroReaderDropZoneSlot,
+  MejiroReaderFit,
+  MejiroReaderManuscriptProps,
+  MejiroReaderMode,
+  MejiroReaderParsedProps,
+  MejiroReaderPickerProps,
+  MejiroReaderSettingsSlot,
+  MejiroReaderUrlProps,
+  MejiroSpreadMode,
+  MejiroTheme,
+  MejiroThemeName,
+  PageNumberDisplay,
+} from './readerProps.js';
 
 /**
  * Window (ms) used to coalesce runtime option changes before they reach the
@@ -131,35 +175,8 @@ export type MejiroChapterNavMode = 'select' | 'panel' | 'both' | 'none';
  */
 const OPTIONS_DEBOUNCE_MS = 60;
 
-/** Default image x (px, relative to the right page), as `useImageOverlay` places it. */
-const IMAGE_DEFAULT_X = 80;
-
-/**
- * Where a new image goes when one page is shown alone: on that page, at the
- * default x — the default cascade walks leftwards, onto the page not shown.
- */
-function singlePageImagePlacement(
-  side: 'right' | 'left' | null,
-  pageWidth: number,
-): { x: number } | undefined {
-  if (side == null) return undefined;
-  return { x: side === 'left' ? IMAGE_DEFAULT_X - pageWidth : IMAGE_DEFAULT_X };
-}
-
-/** Book-swap key standing for any manuscript source, whatever its content. */
-const MANUSCRIPT_SOURCE = Symbol('manuscript');
-
 /** Owner key a position value takes over: whichever book and chapter are shown first. */
 const FIRST_SHOWN = Symbol('first shown');
-
-/**
- * Content key of a manuscript source: equal chapters give an equal key whatever
- * the array identity, and the key parses back into those chapters.
- */
-function manuscriptKey(manuscript: readonly ManuscriptChapter[] | undefined): string | undefined {
-  if (manuscript === undefined) return undefined;
-  return JSON.stringify(manuscript.map(({ id, title, body }) => ({ id, title, body })));
-}
 
 /** Key over every option the book re-measures or re-breaks for; a change re-flows the chapter. */
 function reflowOptionsKey(o: Readonly<BookOptions>): string {
@@ -261,672 +278,6 @@ function furnitureShowsClock(furniture: MejiroPageFurniture | undefined): boolea
       line != null &&
       [line.left, line.right].some((items) => Array.isArray(items) && items.includes('clock')),
   );
-}
-
-/** Anchor just past the last character of chapter `chapterIndex`. */
-function chapterEndAnchor(book: EpubBook, chapterIndex: number): ReadingAnchor {
-  const paragraphs = book.chapters[chapterIndex]?.paragraphs ?? [];
-  const last = paragraphs.length - 1;
-  if (last < 0) return { chapterIndex, paragraphIndex: 0, charIndex: 0 };
-  return {
-    chapterIndex,
-    paragraphIndex: last,
-    charIndex: toCodepoints(paragraphs[last].text).length,
-  };
-}
-
-/**
- * A position prop as a usable index: `undefined` when absent, otherwise a
- * non-negative integer. A non-finite value reads as 0 and a fraction is
- * truncated.
- */
-function positionValue(value: number | null | undefined): number | undefined {
-  if (value == null) return undefined;
-  if (!Number.isFinite(value)) return 0;
-  return Math.max(0, Math.trunc(value));
-}
-
-/**
- * Page a scroll-mode reader asks the view to show: the page a user scroll
- * settled on while it still belongs to the current position, else the first
- * page of that position. The React MejiroReader follows the same algorithm.
- */
-function scrollTargetPage(
-  spread: { index: number; firstPage: number; indexOfPage: (pageIndex: number) => number },
-  userPage: number | null,
-): number {
-  return userPage != null && spread.indexOfPage(userPage) === spread.index
-    ? userPage
-    : spread.firstPage;
-}
-
-/** Receivers for the lifecycle events {@link createLifecycleTracker} decides to fire. */
-interface LifecycleSink {
-  spreadIndexChange: (chapterIndex: number, spreadIndex: number) => void;
-  chapterFinished: (chapterIndex: number) => void;
-  pageRead: (anchor: ReadingAnchor, dwellMs: number) => void;
-}
-
-/** A settled reader state as {@link createLifecycleTracker} reads it. */
-interface LifecycleView {
-  /** Navigation index on screen. */
-  index: number;
-  /** Number of navigation positions. */
-  count: number;
-  /** Layout spread on screen. */
-  spreadIndex: number;
-  /** Start of the first visible page. */
-  anchor: InChapterAnchor | null;
-}
-
-/**
- * Decides spreadIndexChange / chapterFinished / page-read from successive reader
- * states; the React MejiroReader follows the same algorithm.
- *
- * A state is skipped while `view` is null (it must be null unless the layout
- * was built for `chapterIndex` of `book`) or while `settled` is false (a
- * position the host controls is still being applied). The first settled
- * position of each `book` is the baseline and emits nothing; afterwards each
- * change of navigation position emits one page-read, a change of layout spread
- *  one spreadIndexChange, and reaching the last position one chapterFinished. A
- * re-layout that keeps the position emits nothing.
- */
-function createLifecycleTracker(
-  sink: LifecycleSink,
-): (book: unknown, chapterIndex: number, view: LifecycleView | null, settled: boolean) => void {
-  let lastBook: unknown = null;
-  let last: { chapterIndex: number; index: number; spreadIndex: number } | null = null;
-  let dwell: { anchor: ReadingAnchor; ts: number } | null = null;
-  return (book, chapterIndex, view, settled) => {
-    if (!(view && settled)) return;
-    if (book !== lastBook) {
-      lastBook = book;
-      last = null;
-      dwell = null;
-    }
-    if (last && last.chapterIndex === chapterIndex && last.index === view.index) return;
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const previous = last;
-    if (previous && dwell) sink.pageRead(dwell.anchor, now - dwell.ts);
-    dwell = view.anchor ? { anchor: { chapterIndex, ...view.anchor }, ts: now } : null;
-    last = { chapterIndex, index: view.index, spreadIndex: view.spreadIndex };
-    if (!previous) return;
-    if (previous.chapterIndex !== chapterIndex || previous.spreadIndex !== view.spreadIndex) {
-      sink.spreadIndexChange(chapterIndex, view.spreadIndex);
-    }
-    if (view.index === view.count - 1) sink.chapterFinished(chapterIndex);
-  };
-}
-
-/** Clamps a chapter index into `book`'s chapters; any index stands while no book is shown. */
-function clampChapter(index: number, book: EpubBook | null): number {
-  if (!book) return index;
-  return Math.max(0, Math.min(book.chapters.length - 1, index));
-}
-
-/**
- * What a pending anchor resolves against. `book` is null while none is shown or
- * one is loading; `layout` must be null unless built for `chapterIndex` of `book`.
- */
-interface AnchorTarget {
-  book: EpubBook | null;
-  chapterIndex: number;
-  layout: ChapterLayout | null;
-}
-
-/**
- * Sole owner of the pending `goToAnchor` request; the React MejiroReader follows
- * the same algorithm. Every request settles exactly once: applied, unresolvable
- * (its chapter or position does not exist in the shown book), superseded by a
- * newer request, or disposed. A request made before a book is shown waits for one;
- * one that moves the spread settles on the next update, once the spread is shown.
- */
-function createAnchorResolver(nav: {
-  goToChapter: (chapterIndex: number) => void;
-  /** Shows the position holding `pageIndex`; returns whether that changes the shown position. */
-  goToPage: (pageIndex: number) => boolean;
-}): {
-  request: (anchor: ReadingAnchor, target: AnchorTarget) => Promise<void>;
-  update: (target: AnchorTarget) => void;
-  dispose: () => void;
-} {
-  let pending: {
-    anchor: ReadingAnchor;
-    resolve: () => void;
-    chapterRequested: boolean;
-    moved: boolean;
-  } | null = null;
-  const settle = (): void => {
-    const settled = pending;
-    pending = null;
-    settled?.resolve();
-  };
-  const update = (target: AnchorTarget): void => {
-    const current = pending;
-    if (!(current && target.book)) return;
-    if (current.moved) {
-      settle();
-      return;
-    }
-    const { anchor } = current;
-    if (!(anchor.chapterIndex >= 0 && anchor.chapterIndex < target.book.chapters.length)) {
-      settle();
-      return;
-    }
-    if (anchor.chapterIndex !== target.chapterIndex) {
-      // Asked once: a host controlling the chapter may decline.
-      if (current.chapterRequested) return;
-      current.chapterRequested = true;
-      nav.goToChapter(anchor.chapterIndex);
-      return;
-    }
-    if (!target.layout) return;
-    const loc = target.layout.locateAnchor({
-      paragraphIndex: anchor.paragraphIndex,
-      charIndex: anchor.charIndex,
-    });
-    if (loc && nav.goToPage(loc.pageIndex)) {
-      current.moved = true;
-      return;
-    }
-    settle();
-  };
-  return {
-    request: (anchor, target) =>
-      new Promise<void>((resolve) => {
-        settle();
-        pending = { anchor, resolve, chapterRequested: false, moved: false };
-        update(target);
-      }),
-    update,
-    dispose: settle,
-  };
-}
-
-/**
- * Reading-flow mode for {@link MejiroReader}.
- * - `paginated` — two-page spread with page-turn animation (default).
- * - `scroll` — every page in the chapter stacked in a vertical scroll view.
- */
-export type MejiroReaderMode = 'paginated' | 'scroll';
-
-/**
- * Two-page vs single-page rendering of a spread.
- * - `double` — always render two pages (default).
- * - `single` — render one page at a time, centered.
- * - `auto` — switch based on the surface aspect ratio (single when portrait),
- *   keeping the page on screen visible.
- */
-export type MejiroSpreadMode = 'double' | 'single' | 'auto';
-
-/** Which page of a spread prints its page number (`'both'`, `'right'`, `'left'` or `'none'`). */
-export type { PageNumberDisplay };
-
-/**
- * How the reader sizes itself inside its container.
- * - `fill` — fill the container's given height; the spread is fitted inside it,
- *   letterboxing if the box aspect doesn't match the spread (the default; the
- *   host must give the reader a height).
- * - `width` — self-size from width: the reader derives its own height from its
- *   measured width and the page aspect ratio, so the spread fills exactly with
- *   no letterbox and the host needs no height/aspect magic numbers. The host
- *   only constrains the width.
- */
-export type MejiroReaderFit = 'fill' | 'width';
-
-/** Built-in reader theme presets. */
-export type MejiroThemeName = 'light' | 'dark' | 'sepia' | 'high-contrast' | 'auto';
-
-/**
- * Theme configuration for the reader. Either a preset name, or an object
- * with a preset and an `override` map of CSS custom properties that take
- * precedence over the preset values.
- */
-export type MejiroTheme =
-  | MejiroThemeName
-  | {
-      name: MejiroThemeName;
-      override?: Record<string, string>;
-    };
-
-/** Spread-level position returned by {@link MejiroReaderHandle.getSpreadPosition}. */
-export interface SpreadPosition {
-  /** Zero-based index of the current chapter. */
-  chapterIndex: number;
-  /** Zero-based index of the layout spread on screen, whatever the spread mode. */
-  spreadIndex: number;
-  /** Number of spreads in the current chapter's layout. */
-  spreadCount: number;
-  /** Number of pages in the current chapter's layout. */
-  pageCount: number;
-}
-
-/** Payload of the `spreadIndexChange` reader event. */
-export interface MejiroReaderSpreadIndexChangeEvent {
-  /** Zero-based index of the chapter shown. */
-  chapterIndex: number;
-  /** Zero-based index of the layout spread now on screen. */
-  spreadIndex: number;
-}
-
-/** Payload of the `turnStart` reader event. */
-export interface MejiroReaderTurnStartEvent {
-  /** Navigation position the turn leaves: a page in single-page mode, a spread otherwise. */
-  from: number;
-}
-
-/** Payload of the `turnEnd` reader event. */
-export interface MejiroReaderTurnEndEvent {
-  /** Navigation position the turn landed on: a page in single-page mode, a spread otherwise. */
-  to: number;
-}
-
-/** Payload of the `chapterFinished` reader event. */
-export interface MejiroReaderChapterFinishedEvent {
-  /** Zero-based index of the chapter whose last position was reached. */
-  chapterIndex: number;
-}
-
-/**
- * Event payloads emitted by {@link MejiroReaderHandle.subscribe}.
- *
- * Each property maps an event name to its listener signature. An event that
- * has an emit twin is named after it in camelCase.
- */
-export interface MejiroReaderEventMap {
-  /** Fires once the reader shows another layout spread or chapter. */
-  spreadIndexChange: (payload: MejiroReaderSpreadIndexChangeEvent) => void;
-  /** Fires when a turn animation begins (before the new position is shown). */
-  turnStart: (payload: MejiroReaderTurnStartEvent) => void;
-  /** Fires after a turn animation completes (the new position is now shown). */
-  turnEnd: (payload: MejiroReaderTurnEndEvent) => void;
-  /** Fires when the reader reaches the last position of the current chapter. */
-  chapterFinished: (payload: MejiroReaderChapterFinishedEvent) => void;
-}
-
-/** Slot payload passed to the `dropZone` slot of {@link MejiroReader}. */
-export interface MejiroReaderDropZoneSlot {
-  /** Opens a picked file as the reader's book; resolves `null` when it cannot be read (the error is emitted as `error`) or when a later load replaces it. */
-  load: (file: File) => Promise<EpubBook | null>;
-}
-
-/**
- * Slot payload passed to the `settings` slot.
- *
- * Lets a host replace the built-in settings controls with its own UI while
- * keeping the panel chrome and its open/close accordion. All fields are wired
- * to the live reader.
- */
-export interface MejiroReaderSettingsSlot {
-  /**
-   * Current effective type settings: font, size, line spacing, letter spacing,
-   * ruby, kinsoku and hanging punctuation. Page turn, auto turn and paper are
-   * in `preferences`, margins in `pagePadding`.
-   */
-  settings: EditableSettings;
-  /** Merges a settings change into the book options and re-flows the chapter. */
-  update: (patch: BookOptionsPatch) => void;
-  /** Whether the settings panel is currently open. */
-  open: boolean;
-  /** Toggles the settings panel open/closed. */
-  toggle: () => void;
-  /** Current reader preferences (page turn, auto turn, paper and ink colors, paper texture). */
-  preferences: MejiroReaderPreferences;
-  /**
-   * Merges the patch into the reader preferences. When the host controls
-   * `preferences`, the merged value is only reported through the change
-   * event.
-   */
-  updatePreferences: (patch: Partial<MejiroReaderPreferences>) => void;
-  /** Page padding in effect, in pixels. */
-  pagePadding: PagePadding;
-  /**
-   * Merges the patch into the page padding and re-lays out the chapter. When
-   * the host controls `pageGeometry`, the merged value, `pageGeometry` with the
-   * patch applied, is only reported through the change event.
-   */
-  updatePagePadding: (patch: Partial<PagePadding>) => void;
-}
-
-/** Imperative handle exposed via `ref` on {@link MejiroReader}. */
-export interface MejiroReaderHandle {
-  /**
-   * Turn to a layout spread, clamped to `[0, spreadCount − 1]`. In single-page
-   * mode the spread's right page (first in reading order) is shown.
-   *
-   * @throws RangeError If `spreadIndex` is not a finite integer.
-   */
-  goToSpread(spreadIndex: number): void;
-  /** Advance one position (a page in single-page mode, a spread otherwise). */
-  next(): void;
-  /** Go back one position. */
-  prev(): void;
-  /** Jump to a chapter (clamped to the book's chapters), at its first spread. */
-  goToChapter(chapterIndex: number): void;
-  /** Read the current spread-level position. */
-  getSpreadPosition(): SpreadPosition;
-  /**
-   * Navigate to a {@link ReadingAnchor}. If the chapter differs from the
-   * current one, the chapter is switched first; once the new layout is
-   * ready the anchor is resolved and the matching spread is opened. A call
-   * made before the book has loaded is applied once it has.
-   *
-   * Returns a promise that resolves once the spread has been applied, or
-   * without moving when the anchor's chapter or position does not exist in the
-   * book. If another `goToAnchor` is invoked before the previous one settles,
-   * the earlier promise resolves immediately (superseded). Resolves on unmount.
-   *
-   * Not pushed onto the back stack; only the reader's own jumps are (see
-   * {@link MejiroReaderHandle.goBack}).
-   */
-  goToAnchor(anchor: ReadingAnchor): Promise<void>;
-  /**
-   * Returns the {@link ReadingAnchor} at the start of the text on the current
-   * position, or `null` if the layout is not ready. When an image blocks every
-   * page shown, the anchor is where the text resumes after it; `null` again if
-   * none follows.
-   */
-  getAnchor(): ReadingAnchor | null;
-  /**
-   * Returns the half-open range of {@link ReadingAnchor}s visible at the
-   * current position. `end` points at the start of the text on the next
-   * position that has any (or the end of the chapter when none does).
-   */
-  getVisibleRange(): ReadingAnchorRange | null;
-  /**
-   * Merges `patch` into the book options at runtime, like
-   * {@link MejiroBook.updateOptions} — font / size changes re-measure and
-   * re-layout asynchronously.
-   *
-   * Successive calls are coalesced into a single application; the returned
-   * promise resolves once that application has settled. A failed application
-   * (such as a font that measures as a fallback under `strictFontCheck`) is
-   * emitted as `error` rather than rejecting the promise.
-   */
-  updateOptions(patch: BookOptionsPatch): Promise<void>;
-  /**
-   * Subscribes to a reader lifecycle event. Returns a function that
-   * detaches the listener.
-   */
-  subscribe<E extends keyof MejiroReaderEventMap>(
-    event: E,
-    listener: MejiroReaderEventMap[E],
-  ): () => void;
-  /**
-   * Returns to the position left by the latest jump (from the page slider,
-   * a bookmark, a search hit, the highlight list or a chapter switch in the
-   * reader's own navigation), dropping it from the back stack. Page turns are
-   * not remembered, and neither are {@link MejiroReaderHandle.goToAnchor}
-   * calls: the stack holds only the reader's own jumps. Resolves as
-   * `goToAnchor` does, and at once when there is nothing to return to.
-   */
-  goBack(): Promise<void>;
-  /**
-   * Whether {@link MejiroReaderHandle.goBack} has a position to return to.
-   *
-   * The value changes when the reader makes a jump of its own, on `goBack`,
-   * and when the book changes, which clears the stack. Re-read it on
-   * `spreadIndexChange`, e.g.
-   * `reader.subscribe('spreadIndexChange', () => { canGoBack.value = reader.canGoBack(); })`.
-   * No event fires for a jump or `goBack` that stays on the spread shown, nor
-   * for a book change.
-   */
-  canGoBack(): boolean;
-}
-
-export type { ReadingAnchorRange };
-
-/**
- * Props {@link MejiroReader} takes whatever the book source is.
- *
- * A `showXxx` prop adds a visible control; an `enableXxx` prop turns on an
- * input behaviour.
- *
- * A position pair (`chapterIndex`, `spreadIndex`, `anchor`) is controlled only
- * while its `update:` event is listened to (`v-model:chapter-index`,
- * `v-model:spread-index`, `v-model:anchor`): the reader then shows the prop
- * value and reports navigation through the event instead of moving on its
- * own. Without a listener the value is where the reader starts, and a later
- * change moves it there.
- */
-export interface MejiroReaderCommonProps {
-  /**
-   * Book options. Any omitted field falls back to {@link DEFAULT_BOOK_OPTIONS},
-   * shallowly (a supplied `headingStyles` replaces the default map).
-   * Construction-time keys such as `strictFontCheck` are read once, at mount;
-   * remount with `:key` to change them. Page turn, auto turn and paper are
-   * `preferences`; page padding is `pageGeometry`.
-   */
-  options?: Partial<BookOptions>;
-  /**
-   * Page-geometry overrides forwarded to `MejiroBook.fitPageSize`. Margins
-   * edited in the settings panel are laid over it, unless `update:pageGeometry`
-   * is listened to: the edit is then reported and the prop stays in charge.
-   * Type settings are `options`; page turn, auto turn and paper are
-   * `preferences`.
-   */
-  pageGeometry?: FitPageSizeOptions;
-  /** Font choices displayed in the settings panel. */
-  fonts?: readonly FontChoice[];
-  /**
-   * Chapter shown (zero-based). Clamped to the book's chapters. A value counts
-   * for the book it was set on: a book swap starts the new book at chapter 0
-   * and reports it through `update:chapterIndex`.
-   */
-  chapterIndex?: number;
-  /**
-   * Layout spread shown (zero-based), whatever the spread mode. With one page
-   * shown at a time, a spread index alone shows that spread's right page, and
-   * turning to its left page keeps the spread index, so `update:spreadIndex`
-   * does not fire; follow `anchor` for page granularity. A value counts for
-   * the chapter it was set on.
-   */
-  spreadIndex?: number;
-  /**
-   * Reading position shown. When set it decides the position, and
-   * `chapterIndex` / `spreadIndex` are not read; their events still fire.
-   * Reported at page granularity: `update:anchor` carries the start of the
-   * first page now on screen.
-   */
-  anchor?: ReadingAnchor | null;
-  /** Visual theme preset, or `{ name, override }`. @defaultValue 'light' */
-  theme?: MejiroTheme;
-  /** Reading-flow mode. @defaultValue 'paginated' */
-  mode?: MejiroReaderMode;
-  /** Two pages, one page, or one page on a portrait surface. @defaultValue 'double' */
-  spreadMode?: MejiroSpreadMode;
-  /** How the reader sizes itself in its container. @defaultValue 'fill' */
-  fit?: MejiroReaderFit;
-  /** Toggle the chrome by tapping the spread center. @defaultValue true */
-  enableSurfaceTap?: boolean;
-  /**
-   * Give a phone-sized viewport wholly to the page: the header and settings
-   * panel float over the page instead of taking room above it, and start
-   * hidden; a tap on the center of the spread shows them. Larger viewports
-   * are unaffected. Ignored without
-   * {@link MejiroReaderProps.enableSurfaceTap}, since nothing could then bring
-   * the chrome back. @defaultValue false
-   */
-  immersive?: boolean;
-  /** Built-in locale for UI strings; defaults to the nearest provider's, else `'en'`. */
-  locale?: MejiroLocale;
-  /** Extra options merged into the EPUB `fetch` call in URL mode. */
-  fetchOptions?: RequestInit;
-  /** Resource limits applied while parsing an EPUB the reader loads itself. */
-  limits?: Partial<EpubParseLimits>;
-  /** Custom EPUB loader used in place of the global `fetch`; overrides `fetchOptions`. */
-  fetchEpub?: (url: string, options: FetchEpubOptions) => Promise<BinaryInput>;
-  /** Partial override of the message catalog, merged over the one `locale` selects. */
-  messages?: Partial<MejiroMessages>;
-  /** Header title. The header is drawn only when this or a `header` / `logo` slot is given. */
-  title?: string;
-  /** Header subtitle. @defaultValue `messages.logoSubtitle` */
-  subtitle?: string;
-  /** Offer the open-file button and drop zone while no book is shown. @defaultValue false */
-  enableDropZone?: boolean;
-  /** Where the chapter navigation goes; `'none'` removes it. @defaultValue 'select' */
-  chapterNavMode?: MejiroChapterNavMode;
-  /** Show the settings panel and its header toggle. @defaultValue true */
-  showSettings?: boolean;
-  /** Show the header button that adds an image overlay. @defaultValue false */
-  showImageOverlayButton?: boolean;
-  /** Show the layout statistics in the header. @defaultValue false */
-  showStats?: boolean;
-  /** Turn pages with ArrowLeft / ArrowRight while the reader has focus. @defaultValue true */
-  enableKeyboard?: boolean;
-  /** Show the "n / count" indicator below the book. @defaultValue true */
-  showPageIndicator?: boolean;
-  /**
-   * Which page of a spread prints its page number. A declared
-   * {@link MejiroReaderCommonProps.pageFurniture} header replaces the default
-   * running head, these numbers with it. @defaultValue 'both'
-   */
-  pageNumbers?: PageNumberDisplay;
-  /**
-   * Reader-side annotations to render as highlights. Each annotation whose
-   * `chapterIndex` matches the current chapter is converted to spread-local
-   * rectangles via `ChapterLayout.selectionRects`; the rectangles landing on
-   * the spread on screen are drawn on top of the page content. Pair with
-   * {@link useAnnotations} for persistence. An annotation without an `id` is
-   * drawn but cannot be tapped and is not listed.
-   */
-  annotations?: readonly ReaderAnnotation[];
-  /**
-   * Reader preferences: page-turn effect, auto-turn interval, paper and ink
-   * colors, paper texture. Without an `update:preferences` listener it is read
-   * once, at mount, as the initial value; with one (`v-model:preferences`) it
-   * is controlled. The built-in settings panel edits them. The `curl`,
-   * `slide` and `none` effects apply in `paginated` mode; under
-   * `prefers-reduced-motion: reduce`, `curl` and `slide` turn without motion.
-   * Type settings are `options`; page padding is `pageGeometry`.
-   * @defaultValue `{}`
-   */
-  preferences?: MejiroReaderPreferences;
-  /**
-   * Width and actions of the left, right and center tap zones of the page.
-   * Omitted fields follow the book's page progression: the left zone turns to
-   * the next page in a right-to-left book, the center toggles the chrome.
-   */
-  tapZones?: MejiroTapZones;
-  /**
-   * Items printed in the header and footer margins of each page (book title,
-   * chapter title, page number, pages left, percent read, clock). A declared
-   * header replaces the default running head; without it the default running
-   * head is drawn.
-   */
-  pageFurniture?: MejiroPageFurniture;
-  /**
-   * Show a reading-position slider over the whole book in a bar under the
-   * pages. Releasing it opens the chosen position. @defaultValue false
-   */
-  showPageSlider?: boolean;
-  /**
-   * Let page turns cross chapters: a next turn on the last page opens the next
-   * chapter at its start, a previous turn on the first page opens the previous
-   * chapter at its end. Without it a turn stops at the chapter edge.
-   * @defaultValue false
-   */
-  enableChapterAdvance?: boolean;
-  /**
-   * Show a header button that opens the bookmarks panel: the listed `bookmarks`,
-   * and a button that bookmarks the current page when `bookmark-add` has a
-   * listener. Draws the header even without a `title` or `logo`.
-   * @defaultValue false
-   */
-  showBookmarks?: boolean;
-  /** Bookmarks listed in the bookmarks panel. Pair with `useBookmarks`. @defaultValue `[]` */
-  bookmarks?: readonly Bookmark[];
-  /**
-   * Show a header button opening the whole-book search panel, which searches
-   * every chapter of the book and opens the hit the user picks, marking it with
-   * `--mejiro-search-bg` until the next move. Draws the header even without a
-   * `title` or `logo`. @defaultValue false
-   */
-  showSearch?: boolean;
-  /**
-   * Show a header button opening the list of highlights and notes in
-   * `annotations`; only annotations with an `id` are listed. Draws the header
-   * even without a `title` or `logo`. Named `…List` because `annotations`
-   * already names the highlights being drawn. @defaultValue false
-   */
-  showAnnotationList?: boolean;
-  /**
-   * Let the reader select text in `paginated` mode: a touch or pen held still
-   * on the page, or a mouse press, starts a selection whose menu offers
-   * highlight, note, copy, search (with `showSearch`) and `selectionActions`.
-   * A press that moves first still turns the page. Tapping a highlight that has
-   * an `id` opens its menu when an `annotation-update` or `annotation-remove`
-   * listener is given. @defaultValue false
-   */
-  enableSelection?: boolean;
-  /**
-   * Host-defined items appended to the selection menu, reported through
-   * `selection-action`. Items reusing a built-in id or an earlier id are dropped.
-   * @defaultValue []
-   */
-  selectionActions?: readonly SelectionMenuItem[];
-  /**
-   * Highlight colors offered in the selection and highlight menus; the first is
-   * used when no swatch is picked. An empty array means the defaults.
-   * @defaultValue `DEFAULT_HIGHLIGHT_COLORS`
-   */
-  highlightColors?: readonly string[];
-  /**
-   * Show read-aloud buttons (start, pause, stop) in a bar under the pages.
-   * Reading starts at the top of the page on screen, marks the sentence being
-   * spoken with `--mejiro-speech-bg`, follows it across pages and continues
-   * into the next chapter. Where the browser cannot speak, the start button is
-   * disabled. @defaultValue false
-   */
-  showReadAloud?: boolean;
-}
-
-/** {@link MejiroReader} showing a book the host has already parsed. */
-export interface MejiroReaderParsedProps extends MejiroReaderCommonProps {
-  /** The parsed book, or `null` while the host has none. Wins over `epubUrl`. */
-  epub: EpubBook | null;
-  /** Not combined with `epub`; when both are given, `epub` wins. */
-  epubUrl?: never;
-  /** Not combined with `epub`. */
-  manuscript?: never;
-  /** Only read with `manuscript`. */
-  dialect?: never;
-}
-
-/** {@link MejiroReader} fetching and parsing a book from a URL. */
-export interface MejiroReaderUrlProps extends MejiroReaderCommonProps {
-  /** URL fetched and parsed once mounted, and again whenever it changes. */
-  epubUrl: string;
-  /** Not combined with `epubUrl`. */
-  epub?: never;
-  /** Not combined with `epubUrl`. */
-  manuscript?: never;
-  /** Only read with `manuscript`. */
-  dialect?: never;
-}
-
-/** {@link MejiroReader} waiting for the user to pick a book (`enableDropZone`). */
-export interface MejiroReaderPickerProps extends MejiroReaderCommonProps {
-  /** No book source: the user opens one. */
-  epub?: never;
-  /** No book source: the user opens one. */
-  epubUrl?: never;
-  /** No book source: the user opens one. */
-  manuscript?: never;
-  /** Only read with `manuscript`. */
-  dialect?: never;
-}
-
-/** {@link MejiroReader} rendering manuscript chapters without an EPUB round-trip. */
-export interface MejiroReaderManuscriptProps extends MejiroReaderCommonProps {
-  /** Chapters whose bodies are parsed as manuscript notation. */
-  manuscript: readonly ManuscriptChapter[];
-  /** Manuscript notation dialect. @defaultValue 'mejiro' */
-  dialect?: ManuscriptDialect;
-  /** Not combined with `manuscript`. */
-  epub?: never;
-  /** Not combined with `manuscript`. */
-  epubUrl?: never;
 }
 
 /**
