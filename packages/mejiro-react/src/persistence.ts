@@ -1,7 +1,7 @@
 /**
  * @file Framework-agnostic persistence plumbing shared by the storage-backed
- * hooks (`useReadingPosition`, `useAnnotations`, `useManuscriptDraft`). The
- * React and Vue packages carry identical copies so both follow one rule.
+ * hooks (`useReadingPosition`, `useAnnotations`, `useManuscriptDraft`). A
+ * helper the Vue package also has keeps the same name and rule there.
  * Internal: not re-exported from the package entry.
  */
 import {

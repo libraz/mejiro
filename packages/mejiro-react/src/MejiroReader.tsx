@@ -251,6 +251,11 @@ function furnitureShowsClock(furniture: MejiroPageFurniture): boolean {
   );
 }
 
+/** A preference color usable as a CSS value, or `undefined` for anything else. */
+function preferenceColor(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
 /** Furniture of a page the spread leaves blank: the declared lines, with no text. */
 function blankFurniture(furniture: MejiroPageFurniture): ResolvedPageFurniture {
   const empty = { left: '', right: '' };
@@ -2552,9 +2557,8 @@ function MejiroReaderInner(
 
   const themeName: MejiroThemeName = typeof theme === 'string' ? theme : theme.name;
   const themeOverride = typeof theme === 'string' ? undefined : theme.override;
-  const { paperColor, inkColor } = preferences;
-  const customPaperColor = typeof paperColor === 'string' && paperColor !== '';
-  const customInkColor = typeof inkColor === 'string' && inkColor !== '';
+  const paperColor = preferenceColor(preferences.paperColor);
+  const inkColor = preferenceColor(preferences.inkColor);
   const themeStyle = useMemo<CSSProperties | undefined>(() => {
     // Keep the page's *visual* padding (CSS vars) in sync with the *layout*
     // padding (`pageGeometry.padding*`). Without this the text is laid out for
@@ -2572,22 +2576,13 @@ function MejiroReaderInner(
     // In `fit="width"` the surface self-sizes from this aspect ratio.
     if (fit === 'width') styleVars['--mejiro-surface-aspect'] = surfaceAspect;
     // Reader colors go after the theme override, so they win over it.
-    if (customPaperColor) styleVars['--mejiro-bg-paper'] = paperColor as string;
-    if (customInkColor) styleVars['--mejiro-ink'] = inkColor as string;
+    if (paperColor) styleVars['--mejiro-bg-paper'] = paperColor;
+    if (inkColor) styleVars['--mejiro-ink'] = inkColor;
     const hasVars = Object.keys(styleVars).length > 0;
     if (!(themeOverride || hasVars)) return undefined;
     return { ...themeOverride, ...styleVars } as CSSProperties;
-  }, [
-    themeOverride,
-    pageGeometryInput,
-    fit,
-    surfaceAspect,
-    paperColor,
-    inkColor,
-    customPaperColor,
-    customInkColor,
-  ]);
-  const customPaper = customPaperColor || customInkColor;
+  }, [themeOverride, pageGeometryInput, fit, surfaceAspect, paperColor, inkColor]);
+  const customPaper = paperColor !== undefined || inkColor !== undefined;
   const paperTexture =
     typeof preferences.paperTexture === 'string' ? preferences.paperTexture : undefined;
 
@@ -2731,7 +2726,7 @@ function MejiroReaderInner(
       bookTitle: e?.title ?? '',
       chapterTitle: runningTitleLeft,
       pageNumber: pageIndex + 1,
-      remainingPageCount: Math.max(0, pageCount - pageIndex - 1),
+      remainingPageCount: pageCount - pageIndex - 1,
       percent,
       clock,
       messages: resolvedMessages,

@@ -74,7 +74,7 @@ export interface UseManuscriptDraftReturn {
   flushAutosave(): void;
 }
 
-const DEFAULT_DELAY = 800;
+const DEFAULT_AUTOSAVE_DEBOUNCE_MS = 800;
 const NO_DEPS: readonly unknown[] = [];
 
 function defaultChapter(
@@ -103,7 +103,10 @@ export function useManuscriptDraft<TAutosave = ManuscriptChapter[]>(
     defaultChapterTitle,
     defaultChapterBody,
   } = options;
-  const autosaveDebounceMs = resolveDebounceMs(options.autosaveDebounceMs, DEFAULT_DELAY);
+  const autosaveDebounceMs = resolveDebounceMs(
+    options.autosaveDebounceMs,
+    DEFAULT_AUTOSAVE_DEBOUNCE_MS,
+  );
   const titleForRef = useRef(defaultChapterTitle);
   titleForRef.current = defaultChapterTitle;
   const bodyForRef = useRef(defaultChapterBody);
