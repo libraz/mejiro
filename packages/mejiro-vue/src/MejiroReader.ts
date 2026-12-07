@@ -120,7 +120,13 @@ import type {
   MejiroSpreadMode,
   MejiroTheme,
 } from './readerProps.js';
-import { hasCustomPaper, paperTextureOf, readerThemeStyle, themeNameOf } from './readerTheme.js';
+import {
+  hasCustomPaper,
+  paperTextureOf,
+  readerThemeStyle,
+  themeNameOf,
+  themeOverrideOf,
+} from './readerTheme.js';
 import { renderCloseButton } from './renderCloseButton.js';
 import { resolveIntervalMs, useAutoTurn, useAutoTurnHold } from './useAutoTurn.js';
 import { useBackStack } from './useBackStack.js';
@@ -2370,7 +2376,7 @@ export const MejiroReader = defineComponent({
     const themeName = computed(() => themeNameOf(props.theme));
     const themeStyle = computed(() =>
       readerThemeStyle(
-        props.theme,
+        themeOverrideOf(props.theme),
         effectiveGeometry.value,
         props.fit === 'width' ? surfaceAspect.value : undefined,
         preferences.value,

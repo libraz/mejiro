@@ -1,55 +1,68 @@
-/** @file Turns a theme override and the reader preferences into the reader's CSS variables and paper attributes. */
+/** @file Maps the theme, page padding and paper preferences onto the reader root's attributes and CSS variables. */
 import type { MejiroReaderPreferences, PagePadding } from '@libraz/mejiro';
-
-/** Inputs of {@link readerThemeStyle}. */
-export interface ReaderThemeInput {
-  /** CSS custom properties of the theme; the reader's own variables win over them. */
-  override: Record<string, string> | undefined;
-  /** Margins the layout is built with; each one given is mirrored as a CSS variable. */
-  padding: Partial<PagePadding> | undefined;
-  /** Aspect ratio the surface self-sizes from, or `undefined` when it does not. */
-  surfaceAspect: string | undefined;
-  preferences: Pick<MejiroReaderPreferences, 'paperColor' | 'inkColor' | 'paperTexture'>;
-}
-
-/** Result of {@link readerThemeStyle}. */
-export interface ReaderThemeStyle {
-  /** Inline style of the reader root, or `undefined` when there is nothing to set. */
-  style: Record<string, string> | undefined;
-  /** Whether the reader sets its own paper or ink color. */
-  customPaper: boolean;
-  paperTexture: string | undefined;
-}
+import type { MejiroTheme, MejiroThemeName } from './readerProps.js';
 
 /** A preference color usable as a CSS value, or `undefined` for anything else. */
 export function preferenceColor(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
-/** CSS variables and paper attributes for a theme override and the reader preferences. */
-export function readerThemeStyle(input: ReaderThemeInput): ReaderThemeStyle {
-  const { override, padding, surfaceAspect, preferences } = input;
-  const paperColor = preferenceColor(preferences.paperColor);
-  const inkColor = preferenceColor(preferences.inkColor);
+/** The name of `theme`, which is either a name or a name with CSS overrides. */
+export function themeNameOf(theme: MejiroTheme): MejiroThemeName {
+  return typeof theme === 'string' ? theme : theme.name;
+}
+
+/** The CSS custom properties `theme` overrides, or `undefined` for a bare name. */
+export function themeOverrideOf(theme: MejiroTheme): Record<string, string> | undefined {
+  return typeof theme === 'string' ? undefined : theme.override;
+}
+
+/**
+ * Inline style of the reader root: the theme's `override` under the page padding,
+ * the surface aspect (given only in `fit="width"`) and the reader's paper and ink
+ * colors; `undefined` when none applies.
+ */
+export function readerThemeStyle(
+  override: Record<string, string> | undefined,
+  geometry: Partial<PagePadding> | undefined,
+  aspect: string | undefined,
+  preferences: Pick<MejiroReaderPreferences, 'paperColor' | 'inkColor'>,
+): Record<string, string> | undefined {
   // Keep the page's *visual* padding (CSS vars) in sync with the *layout*
   // padding (`pageGeometry.padding*`). Without this the text is laid out for
   // one inset but clipped at another, so a custom padding overflows the page.
-  const styleVars: Record<string, string> = {};
-  if (padding?.paddingX != null) styleVars['--mejiro-page-pad-x'] = `${padding.paddingX}px`;
-  if (padding?.paddingY != null) styleVars['--mejiro-page-pad-y'] = `${padding.paddingY}px`;
-  if (padding?.paddingBottom != null) {
-    styleVars['--mejiro-page-pad-bottom'] = `${padding.paddingBottom}px`;
+  const padVars: Record<string, string> = {};
+  if (geometry?.paddingX != null) padVars['--mejiro-page-pad-x'] = `${geometry.paddingX}px`;
+  if (geometry?.paddingY != null) padVars['--mejiro-page-pad-y'] = `${geometry.paddingY}px`;
+  if (geometry?.paddingBottom != null) {
+    padVars['--mejiro-page-pad-bottom'] = `${geometry.paddingBottom}px`;
   }
   // In `fit="width"` the surface self-sizes from this aspect ratio.
-  if (surfaceAspect !== undefined) styleVars['--mejiro-surface-aspect'] = surfaceAspect;
-  // Reader colors go after the theme override, so they win over it.
-  if (paperColor) styleVars['--mejiro-bg-paper'] = paperColor;
-  if (inkColor) styleVars['--mejiro-ink'] = inkColor;
-  const hasVars = Object.keys(styleVars).length > 0;
-  return {
-    style: override || hasVars ? { ...override, ...styleVars } : undefined,
-    customPaper: paperColor !== undefined || inkColor !== undefined,
-    paperTexture:
-      typeof preferences.paperTexture === 'string' ? preferences.paperTexture : undefined,
-  };
+  if (aspect !== undefined) padVars['--mejiro-surface-aspect'] = aspect;
+  // The reader's paper and ink colors win over the theme override.
+  const paperColor = preferenceColor(preferences.paperColor);
+  const inkColor = preferenceColor(preferences.inkColor);
+  if (paperColor) padVars['--mejiro-bg-paper'] = paperColor;
+  if (inkColor) padVars['--mejiro-ink'] = inkColor;
+  const hasPad = Object.keys(padVars).length > 0;
+  if (!(override || hasPad)) return undefined;
+  return { ...override, ...padVars };
+}
+
+/** Whether the reader's own paper or ink color replaces the theme's. */
+export function hasCustomPaper(
+  preferences: Pick<MejiroReaderPreferences, 'paperColor' | 'inkColor'>,
+): boolean {
+  return (
+    preferenceColor(preferences.paperColor) !== undefined ||
+    preferenceColor(preferences.inkColor) !== undefined
+  );
+}
+
+/** The paper texture the preferences name, or `undefined` when none is set. */
+export function paperTextureOf(
+  preferences: Pick<MejiroReaderPreferences, 'paperTexture'>,
+): string | undefined {
+  const texture = preferences.paperTexture;
+  return typeof texture === 'string' ? texture : undefined;
 }

@@ -100,13 +100,17 @@ import {
   chapterEndAnchor,
   clampChapter,
   createAnchorResolver,
-  navigationIndexOfSpread,
-  positionIndex,
+  positionValue,
   scrollTargetPage,
-  spreadIndexOfNavigation,
 } from './readerNavigation.js';
-import type { MejiroReaderProps, MejiroThemeName } from './readerProps.js';
-import { readerThemeStyle } from './readerTheme.js';
+import type { MejiroReaderProps } from './readerProps.js';
+import {
+  hasCustomPaper,
+  paperTextureOf,
+  readerThemeStyle,
+  themeNameOf,
+  themeOverrideOf,
+} from './readerTheme.js';
 import { sameAnchor } from './sameAnchor.js';
 import { resolveIntervalMs, useAutoTurn, useAutoTurnHold } from './useAutoTurn.js';
 import { useBackStack } from './useBackStack.js';
@@ -120,9 +124,11 @@ import { usePageTurn, useReducedMotion } from './usePageTurn.js';
 import { useReadAloud } from './useReadAloud.js';
 import {
   ignoreNavigationKey,
+  navigationIndexOfSpread,
   type ResolvedSpreadMode,
   rightPageOfSpread,
   sideOfPage,
+  spreadIndexOfNavigation,
   spreadOfPage,
   useSpread,
 } from './useSpread.js';
@@ -183,6 +189,11 @@ const TURN_EFFECTS: readonly PageTurnEffect[] = ['curl', 'slide', 'fade', 'none'
 function turnEffectOf(preferences: MejiroReaderPreferences): PageTurnEffect {
   const effect = preferences.turnEffect;
   return effect !== undefined && TURN_EFFECTS.includes(effect) ? effect : 'fade';
+}
+
+/** A position prop read as an index; an absent one reads as 0. */
+function positionIndex(value: number | undefined): number {
+  return positionValue(value) ?? 0;
 }
 
 /** Navigation step of a turn in `direction`. */
@@ -929,6 +940,7 @@ function MejiroReaderInner(
     // Counted from the layout: the spread on screen may still be the previous chapter's.
     const view = layout
       ? {
+          index: spreadCtx.index,
           count: single ? layout.pageCount : Math.ceil(layout.pageCount / 2),
           spreadIndex: spreadCtx.spreadIndex,
           anchor: spreadCtx.anchorAt(spreadCtx.index),
@@ -940,7 +952,7 @@ function MejiroReaderInner(
       (layout != null &&
         position != null &&
         (pinnedIndexIn(layout, position, spreadCtx.index) ?? spreadCtx.index) !== spreadCtx.index);
-    trackLifecycleRef.current?.(bookKey, chapter, spreadCtx.index, view, settling);
+    trackLifecycleRef.current?.(bookKey, chapter, view, !settling);
   }, [
     bookKey,
     chapter,
@@ -984,7 +996,7 @@ function MejiroReaderInner(
     const anchor =
       direction === 'next'
         ? { chapterIndex: target, paragraphIndex: 0, charIndex: 0 }
-        : chapterEndAnchor(neighbour, target);
+        : chapterEndAnchor(e, target);
     void requestAnchor(anchor);
   };
 
@@ -1502,34 +1514,21 @@ function MejiroReaderInner(
   const runningTitleLeft = e?.chapters[chapter]?.title ?? '';
   const layoutReady = e && spreadCtx.spread && layoutCtx.layout && layoutCtx.pageWidth > 0;
 
-  const themeName: MejiroThemeName = typeof theme === 'string' ? theme : theme.name;
-  const themeOverride = typeof theme === 'string' ? undefined : theme.override;
-  const {
-    style: themeStyle,
-    customPaper,
-    paperTexture,
-  } = useMemo(
+  const themeName = themeNameOf(theme);
+  const themeOverride = themeOverrideOf(theme);
+  const { paperColor, inkColor } = preferences;
+  const themeStyle = useMemo(
     () =>
-      readerThemeStyle({
-        override: themeOverride,
-        padding: pageGeometryInput,
-        surfaceAspect: fit === 'width' ? surfaceAspect : undefined,
-        preferences: {
-          paperColor: preferences.paperColor,
-          inkColor: preferences.inkColor,
-          paperTexture: preferences.paperTexture,
-        },
-      }),
-    [
-      themeOverride,
-      pageGeometryInput,
-      fit,
-      surfaceAspect,
-      preferences.paperColor,
-      preferences.inkColor,
-      preferences.paperTexture,
-    ],
+      readerThemeStyle(
+        themeOverride,
+        pageGeometryInput,
+        fit === 'width' ? surfaceAspect : undefined,
+        { paperColor, inkColor },
+      ),
+    [themeOverride, pageGeometryInput, fit, surfaceAspect, paperColor, inkColor],
   );
+  const customPaper = hasCustomPaper(preferences);
+  const paperTexture = paperTextureOf(preferences);
 
   const resolvedMessages = useI18n({ locale, messages });
   const effectiveSubtitle = subtitle ?? resolvedMessages.logoSubtitle;

@@ -1,4 +1,4 @@
-/** @file Pure helpers that resolve chapter, position and anchor requests for the Vue `MejiroReader`. */
+/** @file Pure navigation helpers of the reader: position values, scroll targets and the pending-anchor resolver. */
 
 import { toCodepoints } from '@libraz/mejiro';
 import type { ChapterLayout, ReadingAnchor } from '@libraz/mejiro/book';
@@ -30,7 +30,7 @@ export function positionValue(value: number | null | undefined): number | undefi
 /**
  * Page a scroll-mode reader asks the view to show: the page a user scroll
  * settled on while it still belongs to the current position, else the first
- * page of that position. The React MejiroReader follows the same algorithm.
+ * page of that position.
  */
 export function scrollTargetPage(
   spread: { index: number; firstPage: number; indexOfPage: (pageIndex: number) => number },
@@ -58,24 +58,28 @@ export interface AnchorTarget {
 }
 
 /**
- * Sole owner of the pending `goToAnchor` request; the React MejiroReader follows
- * the same algorithm. Every request settles exactly once: applied, unresolvable
+ * Sole owner of the pending anchor request. Every request settles exactly
+ * once: applied, unresolvable
  * (its chapter or position does not exist in the shown book), superseded by a
- * newer request, or disposed. A request made before a book is shown waits for one;
- * one that moves the spread settles on the next update, once the spread is shown.
+ * newer request, or disposed. A request made before a book is shown waits for
+ * one; one that moves the spread settles on the next update, once the spread
+ * is shown. `report` says whether the move counts as navigation the host is
+ * told about, or as the reader applying a position it was given.
  */
 export function createAnchorResolver(nav: {
   goToChapter: (chapterIndex: number) => void;
   /** Shows the position holding `pageIndex`; returns whether that changes the shown position. */
-  goToPage: (pageIndex: number) => boolean;
+  goToPage: (pageIndex: number, report: boolean) => boolean;
 }): {
-  request: (anchor: ReadingAnchor, target: AnchorTarget) => Promise<void>;
+  request: (anchor: ReadingAnchor, target: AnchorTarget, report?: boolean) => Promise<void>;
   update: (target: AnchorTarget) => void;
+  pending: () => boolean;
   dispose: () => void;
 } {
   let pending: {
     anchor: ReadingAnchor;
     resolve: () => void;
+    report: boolean;
     chapterRequested: boolean;
     moved: boolean;
   } | null = null;
@@ -97,7 +101,7 @@ export function createAnchorResolver(nav: {
       return;
     }
     if (anchor.chapterIndex !== target.chapterIndex) {
-      // Asked once: a host controlling the chapter may decline.
+      // Asked once: a host driving a controlled chapter may decline.
       if (current.chapterRequested) return;
       current.chapterRequested = true;
       nav.goToChapter(anchor.chapterIndex);
@@ -108,20 +112,21 @@ export function createAnchorResolver(nav: {
       paragraphIndex: anchor.paragraphIndex,
       charIndex: anchor.charIndex,
     });
-    if (loc && nav.goToPage(loc.pageIndex)) {
+    if (loc && nav.goToPage(loc.pageIndex, current.report)) {
       current.moved = true;
       return;
     }
     settle();
   };
   return {
-    request: (anchor, target) =>
+    request: (anchor, target, report = true) =>
       new Promise<void>((resolve) => {
         settle();
-        pending = { anchor, resolve, chapterRequested: false, moved: false };
+        pending = { anchor, resolve, report, chapterRequested: false, moved: false };
         update(target);
       }),
     update,
+    pending: () => pending !== null,
     dispose: settle,
   };
 }

@@ -125,6 +125,16 @@ export function ignoreNavigationKey(
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 }
 
+/** Navigation index that opens layout spread `spreadIndex`: its right page in single mode. */
+export function navigationIndexOfSpread(spreadIndex: number, single: boolean): number {
+  return single ? spreadIndex * 2 : spreadIndex;
+}
+
+/** Layout spread shown at navigation index `index`. */
+export function spreadIndexOfNavigation(index: number, single: boolean): number {
+  return single ? Math.floor(index / 2) : index;
+}
+
 /** Number of navigation positions for `pageCount` pages. */
 function navigationCount(pageCount: number, single: boolean): number {
   return single ? pageCount : Math.ceil(pageCount / 2);

@@ -1,4 +1,4 @@
-/** @file Tracker that turns successive reader states into lifecycle events for the Vue `MejiroReader`. */
+/** @file Decides the reader lifecycle events (spread change, chapter finished, page read) from successive reader states. */
 
 import type { InChapterAnchor, ReadingAnchor } from '@libraz/mejiro/book';
 
@@ -23,14 +23,14 @@ export interface LifecycleView {
 
 /**
  * Decides spreadIndexChange / chapterFinished / page-read from successive reader
- * states; the React MejiroReader follows the same algorithm.
+ * states.
  *
  * A state is skipped while `view` is null (it must be null unless the layout
  * was built for `chapterIndex` of `book`) or while `settled` is false (a
  * position the host controls is still being applied). The first settled
  * position of each `book` is the baseline and emits nothing; afterwards each
  * change of navigation position emits one page-read, a change of layout spread
- *  one spreadIndexChange, and reaching the last position one chapterFinished. A
+ * one spreadIndexChange, and reaching the last position one chapterFinished. A
  * re-layout that keeps the position emits nothing.
  */
 export function createLifecycleTracker(

@@ -1,49 +1,44 @@
-/** @file Pure navigation helpers of the React reader: position indices, scroll targets and the pending-anchor resolver. */
+/** @file Pure navigation helpers of the reader: position values, scroll targets and the pending-anchor resolver. */
 
-import { normalizeText } from '@libraz/mejiro';
+import { toCodepoints } from '@libraz/mejiro';
 import type { ChapterLayout, ReadingAnchor } from '@libraz/mejiro/book';
 import type { EpubBook } from '@libraz/mejiro/epub';
-import type { UseSpreadReturn } from './useSpread.js';
 
-/** A position prop read as an index: non-finite values read as 0, fractions truncate, negatives clamp to 0. */
-export function positionIndex(value: number | undefined): number {
-  if (value === undefined || !Number.isFinite(value)) return 0;
+/** Anchor just past the last character of chapter `chapterIndex`. */
+export function chapterEndAnchor(book: EpubBook, chapterIndex: number): ReadingAnchor {
+  const paragraphs = book.chapters[chapterIndex]?.paragraphs ?? [];
+  const last = paragraphs.length - 1;
+  if (last < 0) return { chapterIndex, paragraphIndex: 0, charIndex: 0 };
+  return {
+    chapterIndex,
+    paragraphIndex: last,
+    charIndex: toCodepoints(paragraphs[last].text).length,
+  };
+}
+
+/**
+ * A position prop as a usable index: `undefined` when absent, otherwise a
+ * non-negative integer. A non-finite value reads as 0 and a fraction is
+ * truncated.
+ */
+export function positionValue(value: number | null | undefined): number | undefined {
+  if (value == null) return undefined;
+  if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.trunc(value));
-}
-
-/** Navigation index that opens layout spread `spreadIndex`: its right page in single mode. */
-export function navigationIndexOfSpread(spreadIndex: number, single: boolean): number {
-  return single ? spreadIndex * 2 : spreadIndex;
-}
-
-/** Layout spread shown at navigation index `index`. */
-export function spreadIndexOfNavigation(index: number, single: boolean): number {
-  return single ? Math.floor(index / 2) : index;
 }
 
 /**
  * Page a scroll-mode reader asks the view to show: the page a user scroll
  * settled on while it still belongs to the current position, else the first
- * page of that position. The Vue MejiroReader carries an identical copy.
+ * page of that position.
  */
 export function scrollTargetPage(
-  spread: Pick<UseSpreadReturn, 'index' | 'firstPage' | 'indexOfPage'>,
+  spread: { index: number; firstPage: number; indexOfPage: (pageIndex: number) => number },
   userPage: number | null,
 ): number {
   return userPage != null && spread.indexOfPage(userPage) === spread.index
     ? userPage
     : spread.firstPage;
-}
-
-/** Anchor just past the last character of `chapter`, counted in NFC code points as anchors are. */
-export function chapterEndAnchor(
-  chapter: EpubBook['chapters'][number],
-  chapterIndex: number,
-): ReadingAnchor {
-  const last = chapter.paragraphs.length - 1;
-  if (last < 0) return { chapterIndex, paragraphIndex: 0, charIndex: 0 };
-  const length = [...normalizeText(chapter.paragraphs[last].text)].length;
-  return { chapterIndex, paragraphIndex: last, charIndex: length };
 }
 
 /** Clamps a chapter index into `book`'s chapters; any index stands while no book is shown. */
@@ -63,8 +58,8 @@ export interface AnchorTarget {
 }
 
 /**
- * Sole owner of the pending anchor request; the Vue MejiroReader carries an
- * identical copy. Every request settles exactly once: applied, unresolvable
+ * Sole owner of the pending anchor request. Every request settles exactly
+ * once: applied, unresolvable
  * (its chapter or position does not exist in the shown book), superseded by a
  * newer request, or disposed. A request made before a book is shown waits for
  * one; one that moves the spread settles on the next update, once the spread
@@ -76,7 +71,7 @@ export function createAnchorResolver(nav: {
   /** Shows the position holding `pageIndex`; returns whether that changes the shown position. */
   goToPage: (pageIndex: number, report: boolean) => boolean;
 }): {
-  request: (anchor: ReadingAnchor, target: AnchorTarget, report: boolean) => Promise<void>;
+  request: (anchor: ReadingAnchor, target: AnchorTarget, report?: boolean) => Promise<void>;
   update: (target: AnchorTarget) => void;
   pending: () => boolean;
   dispose: () => void;
@@ -124,7 +119,7 @@ export function createAnchorResolver(nav: {
     settle();
   };
   return {
-    request: (anchor, target, report) =>
+    request: (anchor, target, report = true) =>
       new Promise<void>((resolve) => {
         settle();
         pending = { anchor, resolve, report, chapterRequested: false, moved: false };

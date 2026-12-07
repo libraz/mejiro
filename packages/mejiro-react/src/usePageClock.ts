@@ -15,7 +15,7 @@ export function usePageClock({
     if (!shown) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = (): void => {
-      setClock(formatClock(locale));
+      setClock(formatClock(new Date(), locale));
       // Wake on the next minute boundary.
       timer = setTimeout(tick, 60_000 - (Date.now() % 60_000));
     };

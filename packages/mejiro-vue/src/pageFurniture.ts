@@ -1,4 +1,4 @@
-/** @file Page furniture helpers that need no framework. */
+/** @file Page furniture helpers: clock detection, blank-page furniture and the clock text. */
 import type { MejiroPageFurniture, ResolvedPageFurniture } from '@libraz/mejiro/render';
 
 /** Whether any line of `furniture` shows the clock. */

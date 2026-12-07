@@ -1,6 +1,6 @@
-/** @file Listener registry behind the reader handle's `subscribe`, generic over the event map. */
+/** @file Listener registry behind the reader's `subscribe`, generic over the event map. */
 
-/** Event map whose every entry is a one-argument listener. */
+// An event map: every entry is a one-argument listener.
 type ListenerMap<M> = { [K in keyof M]: (payload: never) => void };
 
 /** Emitter and subscription of one reader. */
