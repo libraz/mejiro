@@ -13,7 +13,7 @@
 - **日本語の改行を正しく処理したい** — JIS X 4051 / JLREQ に基づく禁則処理、ぶら下げ、本文を欠けさせないルビ、列内で分割されない縦中横。
 - **EPUB を読み書きしたい** — ファイルを本文とインライン注釈に解析し、その場で編集して書き戻せます。プレーンテキストの原稿から EPUB を生成することもできます。信頼できない EPUB はリソース上限で保護されます。
 - **画像に本文を回り込ませたい** — 単ページでも見開きでも列単位で回避領域を計算し、読者が画像をドラッグしている最中も再計算します。
-- **リーダーやエディタを作りたい** — React / Vue のコンポーネントが同じエンジンの上に載っています。hooks だけを使って表示は自分で書くこともできます。
+- **リーダーやエディタを作りたい** — React / Vue のコンポーネントが同じエンジンの上に載っています。ページめくりの効果、しおり、検索、ハイライトとメモ、読み上げ、リーダー設定の保存を備えています。hooks だけを使って表示は自分で書くこともできます。
 
 📖 **[ドキュメント](docs/ja/)** &nbsp;·&nbsp; **[はじめかた](docs/ja/01-getting-started.md)** &nbsp;·&nbsp; **[API リファレンス](docs/ja/10-api-reference.md)**
 
@@ -35,14 +35,14 @@ npx degit libraz/mejiro/examples/react my-reader
 
 | サブパス | 内容 |
 |---|---|
-| `@libraz/mejiro` | コア: `computeBreaks()`、禁則、ぶら下げ、`preprocessRuby()`、`preprocessTcy()`（縦中横）、`normalizeText()` による NFC 正規化、`ExclusionEngine`、`paginate()`、読書位置の永続化 |
+| `@libraz/mejiro` | コア: `computeBreaks()`、禁則、ぶら下げ、`preprocessRuby()`、`preprocessTcy()`（縦中横）、`normalizeText()` による NFC 正規化、`ExclusionEngine`、`paginate()`、読書位置・しおり・注釈・リーダー設定の永続化 |
 | `@libraz/mejiro/browser` | ブラウザ: `MejiroBrowser`、フォント計測と文字幅キャッシュ、ルビ用フォントの導出、画像のドラッグ・リサイズを扱う `createOverlayDragSession()` |
 | `@libraz/mejiro/epub` | EPUB: 信頼できない入力に `EpubParseOptions.limits` を適用できる `parseEpub()`、`EditableEpub`、`cloneEditableEpubBook()`、`EpubProject`、`parseManuscript()` |
 | `@libraz/mejiro/render` | レンダリング: `buildRenderPage()`、`buildParagraphMeasures()`、`segmentToInlineNode()`、`paragraphClassName()`、`renderEpubStatic()`、および `mejiro.css` / `mejiro-reader.css` / `mejiro-editor.css` / `mejiro-fonts.css` / `mejiro-print.css` |
 | `@libraz/mejiro/book` | ブック: `MejiroBook`、`ChapterLayout`、`estimateReadingTime()` — レイアウト、ページ分割、画像回り込み、本文検索、アンカー、スナップショットをまとめた高レベル API |
 | `@libraz/mejiro/image` | `prepareImage(file, opts?)` — 埋め込み前の画像のデコード、縮小、再エンコード |
 | `@libraz/mejiro/analysis` | `createSuzumeAnalyzer()` — 解析を使った改行のための、任意の形態素解析器 |
-| `@libraz/mejiro-react` | React: `<MejiroReader>`、`<MejiroEditor>`、`<MejiroManuscriptEditor>`、`<MejiroShelf>`、`<MejiroToc>`、`<MejiroPage>` と `useEpub` / `useMejiroBook` / `useChapterLayout` / `useSpread` / `useReadingPosition` / `useAnnotations` などの hooks |
+| `@libraz/mejiro-react` | React: `<MejiroReader>`、`<MejiroEditor>`、`<MejiroManuscriptEditor>`、`<MejiroShelf>`、`<MejiroToc>`、`<MejiroPage>` と `useEpub` / `useMejiroBook` / `useChapterLayout` / `useSpread` / `useReadingPosition` / `useBookmarks` / `useAnnotations` / `useReaderSettings` などの hooks |
 | `@libraz/mejiro-vue` | Vue: React と同じコンポーネント / composable 一式 |
 
 React 版と Vue 版は experimental です。一次 API は hooks と低レベルコンポーネントで、組み上げ済みのコンポーネントはそのリファレンス実装として提供しています。

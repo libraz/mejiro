@@ -35,7 +35,7 @@ const spread = layout.getSpread(0);
 
 | Import path | Description |
 |---|---|
-| `@libraz/mejiro` | Core: line breaking, kinsoku, hanging, ruby (`preprocessRuby`), tate-chu-yoko (`preprocessTcy` / `buildTcyAnnotations`), NFC normalization (`normalizeText`), pagination (`paginate` / `getLineRanges`), image exclusion, annotation / reading-position persistence, i18n message catalogs |
+| `@libraz/mejiro` | Core: line breaking, kinsoku, hanging, ruby (`preprocessRuby`), tate-chu-yoko (`preprocessTcy` / `buildTcyAnnotations`), NFC normalization (`normalizeText`), pagination (`paginate` / `getLineRanges`), image exclusion, annotation / bookmark / reading-position / reader-settings persistence, i18n message catalogs |
 | `@libraz/mejiro/browser` | Font measurement (`MejiroBrowser`, `CharMeasurer`), ruby font derivation, image drag and resize sessions (`createOverlayDragSession`) |
 | `@libraz/mejiro/epub` | EPUB parsing (`parseEpub`) with untrusted-archive resource limits, `EditableEpub` write-back, `cloneEditableEpubBook` / `clampEditableEpubSelection`, manuscript parsing (`parseManuscript`), `EpubProject` authoring |
 | `@libraz/mejiro/render` | Layout → `RenderPage` data, `paragraphClassName`, static HTML (`renderEpubStatic`), stylesheets |

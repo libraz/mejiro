@@ -18,7 +18,7 @@ browser, in Node, and during server-side rendering.
 - **Break Japanese lines correctly** — JIS X 4051 / JLREQ kinsoku, hanging punctuation, ruby that never clips its base text, tate-chu-yoko runs that never split across a column.
 - **Read and write EPUB** — parse a file into text plus inline annotations, edit it in place and write it back, or author one from a plain-text manuscript. Untrusted archives are bounded by resource limits.
 - **Wrap text around images** — per-column exclusion across a single page or a two-page spread, recomputed live while the reader drags the image.
-- **Ship a reader or an editor** — React and Vue components sit on the same engine; take the hooks instead and render the pages yourself.
+- **Ship a reader or an editor** — React and Vue components sit on the same engine, with page-turn effects, bookmarks, search, highlights and notes, read-aloud and saved reader settings built in; take the hooks instead and render the pages yourself.
 
 📖 **[Documentation](docs/en/)** &nbsp;·&nbsp; **[Getting started](docs/en/01-getting-started.md)** &nbsp;·&nbsp; **[API reference](docs/en/10-api-reference.md)**
 
@@ -45,14 +45,14 @@ README has the one-liner that pins them to the published release.
 
 | Subpath | Description |
 |---|---|
-| `@libraz/mejiro` | Core: `computeBreaks()`, kinsoku, hanging punctuation, `preprocessRuby()`, `preprocessTcy()` (tate-chu-yoko), `normalizeText()` NFC normalization, `ExclusionEngine`, `paginate()`, reading-position persistence |
+| `@libraz/mejiro` | Core: `computeBreaks()`, kinsoku, hanging punctuation, `preprocessRuby()`, `preprocessTcy()` (tate-chu-yoko), `normalizeText()` NFC normalization, `ExclusionEngine`, `paginate()`, persistence of reading positions, bookmarks, annotations and reader settings |
 | `@libraz/mejiro/browser` | Browser: `MejiroBrowser`, font measurement and width caching, ruby font derivation, `createOverlayDragSession()` for image drag and resize |
 | `@libraz/mejiro/epub` | EPUB: `parseEpub()` with `EpubParseOptions.limits` for untrusted input, `EditableEpub`, `cloneEditableEpubBook()`, `EpubProject`, `parseManuscript()` |
 | `@libraz/mejiro/render` | Render: `buildRenderPage()`, `buildParagraphMeasures()`, `segmentToInlineNode()`, `paragraphClassName()`, `renderEpubStatic()`, and the `mejiro.css` / `mejiro-reader.css` / `mejiro-editor.css` / `mejiro-fonts.css` / `mejiro-print.css` stylesheets |
 | `@libraz/mejiro/book` | Book: `MejiroBook`, `ChapterLayout`, `estimateReadingTime()` — layout, pagination, image exclusion, text search, anchors and snapshots in one class |
 | `@libraz/mejiro/image` | `prepareImage(file, opts?)` — decode, downscale and re-encode before embedding |
 | `@libraz/mejiro/analysis` | `createSuzumeAnalyzer()` — the optional morphological analyzer behind analysis-driven line breaking |
-| `@libraz/mejiro-react` | React: `<MejiroReader>`, `<MejiroEditor>`, `<MejiroManuscriptEditor>`, `<MejiroShelf>`, `<MejiroToc>`, `<MejiroPage>` and the `useEpub` / `useMejiroBook` / `useChapterLayout` / `useSpread` / `useReadingPosition` / `useAnnotations` hooks |
+| `@libraz/mejiro-react` | React: `<MejiroReader>`, `<MejiroEditor>`, `<MejiroManuscriptEditor>`, `<MejiroShelf>`, `<MejiroToc>`, `<MejiroPage>` and the `useEpub` / `useMejiroBook` / `useChapterLayout` / `useSpread` / `useReadingPosition` / `useBookmarks` / `useAnnotations` / `useReaderSettings` hooks |
 | `@libraz/mejiro-vue` | Vue: the same component and composable set as React |
 
 The React and Vue packages are experimental — the hooks and low-level components
