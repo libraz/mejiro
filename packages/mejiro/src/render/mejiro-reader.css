@@ -2344,6 +2344,25 @@
 
     .mejiro-reader-header-left {
       gap: 12px;
+      flex: 0 0 auto;
+      max-width: 45%;
+      overflow: hidden;
+    }
+
+    /* The actions give way before the title does, and scroll when they do not fit. */
+    .mejiro-reader-header-actions {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .mejiro-reader-header-actions > * {
+      flex-shrink: 0;
+    }
+
+    .mejiro-reader-stats {
+      display: none;
     }
 
     .mejiro-reader-logo-sub {

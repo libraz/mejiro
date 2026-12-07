@@ -215,6 +215,12 @@ describe('reader sheets stylesheet', () => {
     expectRule(':where(.mejiro-reader)', '--mejiro-search-bg: rgba(255, 138, 0, 0.4)');
   });
 
+  it('lets the header actions scroll instead of overlapping the title on narrow screens', () => {
+    expectRule('.mejiro-reader-header-actions', 'min-width: 0', 'overflow-x: auto');
+    expectRule('.mejiro-reader-header-actions > *', 'flex-shrink: 0');
+    expectRule('.mejiro-reader-stats', 'display: none');
+  });
+
   it('turns off transitions it adds under reduced motion', () => {
     const blocks = css.split('@media (prefers-reduced-motion: reduce)').slice(1);
     const all = blocks.join('\n');
