@@ -218,7 +218,7 @@ verticalLineWidth({ containerHeight, fontSize })
 - 変更通知は React では `onXxxChange(next)`、Vue では `update:xxx` で、`xxx` は通知する prop や状態の名前です。コンポーネントが状態として持たない一覧からの選択は `onXxxSelect(item)`（Vue: `xxx-select`）です。
 - `updateXxx(patch)` はマージし、`setXxx(value)` は置き換えます。
 - 禁則の設定はどこでも `kinsoku` です。`KinsokuMode` か、API が受け付ける場所ではカスタムの `KinsokuRules` を渡します。
-- クロムの表示切り替えは `showXxx`、振る舞いの切り替えは `enableXxx`（`enableHanging`、`enableKeyboard`）です。
+- リーダーのコントロールと入力の振る舞いは、1 つの `features` オブジェクトのキーです（`features={{ stats: true }}`）。それ以外での振る舞いの切り替えは `enableXxx` です（`enableHanging`、`useSpread` の `enableKeyboard`）。
 
 ### 値がないとき
 

@@ -61,8 +61,18 @@
 | `add({ chapterIndex: range.start.chapterIndex, start: range.start, end: range.end, color })` | `add({ ...range, color })` |
 | 自分で書いた `MejiroReaderHandle` | `goBack()` と `canGoBack()` を足す |
 | 自分で組み立てた `MejiroReaderSettingsSlot` | `preferences`、`updatePreferences`、`pagePadding`、`updatePagePadding` を足す |
+| `showSettings={false}` (Vue `:show-settings="false"`) | `features={{ settings: false }}` |
+| `showStats` | `features={{ stats: true }}` |
+| `enableKeyboard={false}` | `features={{ keyboard: false }}` |
+| `showPageIndicator={false}` | `features={{ pageIndicator: false }}` |
+| `showImageOverlayButton` | `features={{ imageOverlayButton: true }}` |
+| `enableDropZone` | `features={{ dropZone: true }}` |
+| `enableSurfaceTap={false}` | `features={{ surfaceTap: false }}` |
+| `previewProps={{ showStats: true }}` | `previewProps={{ features: { stats: true } }}` |
 
 `ReadingAnchorRange` は `getVisibleRange()` が返し、`ReaderSelection.range` が持つ型です。`start` と `end` は章を繰り返さなくなり、注釈と同じ形になりました。
+
+0.12 で `MejiroReader` の個別の props だった 7 つのスイッチは、1 つの `features` prop のキーになりました。指定しなかったキーは既定のままなので、`features={{ stats: true }}` はほかのコントロールをそのままにします。Vue でも同じキーを `:features` に渡します（例: `:features="{ stats: true }"`。`showStats` は `show-stats` でした）。
 
 ## 挙動の変更
 

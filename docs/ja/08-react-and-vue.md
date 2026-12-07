@@ -38,7 +38,7 @@ import { MejiroReader } from '@libraz/mejiro-react';
 <MejiroReader epub={epubBook} />
 
 // 3. ファイル入力／ドラッグ&ドロップで開かせる
-<MejiroReader enableDropZone />
+<MejiroReader features={{ dropZone: true }} />
 
 // 4. 原稿の章をそのまま描画する（EPUB を経由しない）
 <MejiroReader manuscript={chapters} dialect="mejiro" />
@@ -46,10 +46,10 @@ import { MejiroReader } from '@libraz/mejiro-react';
 
 原稿モードでは、各章の本文が空行で段落に分割され、`parseManuscript()` を通してからレイアウトされます。自作の原稿エディタでライブプレビューを出す場合はこのモードを使います。
 
-最短の呼び出しでは、ページインジケーター、設定ボタン、章の選択が表示されます。ヘッダーはリーダーに `title`（または `logo`）を渡すまで出ず、開発用の統計も出ません。各クロムには個別のスイッチがあります: `showSettings`、`showPageIndicator`、`showStats`、`showImageOverlayButton`、`chapterNavMode`（`'none'` で章ナビゲーションを隠す）。リーダーの props 全体を通じて、`showXxx` の prop は見える操作部品を足し、`enableXxx` の prop は入力のふるまいを有効にします。
+最短の呼び出しでは、ページインジケーター、設定ボタン、章の選択が表示されます。ヘッダーはリーダーに `title`（または `logo`）を渡すまで出ず、開発用の統計も出ません。コントロールと入力のふるまいは、1 つの `features` prop（`MejiroReaderFeatures`）で切り替えます: `settings`、`pageIndicator`、`stats`、`imageOverlayButton`、`dropZone`、`keyboard`、`surfaceTap`、そして [リーダーの機能](#リーダーの機能) で紹介するキーです。指定しなかったキーは既定のままなので、`features={{ stats: true }}` は統計だけを有効にして、ほかは変えません。`chapterNavMode`（`'none'` で章ナビゲーションを隠す）は引き続き独立した prop です。
 
 ```tsx
-<MejiroReader epubUrl="/books/sample.epub" title="吾輩は猫である" showSettings={false} />
+<MejiroReader epubUrl="/books/sample.epub" title="吾輩は猫である" features={{ settings: false }} />
 ```
 
 矢印キーと Escape は、フォーカスを持ったリーダーのルートで働きます。そのため、1 ページに複数のリーダーがあってもキーを奪い合いません。
@@ -128,6 +128,8 @@ const { position, save } = useReadingPosition({
 <MejiroReader epubUrl={url} anchor={position} onAnchorChange={save} />
 ```
 
+フックの `readerProps` も同じ組なので、フックの結果を `reading` に取っておけば、`<MejiroReader epubUrl={url} {...reading.readerProps} />` でも同じ働きになります。
+
 `storage` は `localStorage` 互換の最小インターフェース（`getItem` / `setItem` / `removeItem`）を持つ任意の実装を受け付けます。サーバへ非同期書き込みする場合は、`storage` を局所的なメモリミラーにしつつ `onPositionChange` でサーバへ送る形が定石です。送信するバイト列は `serializeReadingPosition` で作ります。これは `storage` に書き込まれるものと同じペイロードで、次回訪問時に `parseReadingPosition` がそのまま読み戻せます。
 
 ```tsx
@@ -176,8 +178,7 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({ turnEf
     header: { left: ['chapterTitle'], right: ['bookTitle'] },
     footer: { left: ['remainingPageCount'], right: ['pageNumber', 'percent'] },
   }}
-  showPageSlider
-  enableChapterAdvance
+  features={{ pageSlider: true, chapterAdvance: true }}
 />
 ```
 
@@ -206,7 +207,7 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({ turnEf
 
 表示する文字列は次の `MejiroMessages` のキーから取ります: `settingsTurnEffect`、`turnEffectCurl`、`turnEffectSlide`、`turnEffectFade`、`turnEffectNone`、`settingsPaper`、`settingsPaperColor`、`settingsInkColor`、`settingsColorReset`、`settingsPaperTexture`、`paperTextureGrain`、`paperTextureLaid`、`paperTextureNone`。
 
-リーダーの設定は 3 つの props に分かれ、各項目はそのどれか 1 つに属します:
+リーダーの設定は 3 つの props に分かれ、各項目はそのどれか 1 つに属します。どれも制御の仕方は同じです。単独で渡せば初期値で、変更のコールバック（`onOptionsChange`、`onPreferencesChange`、`onPageGeometryChange`）も渡すと、ホストが値を持ちます。`onOptionsChange` が受け取るのは、変更を重ねた次の `options` 全体です。設定パネル、独自の `renderSettings` フォーム、ハンドルの `updateOptions` のどれによる変更でも同じです:
 
 | prop | 持つもの |
 |---|---|
@@ -228,9 +229,28 @@ import { COMPACT_VIEWPORT_QUERY } from '@libraz/mejiro/render';
 const compact = window.matchMedia(COMPACT_VIEWPORT_QUERY).matches;
 ```
 
+#### リーダーの設定を保存する
+
+`useReaderSettings` は、読み手が変えた組版・紙・余白の設定を保存し、次の訪問でも同じ設定で開けるようにします。保存するのはリーダーが変えたキーだけで、本ごとではなく 1 つのキーにまとめます。変えていないキーは `defaults` に従います。`defaults` は描画のたびに読み、保存しないので、スマートフォン向けの既定のようにあとから変わる値も、リーダーが既定のままにしているキーにはそのまま反映されます。`useCompactViewport()` はビューポートがスマートフォン大（`COMPACT_VIEWPORT_QUERY`）かどうかを返し、回転にも追従します:
+
+```tsx
+import { MejiroReader, useCompactViewport, useReaderSettings } from '@libraz/mejiro-react';
+
+function Reader({ epub }) {
+  const compact = useCompactViewport();
+  const settings = useReaderSettings({
+    key: 'mejiro:settings',
+    defaults: { options: { fontSize: compact ? 18 : 16 } },
+  });
+  return <MejiroReader epub={epub} {...settings.readerProps} />;
+}
+```
+
+`readerProps` は `{ options, onOptionsChange, preferences, onPreferencesChange, pageGeometry, onPageGeometryChange }` なので、3 つの props がすべて controlled になり、各ハンドラは効いている設定と違うキーだけを保存します。`settings` は効いている設定（`defaults` に保存済みのキーを重ねたもの）、`update(patch)` は自前の UI から保存するときに使い（値が `undefined` のキーは `defaults` に戻ります）、`clear()` は保存したものをすべて消します。`storage`、`debounceMs`、`onSettingsChange`、`onError` は `useReadingPosition` と同じです。保存される文字列は、`serializeReaderSettings` が書き、`parseReaderSettings` が読むものです。
+
 #### タップ領域
 
-`tapZones` は、紙面の左・右・中央をタップしたときの動作を決めます。値は `'next'`、`'prev'`、`'chrome'`（リーダーの UI の表示を切り替える）、`'none'` のいずれかです。指定しない項目はページ進行方向に従い、右から左へ進む本では左の領域で先へ、右の領域で前へめくり、中央で UI の表示を切り替えます（中央は既定で有効な `enableSurfaceTap` のときだけ働きます）。`sideRatio`（既定 `0.25`、最大 `TAP_ZONE_SIDE_RATIO_MAX`（0.5））は左右それぞれの領域が紙面の幅に占める割合で、リーダーはこれを `--mejiro-tap-zone-width` として領域に渡します。
+`tapZones` は、紙面の左・右・中央をタップしたときの動作を決めます。値は `'next'`、`'prev'`、`'chrome'`（リーダーの UI の表示を切り替える）、`'none'` のいずれかです。指定しない項目はページ進行方向に従い、右から左へ進む本では左の領域で先へ、右の領域で前へめくり、中央で UI の表示を切り替えます（中央は既定で有効な `features.surfaceTap` のときだけ働きます）。`sideRatio`（既定 `0.25`、最大 `TAP_ZONE_SIDE_RATIO_MAX`（0.5））は左右それぞれの領域が紙面の幅に占める割合で、リーダーはこれを `--mejiro-tap-zone-width` として領域に渡します。
 
 領域のアクセシブルネームは次の `MejiroMessages` のキーから取ります: `nextSpread`、`prevSpread`、`toggleChrome`。
 
@@ -244,7 +264,7 @@ const compact = window.matchMedia(COMPACT_VIEWPORT_QUERY).matches;
 
 #### ページスライダー
 
-`showPageSlider` を指定すると、紙面の下に本全体のスライダーを載せたバーが出ます。ラベルには読んだ割合と章内のページ番号が出ます。つまみを動かしている間はラベルだけが変わり、離すとその位置を開きます。必要なら別の章へ移ります。スライダーは本のページ進行方向に沿って並び（右から左へ進む本では先頭が右端）、ほかの UI と一緒に隠れ、スマートフォン大のビューポートで `immersive` のときは紙面の上に浮きます。
+`features.pageSlider` を指定すると、紙面の下に本全体のスライダーを載せたバーが出ます。ラベルには読んだ割合と章内のページ番号が出ます。つまみを動かしている間はラベルだけが変わり、離すとその位置を開きます。必要なら別の章へ移ります。スライダーは本のページ進行方向に沿って並び（右から左へ進む本では先頭が右端）、ほかの UI と一緒に隠れ、スマートフォン大のビューポートで `immersive` のときは紙面の上に浮きます。
 
 スライダーのアクセシブルネームは `pageSlider` から、ラベルの割合は `progressPercent`（`{percent}`）から取ります。
 
@@ -258,7 +278,7 @@ const compact = window.matchMedia(COMPACT_VIEWPORT_QUERY).matches;
 
 #### 章送り
 
-既定では、めくりは章の端で止まります。`enableChapterAdvance` を指定すると、最終ページで先へめくれば次の章の先頭を、最初のページで前へめくれば前の章の末尾を開きます。タップ、キー、スワイプ、ドラッグのどれでも同じです。本の最初と最後では止まります。
+既定では、めくりは章の端で止まります。`features.chapterAdvance` を指定すると、最終ページで先へめくれば次の章の先頭を、最初のページで前へめくれば前の章の末尾を開きます。タップ、キー、スワイプ、ドラッグのどれでも同じです。本の最初と最後では止まります。
 
 #### ページめくりを自分で組む
 
@@ -266,7 +286,7 @@ const compact = window.matchMedia(COMPACT_VIEWPORT_QUERY).matches;
 
 ### しおり・検索・選択
 
-リーダーには、本の中を移動したり印を付けたりする道具もあります。しおり、すべての章の検索、移動した後に戻る操作、メニュー付きのテキスト選択、マーカーとメモの一覧です。どれも prop を指定するまで無効です。リーダー自身は何も保存せず、変更をコールバックで知らせます。一覧の永続化は `useBookmarks` / `useAnnotations` が受け持ちます:
+リーダーには、本の中を移動したり印を付けたりする道具もあります。しおり、すべての章の検索、移動した後に戻る操作、メニュー付きのテキスト選択、マーカーとメモの一覧です。どれも `features` のキーを指定するまで無効です。リーダー自身は何も保存せず、変更をコールバックで知らせます。一覧の永続化は `useBookmarks` / `useAnnotations` が受け持ちます:
 
 ```tsx
 import { MejiroReader, useAnnotations, useBookmarks } from '@libraz/mejiro-react';
@@ -277,17 +297,9 @@ function Reader({ bookId, epub }) {
   return (
     <MejiroReader
       epub={epub}
-      showBookmarks
-      bookmarks={marks.bookmarks}
-      onBookmarkAdd={marks.add}
-      onBookmarkRemove={marks.remove}
-      showSearch
-      showAnnotationList
-      enableSelection
-      annotations={notes.annotations}
-      onAnnotationAdd={notes.add}
-      onAnnotationUpdate={notes.update}
-      onAnnotationRemove={notes.remove}
+      features={{ bookmarks: true, search: true, annotationList: true, selection: true }}
+      {...marks.readerProps}
+      {...notes.readerProps}
       selectionActions={[{ id: 'dictionary', label: 'Dictionary' }]}
       onSelectionAction={(id, selection) => openDictionary(selection.text)}
     />
@@ -295,7 +307,9 @@ function Reader({ bookId, epub }) {
 }
 ```
 
-`showBookmarks`、`showSearch`、`showAnnotationList` はそれぞれヘッダにボタンを 1 つ足し（`showAnnotationList` が `…List` という名前なのは、`annotations` がすでに描画するマーカーを指しているためです）、`title` がなくてもヘッダを描きます。3 つのボタンは 1 つのシート `aside.mejiro-reader-sheet` を切り替えて開きます。シートは紙面の横に出し、スマートフォン大のビューポートではリーダー全体に重ねます。閉じるボタンか Escape で閉じます。
+各フックの `readerProps` は、リーダーに展開して渡す props です。`marks.readerProps` は `{ bookmarks, onBookmarkAdd, onBookmarkRemove }`、`notes.readerProps` は `{ annotations, onAnnotationAdd, onAnnotationUpdate, onAnnotationRemove }` で、`useReadingPosition` にも `{ anchor, onAnchorChange }` があります。1 つずつ自分で結ぶこともできます。
+
+`features.bookmarks`、`features.search`、`features.annotationList` はそれぞれヘッダにボタンを 1 つ足し（`annotationList` が `…List` という名前なのは、`annotations` がすでに描画するマーカーを指しているためです）、`title` がなくてもヘッダを描きます。3 つのボタンは 1 つのシート `aside.mejiro-reader-sheet` を切り替えて開きます。シートは紙面の横に出し、スマートフォン大のビューポートではリーダー全体に重ねます。閉じるボタンか Escape で閉じます。
 
 #### しおり
 
@@ -307,11 +321,11 @@ function Reader({ bookId, epub }) {
 
 #### 戻る
 
-ページスライダー・しおり・検索結果・マーカーの一覧・章ナビゲーションによる移動では、移動前に表示していた位置を戻るスタックに積みます。スタックは最大 20 件で、超えると古いものから捨てます。ページめくり、章送り、`goToAnchor()` の呼び出しでは積まず、スタックにはリーダー自身のジャンプだけが入ります。スタックに位置がある間は、`showPageSlider` がなくても紙面の下のバーを描き、1 つ戻る `button.mejiro-reader-back` を置きます。ハンドルの `goBack()` と `canGoBack()` を使えば、ホスト側の操作からも同じことができます。本が変わるとスタックは空になります。
+ページスライダー・しおり・検索結果・マーカーの一覧・章ナビゲーションによる移動では、移動前に表示していた位置を戻るスタックに積みます。スタックは最大 20 件で、超えると古いものから捨てます。ページめくり、章送り、`goToAnchor()` の呼び出しでは積まず、スタックにはリーダー自身のジャンプだけが入ります。スタックに位置がある間は、`features.pageSlider` がなくても紙面の下のバーを描き、1 つ戻る `button.mejiro-reader-back` を置きます。ハンドルの `goBack()` と `canGoBack()` を使えば、ホスト側の操作からも同じことができます。本が変わるとスタックは空になります。
 
 #### テキスト選択とマーカー
 
-`enableSelection` は `mode="paginated"` で働きます。タッチ画面では、指を 0.5 秒動かさずに押し続けるとその位置の 1 文字を選択し、そのままドラッグすると選択が伸びます。先に動いた押下は従来どおりページをめくります。マウスは本文の上で押してドラッグすると選択になるので、マウスでのドラッグめくりは余白からしか始まりません。タップ領域とキーはそのまま使えます。選択の両端にはハンドルが付き、範囲を調整できます。
+`features.selection` は `mode="paginated"` で働きます。タッチ画面では、指を 0.5 秒動かさずに押し続けるとその位置の 1 文字を選択し、そのままドラッグすると選択が伸びます。先に動いた押下は従来どおりページをめくります。マウスは本文の上で押してドラッグすると選択になるので、マウスでのドラッグめくりは余白からしか始まりません。タップ領域とキーはそのまま使えます。選択の両端にはハンドルが付き、範囲を調整できます。
 
 選択を終えると、その上（入らなければ下）にメニューを出します:
 
@@ -320,12 +334,12 @@ function Reader({ bookId, epub }) {
 | マーカー（色見本付き） | `onAnnotationAdd` がある | `onAnnotationAdd({ chapterIndex, start, end, color })`。色は選んだ色見本か `highlightColors` の先頭 |
 | メモ | `onAnnotationAdd` がある | メモの編集欄を開き、保存すると先頭の色で `note` 付きのマーカーを足す |
 | コピー | 常に | 本文をクリップボードに書く。失敗は `environment-unsupported`（Clipboard API が無い）か `clipboard-failed`（書き込みが拒否された）として `onError` に渡す |
-| 本文検索 | `showSearch` | 選択した本文を検索語にして検索のシートを開く |
+| 本文検索 | `features.search` | 選択した本文を検索語にして検索のシートを開く |
 | `selectionActions` の項目 | 常に | `onSelectionAction(id, { text, range })` |
 
 メニューを閉じると選択も解除し、ページが変わると両方を閉じます。`id` を持つマーカーをタップすると、そのマーカーのメニューを出します。`onAnnotationUpdate` があれば色見本とメモ、`onAnnotationRemove` があれば削除が並びます。`id` のないマーカーは描きますが、タップしても反応しません。色見本は `highlightColors` で差し替えます（既定は `DEFAULT_HIGHLIGHT_COLORS`）。
 
-`showAnnotationList` で開くマーカーの一覧には、`annotations` のうち `id` を持つエントリを、色・章・本文・メモとともに並べます。行を選ぶとそのマーカーの位置を開き、`onAnnotationRemove` があれば各行に削除ボタンが出ます。
+`features.annotationList` で開くマーカーの一覧には、`annotations` のうち `id` を持つエントリを、色・章・本文・メモとともに並べます。行を選ぶとそのマーカーの位置を開き、`onAnnotationRemove` があれば各行に削除ボタンが出ます。
 
 表示する文字列は次の `MejiroMessages` のキーから取り、`messages` で上書きできます: `bookmarksButton`、`bookmarksTitle`、`bookmarkAdd`、`bookmarkRemove`、`bookmarksEmpty`、`searchButton`、`searchTitle`、`searchPlaceholder`（本全体の検索欄。目次の絞り込み欄は `tocSearchPlaceholder`）、`searchEmpty`（`{query}`）、`searchResultCount`（`{count}`）、`annotationsButton`、`annotationsTitle`、`annotationsEmpty`、`annotationRemove`、`selectionHighlight`、`selectionNote`、`selectionCopy`、`selectionSearch`、`selectionHandleStart`、`selectionHandleEnd`、`noteEditorPlaceholder`、`noteEditorSave`、`noteEditorCancel`、`goBack`、`closePanel`。
 
@@ -349,7 +363,7 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({});
   options={{ letterSpacing: 0.05 }}
   preferences={preferences}
   onPreferencesChange={setPreferences}
-  showReadAloud
+  features={{ readAloud: true }}
 />
 ```
 
@@ -363,13 +377,13 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({});
 
 `preferences.autoTurnSeconds` を指定すると、その秒数ごとにページをめくります。使われるのは `AUTO_TURN_MIN_SECONDS`（3）〜`AUTO_TURN_MAX_SECONDS`（120）の値で、120 を超える有限の値は 120 として扱います。`null`、未指定、有限でない値、3 未満の値では自動めくりは止まったままです（既定）。設定パネルのページめくりの欄では、なし・5・10・15・20・30・45・60 秒から選べます。保存した値が選択肢に無い場合は、その値も選択肢に加わります。
 
-章の最後のページでは、`enableChapterAdvance` の有無にかかわらず、次の周期で次の章を先頭から開きます。ページを指やマウスで押している間、設定パネル・シート・メニュー・メモ編集のいずれかが開いている間、文書が非表示の間、読み上げ中または読み上げの一時停止中、本の最後のページにいる間は、めくりを待ちます。待つ状態が終わると、間隔を最初から数え直します。
+章の最後のページでは、`features.chapterAdvance` の有無にかかわらず、次の周期で次の章を先頭から開きます。ページを指やマウスで押している間、設定パネル・シート・メニュー・メモ編集のいずれかが開いている間、文書が非表示の間、読み上げ中または読み上げの一時停止中、本の最後のページにいる間は、めくりを待ちます。待つ状態が終わると、間隔を最初から数え直します。
 
 自動めくりは、次の 2 つの場合に preferences の `autoTurnSeconds` を `null` にして自ら止まります。この変更は `onPreferencesChange` に届きます。1 つは本の最後のページに着いたとき、もう 1 つは自分が要求した章送りが次の周期までに起きなかったとき（`chapterIndex` を controlled にしたホストが章を変えなかった場合）です。自動めくりが動いている間、ページの下のバーに `button.mejiro-reader-aid.mejiro-reader-autoturn-stop` が出て、同じ方法で止められます。
 
 #### 読み上げ
 
-`showReadAloud` を指定すると、ページの下のバーに読み上げのボタンが出ます。
+`features.readAloud` を指定すると、ページの下のバーに読み上げのボタンが出ます。
 
 | ボタン | クラス | 表示される条件 |
 |---|---|---|
@@ -381,7 +395,7 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({});
 
 読み上げは Web Speech API（`speechSynthesis`）を使います。ブラウザがこれを持たない場合、開始ボタンは押せなくなり、ツールチップに `readAloudUnsupported` の文言が出ます。読み上げ中の失敗は `speech-failed` として `onError` に届きます。1 文を 1 回の発話として読むので、一時停止するとその文の途中で止まり、再開するとその文の頭から読み直します。タブが非表示になると一時停止し、30 秒たっても終わりが通知されない文は飛ばします。音声は、言語が `ja-JP` で始まる最初の音声を選び、無ければブラウザの既定の音声を使います。
 
-ページの下のバーは、`showPageSlider`、`showReadAloud`、動いている自動めくり、空でない戻るスタックのいずれかがあると描かれます。ボタンは共通の `mejiro-reader-aid` クラスを持ち、縦横 44 px 以上で、押せないときは薄く表示されます。
+ページの下のバーは、`features.pageSlider`、`features.readAloud`、動いている自動めくり、空でない戻るスタックのいずれかがあると描かれます。ボタンは共通の `mejiro-reader-aid` クラスを持ち、縦横 44 px 以上で、押せないときは薄く表示されます。
 
 表示する文字列は次の `MejiroMessages` のキーから取ります: `settingsLetterSpacing`、`settingsRuby`、`settingsAutoTurn`、`autoTurnOff`、`autoTurnInterval`（`{seconds}`）、`autoTurnStop`、`readAloudStart`、`readAloudPause`、`readAloudStop`、`readAloudUnsupported`。
 
@@ -641,7 +655,7 @@ const layout = useChapterLayout(book, {
 
 ### useImageOverlay フック
 
-`useImageOverlay` は見開きごとのドラッグ・リサイズ可能な画像オーバーレイを管理し、レイアウトエンジンと同期してリアルタイムのテキストリフローを行います。オーバーレイを変更するたびにその見開きを `ChapterLayout.setImages` で流し直し、レイアウトが差し替わったときにはオーバーレイを適用し直すので、リサイズのあともテキストは画像を避けて流れます。React では `margin` オプションの変更でも適用し直します。Vue のコンポーザブルはオプションを呼び出し時に一度だけ読みます。ドラッグは `isPrimaryPointerPress` が受け付ける押下（タッチ、ペン、マウスの主ボタン）でだけ始まり、`MejiroSpread` はオーバーレイ上の押下ではページをめくりません。`showImageOverlayButton` を有効にした `MejiroReader` は、本の読み込みや章の切り替えでオーバーレイを消去します。
+`useImageOverlay` は見開きごとのドラッグ・リサイズ可能な画像オーバーレイを管理し、レイアウトエンジンと同期してリアルタイムのテキストリフローを行います。オーバーレイを変更するたびにその見開きを `ChapterLayout.setImages` で流し直し、レイアウトが差し替わったときにはオーバーレイを適用し直すので、リサイズのあともテキストは画像を避けて流れます。React では `margin` オプションの変更でも適用し直します。Vue のコンポーザブルはオプションを呼び出し時に一度だけ読みます。ドラッグは `isPrimaryPointerPress` が受け付ける押下（タッチ、ペン、マウスの主ボタン）でだけ始まり、`MejiroSpread` はオーバーレイ上の押下ではページをめくりません。`features.imageOverlayButton` を有効にした `MejiroReader` は、本の読み込みや章の切り替えでオーバーレイを消去します。
 
 ```ts
 const nav = useSpread(layout);
@@ -747,8 +761,7 @@ const preferences = ref<MejiroReaderPreferences>({ turnEffect: 'curl' });
     immersive
     v-model:preferences="preferences"
     :page-furniture="{ header: { left: ['chapterTitle'], right: ['bookTitle'] } }"
-    show-page-slider
-    enable-chapter-advance
+    :features="{ pageSlider: true, chapterAdvance: true }"
   />
 </template>
 ```
@@ -769,11 +782,8 @@ const { annotations } = notes;
 <template>
   <MejiroReader
     :epub-url="url"
-    show-bookmarks
+    :features="{ bookmarks: true, search: true, annotationList: true, selection: true }"
     :bookmarks="bookmarks"
-    show-search
-    show-annotation-list
-    enable-selection
     :annotations="annotations"
     @bookmark-add="marks.add"
     @bookmark-remove="marks.remove"
@@ -784,7 +794,27 @@ const { annotations } = notes;
 </template>
 ```
 
-[組版の設定と読書補助](#組版の設定と読書補助) も Vue で同じように使えます。`letterSpacing` と `showRuby` は `options` に、`autoTurnSeconds` は `v-model:preferences` の値に入れ、`show-read-aloud` で読み上げのボタンが出ます。自動めくりが自ら止まったときは、新しい preferences が `update:preferences` で届きます。`useReadAloud` と `useAutoTurn` は同じオプションを取ります。`lang`、`rate`、`intervalSeconds`、`paused` には ref や getter も渡せ、戻り値の `supported`、`speaking`、`paused`、`running` は読み取り専用の ref です。
+[リーダーの設定を保存する](#リーダーの設定を保存する) も同じです。`readerProps` は読み取り専用の ref で `v-bind` に渡し、リスナーは `onUpdate:options`、`onUpdate:preferences`、`onUpdate:pageGeometry` なので、`options` も `preferences` と同じく `update:options` イベントで controlled になります。`useCompactViewport()` は読み取り専用の ref を返し、`defaults` には getter を渡せます:
+
+```vue
+<script setup lang="ts">
+import { MejiroReader, useCompactViewport, useReaderSettings } from '@libraz/mejiro-vue';
+
+const compact = useCompactViewport();
+const settings = useReaderSettings({
+  key: 'mejiro:settings',
+  defaults: () => ({ options: { fontSize: compact.value ? 18 : 16 } }),
+});
+</script>
+
+<template>
+  <MejiroReader epub-url="/books/sample.epub" v-bind="settings.readerProps.value" />
+</template>
+```
+
+`useBookmarks`、`useAnnotations`、`useReadingPosition` も同じように `readerProps` の ref を返し（`v-bind="marks.readerProps.value"`）、リスナー名はリーダー自身のもの（`onBookmarkAdd`、`onAnnotationAdd`、`'onUpdate:anchor'`）です。
+
+[組版の設定と読書補助](#組版の設定と読書補助) も Vue で同じように使えます。`letterSpacing` と `showRuby` は `options` に、`autoTurnSeconds` は `v-model:preferences` の値に入れ、`:features="{ readAloud: true }"` で読み上げのボタンが出ます。自動めくりが自ら止まったときは、新しい preferences が `update:preferences` で届きます。`useReadAloud` と `useAutoTurn` は同じオプションを取ります。`lang`、`rate`、`intervalSeconds`、`paused` には ref や getter も渡せ、戻り値の `supported`、`speaking`、`paused`、`running` は読み取り専用の ref です。
 
 ```vue
 <script setup lang="ts">
@@ -1111,14 +1141,14 @@ button, input, optgroup, select, textarea { padding: 0; ... }  /* レイヤー�
 
 ### ページ番号（`pageNumbers`）
 
-見開きの各ページは、柱（ランニングヘッド）にそのページ自身のノンブルを表示します（右ページが奇数、左ページが偶数）。どのページに番号を出すかは `pageNumbers` で切り替えます。設定はすべてのリーダーモードに効きます。`mode="scroll"` でも同じ規則（先頭ページが右）でページ番号を付け、`showPageIndicator` の表示も出ます。
+見開きの各ページは、柱（ランニングヘッド）にそのページ自身のノンブルを表示します（右ページが奇数、左ページが偶数）。どのページに番号を出すかは `pageNumbers` で切り替えます。設定はすべてのリーダーモードに効きます。`mode="scroll"` でも同じ規則（先頭ページが右）でページ番号を付け、`features.pageIndicator` の表示も出ます。
 
 | 値 | 効果 |
 |---|---|
 | `'both'` | 全ページに番号（デフォルト）。 |
 | `'right'` | 右ページのみ。 |
 | `'left'` | 左ページのみ。 |
-| `'none'` | 番号を非表示。`showPageIndicator` の「n / total」表示は独立しています。 |
+| `'none'` | 番号を非表示。`features.pageIndicator` の「n / total」表示は独立しています。 |
 
 ```tsx
 // React

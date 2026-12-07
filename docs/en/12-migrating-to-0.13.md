@@ -61,8 +61,18 @@ Both types are produced by the library; only code that builds one by hand, such 
 | `add({ chapterIndex: range.start.chapterIndex, start: range.start, end: range.end, color })` | `add({ ...range, color })` |
 | A hand-written `MejiroReaderHandle` | Add `goBack()` and `canGoBack()` |
 | A hand-built `MejiroReaderSettingsSlot` | Add `preferences`, `updatePreferences`, `pagePadding` and `updatePagePadding` |
+| `showSettings={false}` (Vue `:show-settings="false"`) | `features={{ settings: false }}` |
+| `showStats` | `features={{ stats: true }}` |
+| `enableKeyboard={false}` | `features={{ keyboard: false }}` |
+| `showPageIndicator={false}` | `features={{ pageIndicator: false }}` |
+| `showImageOverlayButton` | `features={{ imageOverlayButton: true }}` |
+| `enableDropZone` | `features={{ dropZone: true }}` |
+| `enableSurfaceTap={false}` | `features={{ surfaceTap: false }}` |
+| `previewProps={{ showStats: true }}` | `previewProps={{ features: { stats: true } }}` |
 
 `ReadingAnchorRange` is what `getVisibleRange()` returns and what `ReaderSelection.range` holds. Its `start` and `end` no longer repeat the chapter, which is the shape an annotation has.
+
+The seven switches of `MejiroReader` that 0.12 had as separate props are keys of one `features` prop; a key left out keeps its default, so `features={{ stats: true }}` leaves the other controls as they were. In Vue each prop becomes the same key of `:features`, for example `:features="{ stats: true }"`; `showStats` was `show-stats`.
 
 ## Behaviour changes
 

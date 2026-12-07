@@ -38,7 +38,7 @@ import { MejiroReader } from '@libraz/mejiro-react';
 <MejiroReader epub={epubBook} />
 
 // 3. Let the reader collect a file via drop zone / file picker
-<MejiroReader enableDropZone />
+<MejiroReader features={{ dropZone: true }} />
 
 // 4. Render manuscript chapters directly, with no EPUB round-trip
 <MejiroReader manuscript={chapters} dialect="mejiro" />
@@ -48,10 +48,10 @@ In manuscript mode each chapter body is split into paragraphs on blank lines and
 with `parseManuscript()` before layout, which makes it the mode to use for live preview
 inside a custom manuscript editor.
 
-The shortest call shows the book with the page indicator, the settings button and the chapter selector; there is no header until you give the reader a `title` (or a `logo`), and no development statistics. Each piece of chrome has its own switch: `showSettings`, `showPageIndicator`, `showStats`, `showImageOverlayButton`, and `chapterNavMode` (`'none'` hides the chapter navigation). Across the reader's props, a `showXxx` prop adds a visible control and an `enableXxx` prop turns on an input behaviour:
+The shortest call shows the book with the page indicator, the settings button and the chapter selector; there is no header until you give the reader a `title` (or a `logo`), and no development statistics. The controls and input behaviours are switched in one `features` prop (`MejiroReaderFeatures`): `settings`, `pageIndicator`, `stats`, `imageOverlayButton`, `dropZone`, `keyboard`, `surfaceTap` and the ones introduced under [Reader features](#reader-features). A key left out keeps its default, so `features={{ stats: true }}` turns the statistics on and leaves everything else as it was. `chapterNavMode` (`'none'` hides the chapter navigation) stays a prop of its own:
 
 ```tsx
-<MejiroReader epubUrl="/books/sample.epub" title="吾輩は猫である" showSettings={false} />
+<MejiroReader epubUrl="/books/sample.epub" title="吾輩は猫である" features={{ settings: false }} />
 ```
 
 The arrow keys and Escape act on the reader root once it has focus, so several readers on one page do not steal each other's keys.
@@ -130,6 +130,8 @@ const { position, save } = useReadingPosition({
 <MejiroReader epubUrl={url} anchor={position} onAnchorChange={save} />
 ```
 
+The hook's `readerProps` is the same pair, so `<MejiroReader epubUrl={url} {...reading.readerProps} />` does the same job when the hook's result is kept as `reading`.
+
 `storage` accepts any implementation of the minimal `localStorage`-shaped interface (`getItem` / `setItem` / `removeItem`). For async, server-backed persistence, the idiomatic pattern is to leave `storage` pointing at an in-memory mirror and use `onPositionChange` to forward each mutation. Send the bytes produced by `serializeReadingPosition` -- that is the same payload the hook writes to `storage`, and `parseReadingPosition` reads it back on the next visit:
 
 ```tsx
@@ -178,8 +180,7 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({ turnEf
     header: { left: ['chapterTitle'], right: ['bookTitle'] },
     footer: { left: ['remainingPageCount'], right: ['pageNumber', 'percent'] },
   }}
-  showPageSlider
-  enableChapterAdvance
+  features={{ pageSlider: true, chapterAdvance: true }}
 />
 ```
 
@@ -208,7 +209,7 @@ At a chapter edge no sheet is drawn, since there is no page beneath it; the turn
 
 The labels come from these `MejiroMessages` keys: `settingsTurnEffect`, `turnEffectCurl`, `turnEffectSlide`, `turnEffectFade`, `turnEffectNone`, `settingsPaper`, `settingsPaperColor`, `settingsInkColor`, `settingsColorReset`, `settingsPaperTexture`, `paperTextureGrain`, `paperTextureLaid` and `paperTextureNone`.
 
-Three props carry the reader's settings, and each setting belongs to one of them:
+Three props carry the reader's settings, and each setting belongs to one of them. Each is controlled the same way: it is the starting value on its own, and passing its change callback (`onOptionsChange`, `onPreferencesChange`, `onPageGeometryChange`) makes the host the owner. `onOptionsChange` receives the whole next `options`, that is, `options` with the change laid over it, whether the change came from the settings panel, a custom `renderSettings` form or the handle's `updateOptions`.
 
 | Prop | Holds |
 |---|---|
@@ -230,9 +231,28 @@ import { COMPACT_VIEWPORT_QUERY } from '@libraz/mejiro/render';
 const compact = window.matchMedia(COMPACT_VIEWPORT_QUERY).matches;
 ```
 
+#### Saving the reader's settings
+
+`useReaderSettings` keeps what the person reading changed about type, paper and margins, so the next visit opens with the same settings. It stores only the keys the reader changed, under one key shared by every book; each key not changed follows `defaults`, which is read on every render and never stored. A default that changes later, such as a phone default, therefore applies wherever the reader kept it. `useCompactViewport()` reports whether the viewport is phone-sized (`COMPACT_VIEWPORT_QUERY`) and follows rotation:
+
+```tsx
+import { MejiroReader, useCompactViewport, useReaderSettings } from '@libraz/mejiro-react';
+
+function Reader({ epub }) {
+  const compact = useCompactViewport();
+  const settings = useReaderSettings({
+    key: 'mejiro:settings',
+    defaults: { options: { fontSize: compact ? 18 : 16 } },
+  });
+  return <MejiroReader epub={epub} {...settings.readerProps} />;
+}
+```
+
+`readerProps` is `{ options, onOptionsChange, preferences, onPreferencesChange, pageGeometry, onPageGeometryChange }`, so it makes all three controlled; each handler stores only the keys that differ from the settings in effect. `settings` holds the settings in effect (`defaults` with the stored keys laid over them), `update(patch)` stores keys from your own UI, with `undefined` handing a key back to `defaults`, and `clear()` forgets everything stored. `storage`, `debounceMs`, `onSettingsChange` and `onError` behave as in `useReadingPosition`; the stored payload is the string `serializeReaderSettings` writes and `parseReaderSettings` reads.
+
 #### Tap zones
 
-`tapZones` sets what a tap on the left, right and center of the page does: `'next'`, `'prev'`, `'chrome'` (show or hide the reader chrome) or `'none'`. Unset fields follow the page progression: in a right-to-left book the left zone turns forward and the right zone back, and the center toggles the chrome (with `enableSurfaceTap`, the default). `sideRatio` (default `0.25`, at most `TAP_ZONE_SIDE_RATIO_MAX`, 0.5) is the share of the page width each side zone takes; the reader passes it to the zones as `--mejiro-tap-zone-width`.
+`tapZones` sets what a tap on the left, right and center of the page does: `'next'`, `'prev'`, `'chrome'` (show or hide the reader chrome) or `'none'`. Unset fields follow the page progression: in a right-to-left book the left zone turns forward and the right zone back, and the center toggles the chrome (with `features.surfaceTap`, the default). `sideRatio` (default `0.25`, at most `TAP_ZONE_SIDE_RATIO_MAX`, 0.5) is the share of the page width each side zone takes; the reader passes it to the zones as `--mejiro-tap-zone-width`.
 
 The zones' accessible names come from these `MejiroMessages` keys: `nextSpread`, `prevSpread` and `toggleChrome`.
 
@@ -246,7 +266,7 @@ The zones' accessible names come from these `MejiroMessages` keys: `nextSpread`,
 
 #### Page slider
 
-`showPageSlider` adds a bar under the pages holding a slider over the whole book, labelled with the percentage read and the page within the chapter. Moving the handle only updates the label; releasing it opens that position, in another chapter if need be. The slider runs in the book's page progression (the start is at the right edge of a right-to-left book), hides with the rest of the chrome, and floats over the page under `immersive` on a phone-sized viewport.
+`features.pageSlider` adds a bar under the pages holding a slider over the whole book, labelled with the percentage read and the page within the chapter. Moving the handle only updates the label; releasing it opens that position, in another chapter if need be. The slider runs in the book's page progression (the start is at the right edge of a right-to-left book), hides with the rest of the chrome, and floats over the page under `immersive` on a phone-sized viewport.
 
 The slider's accessible name comes from `pageSlider`, and the percentage in its label from `progressPercent` (`{percent}`).
 
@@ -260,7 +280,7 @@ The reader root pads itself by the `env(safe-area-inset-*)` insets, and under `i
 
 #### Chapter advance
 
-By default a turn stops at the chapter edge. With `enableChapterAdvance`, a forward turn on the last page opens the next chapter at its start and a backward turn on the first page opens the previous chapter at its end, from a tap, a key, a swipe or a drag. The ends of the book still stop.
+By default a turn stops at the chapter edge. With `features.chapterAdvance`, a forward turn on the last page opens the next chapter at its start and a backward turn on the first page opens the previous chapter at its end, from a tap, a key, a swipe or a drag. The ends of the book still stop.
 
 #### Building a page turn yourself
 
@@ -268,7 +288,7 @@ The reader is assembled from parts a custom reader can use directly. `usePageTur
 
 ### Bookmarks, search and selection
 
-The reader also carries the tools for moving around a book and marking it: bookmarks, a search over every chapter, a way back after a jump, text selection with a menu, and a list of highlights and notes. Each is off until its prop is set. The reader stores nothing itself; it reports each change through a callback, and `useBookmarks` / `useAnnotations` persist the lists:
+The reader also carries the tools for moving around a book and marking it: bookmarks, a search over every chapter, a way back after a jump, text selection with a menu, and a list of highlights and notes. Each is off until its `features` key is set. The reader stores nothing itself; it reports each change through a callback, and `useBookmarks` / `useAnnotations` persist the lists:
 
 ```tsx
 import { MejiroReader, useAnnotations, useBookmarks } from '@libraz/mejiro-react';
@@ -279,17 +299,9 @@ function Reader({ bookId, epub }) {
   return (
     <MejiroReader
       epub={epub}
-      showBookmarks
-      bookmarks={marks.bookmarks}
-      onBookmarkAdd={marks.add}
-      onBookmarkRemove={marks.remove}
-      showSearch
-      showAnnotationList
-      enableSelection
-      annotations={notes.annotations}
-      onAnnotationAdd={notes.add}
-      onAnnotationUpdate={notes.update}
-      onAnnotationRemove={notes.remove}
+      features={{ bookmarks: true, search: true, annotationList: true, selection: true }}
+      {...marks.readerProps}
+      {...notes.readerProps}
       selectionActions={[{ id: 'dictionary', label: 'Dictionary' }]}
       onSelectionAction={(id, selection) => openDictionary(selection.text)}
     />
@@ -297,7 +309,9 @@ function Reader({ bookId, epub }) {
 }
 ```
 
-`showBookmarks`, `showSearch` and `showAnnotationList` each add a header button (`showAnnotationList` is named `…List` because `annotations` already names the highlights being drawn), and the header is drawn for them even without a `title`. The three open one sheet, `aside.mejiro-reader-sheet`, one at a time: beside the page, or over the whole reader on a phone-sized viewport. Its close button and Escape close it.
+`readerProps` of each hook is the props to spread on the reader: `marks.readerProps` is `{ bookmarks, onBookmarkAdd, onBookmarkRemove }` and `notes.readerProps` is `{ annotations, onAnnotationAdd, onAnnotationUpdate, onAnnotationRemove }`. `useReadingPosition` has one too, `{ anchor, onAnchorChange }`. Each prop stays available on its own when you want to wire it by hand.
+
+`features.bookmarks`, `features.search` and `features.annotationList` each add a header button (`annotationList` is named `…List` because `annotations` already names the highlights being drawn), and the header is drawn for them even without a `title`. The three open one sheet, `aside.mejiro-reader-sheet`, one at a time: beside the page, or over the whole reader on a phone-sized viewport. Its close button and Escape close it.
 
 #### Bookmarks
 
@@ -309,11 +323,11 @@ The search sheet runs `searchBook` over every chapter 200 ms after the query cha
 
 #### Going back
 
-A jump from the page slider, a bookmark, a search hit, the highlight list or the chapter navigation pushes the position on screen onto a back stack of up to 20 positions, dropping the oldest. Page turns, chapter advance and `goToAnchor()` calls do not; the stack holds only the reader's own jumps. While the stack holds a position, the reader draws the bar under the pages, even without `showPageSlider`, with a `button.mejiro-reader-back` that returns one step. `goBack()` and `canGoBack()` on the handle do the same from the host's own controls. A new book clears the stack.
+A jump from the page slider, a bookmark, a search hit, the highlight list or the chapter navigation pushes the position on screen onto a back stack of up to 20 positions, dropping the oldest. Page turns, chapter advance and `goToAnchor()` calls do not; the stack holds only the reader's own jumps. While the stack holds a position, the reader draws the bar under the pages, even without `features.pageSlider`, with a `button.mejiro-reader-back` that returns one step. `goBack()` and `canGoBack()` on the handle do the same from the host's own controls. A new book clears the stack.
 
 #### Text selection and highlights
 
-`enableSelection` works in `mode="paginated"`. On a touch screen, holding a finger still for half a second selects the character under it, and dragging extends the selection; a press that moves first turns the page as before. A mouse selects by pressing and dragging on the text, so a mouse drag turns the page only from the margins, while the tap zones and keys keep working. Handles at both ends adjust the range.
+`features.selection` works in `mode="paginated"`. On a touch screen, holding a finger still for half a second selects the character under it, and dragging extends the selection; a press that moves first turns the page as before. A mouse selects by pressing and dragging on the text, so a mouse drag turns the page only from the margins, while the tap zones and keys keep working. Handles at both ends adjust the range.
 
 When the selection ends, a menu opens above it, or below when there is no room:
 
@@ -322,12 +336,12 @@ When the selection ends, a menu opens above it, or below when there is no room:
 | Highlight, with color swatches | `onAnnotationAdd` is given | `onAnnotationAdd({ chapterIndex, start, end, color })`, with the swatch picked or the first of `highlightColors` |
 | Note | `onAnnotationAdd` is given | Opens a note editor; saving adds a highlight in the first color with the `note` |
 | Copy | always | Writes the text to the clipboard; a failure goes to `onError` as `environment-unsupported` (no Clipboard API) or `clipboard-failed` (the write was refused) |
-| Search text | `showSearch` | Opens the search sheet with the selected text as the query |
+| Search text | `features.search` | Opens the search sheet with the selected text as the query |
 | `selectionActions` items | always | `onSelectionAction(id, { text, range })` |
 
 Closing the menu clears the selection, and a page change closes both. A tap on a highlight that has an `id` opens a menu for that highlight: the swatches and Note with `onAnnotationUpdate`, Delete with `onAnnotationRemove`. A highlight without an `id` is drawn but does not respond to a tap. `highlightColors` replaces the swatches (`DEFAULT_HIGHLIGHT_COLORS` by default).
 
-The highlight list opened by `showAnnotationList` shows each `annotations` entry that has an `id`, with its color, chapter, text and note. Selecting a row opens the highlight; with `onAnnotationRemove`, each row has a remove button.
+The highlight list opened by `features.annotationList` shows each `annotations` entry that has an `id`, with its color, chapter, text and note. Selecting a row opens the highlight; with `onAnnotationRemove`, each row has a remove button.
 
 The labels come from these `MejiroMessages` keys, which `messages` overrides: `bookmarksButton`, `bookmarksTitle`, `bookmarkAdd`, `bookmarkRemove`, `bookmarksEmpty`, `searchButton`, `searchTitle`, `searchPlaceholder` (the whole-book search field; the table-of-contents filter uses `tocSearchPlaceholder`), `searchEmpty` (`{query}`), `searchResultCount` (`{count}`), `annotationsButton`, `annotationsTitle`, `annotationsEmpty`, `annotationRemove`, `selectionHighlight`, `selectionNote`, `selectionCopy`, `selectionSearch`, `selectionHandleStart`, `selectionHandleEnd`, `noteEditorPlaceholder`, `noteEditorSave`, `noteEditorCancel`, `goBack` and `closePanel`.
 
@@ -351,7 +365,7 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({});
   options={{ letterSpacing: 0.05 }}
   preferences={preferences}
   onPreferencesChange={setPreferences}
-  showReadAloud
+  features={{ readAloud: true }}
 />
 ```
 
@@ -365,13 +379,13 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({});
 
 `preferences.autoTurnSeconds` turns the page every that many seconds. Values from `AUTO_TURN_MIN_SECONDS` (3) to `AUTO_TURN_MAX_SECONDS` (120) are used, a larger finite value counts as 120, and `null`, an absent field, a non-finite value or a value below 3 leaves it off (the default). The settings panel offers Off and 5, 10, 15, 20, 30, 45 and 60 seconds in its page turn group; a saved value that is not in the list is added to it.
 
-At the last page of a chapter, the next turn opens the following chapter at its start, whether or not `enableChapterAdvance` is set. The count waits while a pointer is pressed on the page, while the settings panel, a sheet, a menu or the note editor is open, while the document is hidden, while reading aloud is speaking or paused, and on the last page of the book. When the wait ends, the interval starts over.
+At the last page of a chapter, the next turn opens the following chapter at its start, whether or not `features.chapterAdvance` is set. The count waits while a pointer is pressed on the page, while the settings panel, a sheet, a menu or the note editor is open, while the document is hidden, while reading aloud is speaking or paused, and on the last page of the book. When the wait ends, the interval starts over.
 
 Auto turn switches itself off by setting `autoTurnSeconds` to `null` in the preferences, which reaches `onPreferencesChange`, in two cases: on reaching the last page of the book, and when a chapter advance it asked for did not happen by the next tick (a controlled `chapterIndex` that the host kept). While it is on, the bar under the pages holds a `button.mejiro-reader-aid.mejiro-reader-autoturn-stop` that switches it off the same way.
 
 #### Read aloud
 
-`showReadAloud` adds read-aloud buttons to the bar under the pages:
+`features.readAloud` adds read-aloud buttons to the bar under the pages:
 
 | Button | Class | Shown when |
 |---|---|---|
@@ -383,7 +397,7 @@ Reading starts at the top of the page on screen. The sentence being spoken is ma
 
 Read aloud depends on the Web Speech API (`speechSynthesis`). Where the browser has none, the start button is disabled and its tooltip is the `readAloudUnsupported` message. A failure while speaking reaches `onError` as `speech-failed`. Each sentence is a separate utterance, so a pause stops the sentence in progress and resuming starts that sentence again from its beginning. Speech pauses when the tab is hidden, and a sentence whose end is not reported within 30 seconds is skipped. The voice is the first whose language starts with `ja-JP`, or the browser's default voice.
 
-The bar under the pages is drawn when any of `showPageSlider`, `showReadAloud`, an active auto turn or a non-empty back stack calls for it. The buttons share the `mejiro-reader-aid` class: at least 44 px square, dimmed when disabled.
+The bar under the pages is drawn when any of `features.pageSlider`, `features.readAloud`, an active auto turn or a non-empty back stack calls for it. The buttons share the `mejiro-reader-aid` class: at least 44 px square, dimmed when disabled.
 
 The labels come from these `MejiroMessages` keys: `settingsLetterSpacing`, `settingsRuby`, `settingsAutoTurn`, `autoTurnOff`, `autoTurnInterval` (`{seconds}`), `autoTurnStop`, `readAloudStart`, `readAloudPause`, `readAloudStop` and `readAloudUnsupported`.
 
@@ -643,7 +657,7 @@ Without `restorePosition`, read `pendingRestore.current` (Vue: `.value`) yoursel
 
 ### useImageOverlay Hook
 
-`useImageOverlay` manages draggable, resizable image overlays per spread and syncs them with the layout engine for real-time text reflow. Each overlay change re-flows its spread through `ChapterLayout.setImages`, and the overlays are re-applied when the layout is replaced, so the text keeps flowing around them after a resize. In React a change of the `margin` option re-applies them as well; the Vue composable reads its options once, when it is called. A drag starts only on a press `isPrimaryPointerPress` accepts (touch, pen or the primary mouse button), and `MejiroSpread` does not turn the page for a press on an overlay. With `showImageOverlayButton`, `MejiroReader` clears its overlays when a book loads or the chapter changes.
+`useImageOverlay` manages draggable, resizable image overlays per spread and syncs them with the layout engine for real-time text reflow. Each overlay change re-flows its spread through `ChapterLayout.setImages`, and the overlays are re-applied when the layout is replaced, so the text keeps flowing around them after a resize. In React a change of the `margin` option re-applies them as well; the Vue composable reads its options once, when it is called. A drag starts only on a press `isPrimaryPointerPress` accepts (touch, pen or the primary mouse button), and `MejiroSpread` does not turn the page for a press on an overlay. With `features.imageOverlayButton`, `MejiroReader` clears its overlays when a book loads or the chapter changes.
 
 ```ts
 const nav = useSpread(layout);
@@ -749,8 +763,7 @@ const preferences = ref<MejiroReaderPreferences>({ turnEffect: 'curl' });
     immersive
     v-model:preferences="preferences"
     :page-furniture="{ header: { left: ['chapterTitle'], right: ['bookTitle'] } }"
-    show-page-slider
-    enable-chapter-advance
+    :features="{ pageSlider: true, chapterAdvance: true }"
   />
 </template>
 ```
@@ -771,11 +784,8 @@ const { annotations } = notes;
 <template>
   <MejiroReader
     :epub-url="url"
-    show-bookmarks
+    :features="{ bookmarks: true, search: true, annotationList: true, selection: true }"
     :bookmarks="bookmarks"
-    show-search
-    show-annotation-list
-    enable-selection
     :annotations="annotations"
     @bookmark-add="marks.add"
     @bookmark-remove="marks.remove"
@@ -786,7 +796,27 @@ const { annotations } = notes;
 </template>
 ```
 
-[Typesetting settings and reading aids](#typesetting-settings-and-reading-aids) work the same way in Vue: `letterSpacing` and `showRuby` go in `options`, `autoTurnSeconds` in the `v-model:preferences` value, and `show-read-aloud` adds the read-aloud buttons. When auto turn switches itself off, the new preferences arrive through `update:preferences`. `useReadAloud` and `useAutoTurn` take the same options; `lang`, `rate`, `intervalSeconds` and `paused` also accept a ref or a getter, and the returned `supported`, `speaking`, `paused` and `running` are readonly refs:
+Saving the reader's settings works the same way ([Saving the reader's settings](#saving-the-readers-settings)). `readerProps` is a readonly ref, bound with `v-bind`; its listeners are `onUpdate:options`, `onUpdate:preferences` and `onUpdate:pageGeometry`, so `options` is controlled through the `update:options` event like `preferences`. `useCompactViewport()` returns a readonly ref, and `defaults` takes a getter:
+
+```vue
+<script setup lang="ts">
+import { MejiroReader, useCompactViewport, useReaderSettings } from '@libraz/mejiro-vue';
+
+const compact = useCompactViewport();
+const settings = useReaderSettings({
+  key: 'mejiro:settings',
+  defaults: () => ({ options: { fontSize: compact.value ? 18 : 16 } }),
+});
+</script>
+
+<template>
+  <MejiroReader epub-url="/books/sample.epub" v-bind="settings.readerProps.value" />
+</template>
+```
+
+`useBookmarks`, `useAnnotations` and `useReadingPosition` return a `readerProps` ref the same way (`v-bind="marks.readerProps.value"`), with the reader's own listener names: `onBookmarkAdd`, `onAnnotationAdd` and `'onUpdate:anchor'`.
+
+[Typesetting settings and reading aids](#typesetting-settings-and-reading-aids) work the same way in Vue: `letterSpacing` and `showRuby` go in `options`, `autoTurnSeconds` in the `v-model:preferences` value, and `:features="{ readAloud: true }"` adds the read-aloud buttons. When auto turn switches itself off, the new preferences arrive through `update:preferences`. `useReadAloud` and `useAutoTurn` take the same options; `lang`, `rate`, `intervalSeconds` and `paused` also accept a ref or a getter, and the returned `supported`, `speaking`, `paused` and `running` are readonly refs:
 
 ```vue
 <script setup lang="ts">
@@ -1130,14 +1160,14 @@ width.
 ### Page numbers (`pageNumbers`)
 
 Each page of a spread prints its own page number in the running head — the right
-page odd, the left page even. Use `pageNumbers` to choose which pages show one. It applies in every reader mode: `mode="scroll"` numbers its page stack by the same rule, with the first page on the right, and shows the `showPageIndicator` badge as well.
+page odd, the left page even. Use `pageNumbers` to choose which pages show one. It applies in every reader mode: `mode="scroll"` numbers its page stack by the same rule, with the first page on the right, and shows the `features.pageIndicator` badge as well.
 
 | Value | Effect |
 |---|---|
 | `'both'` | Number every page (default). |
 | `'right'` | Only the right page. |
 | `'left'` | Only the left page. |
-| `'none'` | Hide page numbers. The `showPageIndicator` "n / total" badge is independent. |
+| `'none'` | Hide page numbers. The `features.pageIndicator` "n / total" badge is independent. |
 
 ```tsx
 // React

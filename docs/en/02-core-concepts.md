@@ -220,7 +220,7 @@ The warning codes are `alignment-failed` and `morphemes-dropped` (analyzer outpu
 - A change notification is `onXxxChange(next)` in React and `update:xxx` in Vue, where `xxx` is the prop or state it reports. A pick from a list the component does not hold as state is `onXxxSelect(item)` (Vue: `xxx-select`).
 - `updateXxx(patch)` merges; `setXxx(value)` replaces.
 - The kinsoku setting is `kinsoku` everywhere: a `KinsokuMode`, or custom `KinsokuRules` where the API accepts them.
-- A chrome toggle is `showXxx`; `enableXxx` switches a behaviour (`enableHanging`, `enableKeyboard`).
+- The reader's controls and input behaviours are keys of one `features` object (`features={{ stats: true }}`); a behaviour switch elsewhere is `enableXxx` (`enableHanging`, and `enableKeyboard` on `useSpread`).
 
 ### Absent values
 
