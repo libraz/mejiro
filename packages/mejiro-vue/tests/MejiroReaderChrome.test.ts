@@ -313,13 +313,13 @@ describe('MejiroReader (Vue) — page furniture', () => {
     expect(container.querySelector('.mejiro-reader-page-header')).toBeNull();
     expect(footer('left')).toEqual(['First', 'First']);
     const right = footer('right');
-    expect(right[0]).toBe('0%　6 pages left');
-    expect(right[1]).toMatch(/^\d+%　5 pages left$/);
+    expect(right[0]).toBe('0%　Pages left: 6');
+    expect(right[1]).toMatch(/^\d+%　Pages left: 5$/);
 
     handle().goToChapter(1);
     await settle();
     // Half the book lies before the second chapter.
-    expect(footer('right')[0]).toBe('50%　6 pages left');
+    expect(footer('right')[0]).toBe('50%　Pages left: 6');
     expect(footer('left')[0]).toBe('Second');
   });
 

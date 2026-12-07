@@ -33,7 +33,7 @@ describe('resolvePageFurniture', () => {
     ['bookTitle', '銀河英雄伝説'],
     ['chapterTitle', '第一章'],
     ['pageNumber', '12'],
-    ['remainingPageCount', '3 pages left'],
+    ['remainingPageCount', 'Pages left: 3'],
     ['percent', '42%'],
     ['clock', '9:05'],
   ] as const)('renders %s', (item, expected) => {
@@ -67,15 +67,15 @@ describe('resolvePageFurniture', () => {
       ).footer;
     expect(footer({ pageNumber: 2.7, remainingPageCount: 2.5 })).toEqual({
       left: '2',
-      right: '2 pages left',
+      right: 'Pages left: 2',
     });
     expect(footer({ pageNumber: -3, remainingPageCount: -1 })).toEqual({
       left: '1',
-      right: '0 pages left',
+      right: 'Pages left: 0',
     });
     expect(footer({ pageNumber: 0.4, remainingPageCount: 0 })).toEqual({
       left: '1',
-      right: '0 pages left',
+      right: 'Pages left: 0',
     });
   });
 

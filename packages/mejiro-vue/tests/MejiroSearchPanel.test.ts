@@ -120,7 +120,7 @@ describe('MejiroSearchPanel (Vue)', () => {
       props: panel({ query: 'cat', matches: [hit(0), hit(1)] }),
     });
     const count = container.querySelector('.mejiro-reader-search-count');
-    expect(count?.textContent).toBe('2 results');
+    expect(count?.textContent).toBe('Results: 2');
     expect(count?.getAttribute('role')).toBe('status');
     expect(container.querySelector('.mejiro-reader-list-empty')).toBeNull();
   });

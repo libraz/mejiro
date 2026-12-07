@@ -104,7 +104,7 @@ describe('MejiroEditor (Vue) — pending edit commit', () => {
   it('resolves a caret at the end of the text to the last character', async () => {
     const view = await renderEditor();
     await select(view.textarea(), 4, 4);
-    expect(view.range()).toBe('Base: 3-4 (1 chars)');
+    expect(view.range()).toBe('Base: 3-4 (chars: 1)');
 
     await fireEvent.update(view.rubyInput(), 'す');
     await fireEvent.click(view.button('Apply ruby'));
@@ -177,7 +177,7 @@ describe('MejiroEditor (Vue) — pending edit commit', () => {
     expect(view.button('Apply text').disabled).toBe(true);
     await fireEvent.update(view.rubyInput(), 'るび');
     expect(view.button('Apply ruby').disabled).toBe(true);
-    expect(view.range()).toBe('Base: 0-0 (0 chars)');
+    expect(view.range()).toBe('Base: 0-0 (chars: 0)');
     await fireEvent.click(view.button('Apply ruby'));
 
     await fireEvent.click(view.paragraphButtons()[2] as HTMLButtonElement);

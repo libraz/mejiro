@@ -351,7 +351,7 @@ describe('MejiroReader (React) — page furniture', () => {
     expect(text(right, 'header', 'right')).toBe('Opening');
     expect(text(left, 'header', 'left')).toBe('2　Chrome Book');
     expect(text(right, 'footer', 'left')).toBe('');
-    expect(text(right, 'footer', 'right')).toMatch(/^0%　\d+ pages left$/);
+    expect(text(right, 'footer', 'right')).toMatch(/^0%　Pages left: \d+$/);
   });
 
   it('prints the clock once mounted', async () => {

@@ -144,8 +144,16 @@ describe('reader chrome messages', () => {
   it('expands the percent and page-count templates', () => {
     expect(formatMessage(enMessages.progressPercent, { percent: 42 })).toBe('42%');
     expect(formatMessage(jaMessages.progressPercent, { percent: 42 })).toBe('42%');
-    expect(formatMessage(enMessages.remainingPages, { count: 3 })).toBe('3 pages left');
+    expect(formatMessage(enMessages.remainingPages, { count: 3 })).toBe('Pages left: 3');
     expect(formatMessage(jaMessages.remainingPages, { count: 3 })).toBe('残り3ページ');
+  });
+
+  it('words the English count templates so that a count of 1 reads correctly', () => {
+    for (const key of ['remainingPages', 'searchResultCount', 'editorRubyRange'] as const) {
+      const text = formatMessage(enMessages[key], { count: 1, start: 3, end: 4 });
+      expect(text).not.toMatch(/\b1 (pages|results|chars)\b/u);
+      expect(text).toContain('1');
+    }
   });
 });
 
@@ -246,7 +254,7 @@ describe('navigation and selection messages', () => {
     expect(formatMessage(jaMessages.searchEmpty, { query: '猫' })).toBe(
       '「猫」は見つかりませんでした',
     );
-    expect(formatMessage(enMessages.searchResultCount, { count: 7 })).toBe('7 results');
+    expect(formatMessage(enMessages.searchResultCount, { count: 7 })).toBe('Results: 7');
     expect(formatMessage(jaMessages.searchResultCount, { count: 7 })).toBe('7件見つかりました');
   });
 });
