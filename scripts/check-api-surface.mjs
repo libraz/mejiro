@@ -20,6 +20,10 @@
  *   node scripts/check-api-surface.mjs --files <repo-relative paths...>
  *   node scripts/check-api-surface.mjs --parity [--files <paths...>]
  *   node scripts/check-api-surface.mjs --baseline <out>
+ *   node scripts/check-api-surface.mjs --probe <file>
+ *
+ * `--probe` checks the exports of one extra source file with no allowlist; the
+ * tests use it to prove each rule reports a violation.
  *
  * Exit status: 0 clean, 1 violations, 2 usage error or `--files` matching no
  * declaration. Exceptions live in `packages/mejiro/tests/api-surface-allowlist.json`.
@@ -52,6 +56,12 @@ const PACKAGE_TSCONFIGS = [
   'packages/mejiro-vue/tsconfig.json',
 ];
 const ALLOWLIST = 'packages/mejiro/tests/api-surface-allowlist.json';
+const PROBE = (() => {
+  const index = process.argv.indexOf('--probe');
+  return index >= 0 && process.argv[index + 1]
+    ? path.relative(ROOT, path.resolve(ROOT, process.argv[index + 1]))
+    : null;
+})();
 const SOURCE_DIRS = [
   'packages/mejiro/src/',
   'packages/mejiro-react/src/',
@@ -61,12 +71,13 @@ const SOURCE_DIRS = [
 // ---------------------------------------------------------------- arguments
 
 function parseArgs(argv) {
-  const args = { all: false, parity: false, files: null, baseline: null };
+  const args = { all: false, parity: false, files: null, baseline: null, probe: PROBE };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--all') args.all = true;
     else if (arg === '--parity') args.parity = true;
     else if (arg === '--baseline') args.baseline = argv[++i];
+    else if (arg === '--probe') i++;
     else if (arg === '--files') {
       args.files = [];
       while (i + 1 < argv.length && !argv[i + 1].startsWith('--')) args.files.push(argv[++i]);
@@ -75,8 +86,10 @@ function parseArgs(argv) {
   if (args.baseline !== null && !args.baseline) usage('--baseline needs an output path');
   if (args.files !== null && args.files.length === 0) usage('--files needs at least one path');
   if (args.baseline) args.all = true;
-  if (!(args.all || args.parity || args.files))
-    usage('pass --all, --files, --parity or --baseline');
+  if (args.probe && (args.all || args.parity || args.files))
+    usage('--probe is exclusive with the other modes');
+  if (!(args.all || args.parity || args.files || args.probe))
+    usage('pass --all, --files, --parity, --baseline or --probe');
   if (args.all && args.files) usage('--all and --files are exclusive');
   if (args.files)
     args.files = args.files.map((file) => path.relative(ROOT, path.resolve(ROOT, file)));
@@ -86,7 +99,7 @@ function parseArgs(argv) {
 function usage(message) {
   console.error(`check-api-surface: ${message}`);
   console.error(
-    'usage: check-api-surface.mjs (--all | --files <paths...> | --parity [--files <paths...>] | --baseline <out>)',
+    'usage: check-api-surface.mjs (--all | --files <paths...> | --parity [--files <paths...>] | --baseline <out> | --probe <file>)',
   );
   process.exit(2);
 }
@@ -97,7 +110,7 @@ function createProgram() {
   const core = (file) => path.join(ROOT, 'packages/mejiro/src', file);
   const subpaths = ['analysis', 'book', 'browser', 'epub', 'image', 'render'];
   return ts.createProgram(
-    ENTRIES.map((entry) => path.join(ROOT, entry)),
+    [...ENTRIES, ...(PROBE ? [PROBE] : [])].map((entry) => path.join(ROOT, entry)),
     {
       target: ts.ScriptTarget.ES2022,
       module: ts.ModuleKind.ESNext,
@@ -126,7 +139,7 @@ function rel(fileName) {
 
 function isRepoSource(fileName) {
   const file = rel(fileName);
-  return SOURCE_DIRS.some((dir) => file.startsWith(dir));
+  return file === PROBE || SOURCE_DIRS.some((dir) => file.startsWith(dir));
 }
 
 function lineOf(node) {
@@ -199,6 +212,12 @@ function isNumberType(type) {
   if (!type) return false;
   const parts = nonNullable(type);
   return parts.length > 0 && parts.every((t) => t.flags & ts.TypeFlags.NumberLike);
+}
+
+function isBooleanType(type) {
+  if (!type) return false;
+  const parts = nonNullable(type);
+  return parts.length > 0 && parts.every((t) => t.flags & ts.TypeFlags.BooleanLike);
 }
 
 function isKinsokuModeType(type) {
@@ -288,6 +307,14 @@ function checkName(name, kind, ctx) {
   if (typed && (name === 'chapter' || name === 'paragraph') && isNumberType(ctx.type?.())) {
     hit('bare-index', `is a number; use ${name}Index`);
   }
+  if (typed && name === 'span' && isNumberType(ctx.type?.())) hit('page-width', 'use pageWidth');
+  if (isProperty && name === 'fill' && isBooleanType(ctx.type?.()))
+    hit('full-bleed', 'use fullBleed');
+  if ((isProperty || kind === 'method') && name === 'peek') hit('lookup', 'use xxxAt(index)');
+  if (isProperty && /^notes(Button|Title|Empty)$/.test(name))
+    hit('annotation', 'use annotationsXxx');
+  if (isProperty && name === 'selectionFind') hit('search', 'use selectionSearch');
+  if (isProperty && name === 'excerptLength') hit('search', 'use contextLength');
 }
 
 // ---------------------------------------------------------------- structure rules
@@ -441,6 +468,70 @@ function walkSignature(node, owner, { inHook } = {}) {
     const signature = checker.getSignatureFromDeclaration(node);
     if (signature)
       checkInferredType(checker.getReturnTypeOfSignature(signature), node, returnQualified);
+  }
+}
+
+const PRIMITIVE_FLAGS = [
+  ['number', ts.TypeFlags.Number],
+  ['string', ts.TypeFlags.String],
+];
+const PAIR_NAMES = [
+  ['x', 'y'],
+  ['dx', 'dy'],
+  ['deltaX', 'deltaY'],
+  ['clientX', 'clientY'],
+];
+
+function isExemptPair(names) {
+  if (names.length !== 2) return false;
+  if (names[0] === 'at') return true;
+  return PAIR_NAMES.some(([a, b]) => names[0] === a && names[1] === b);
+}
+
+/** Rules 6-8 for an exported function declaration: predicate naming and positional parameters. */
+function checkFunctionShape(declaration, exportName) {
+  const signature = checker.getSignatureFromDeclaration(declaration);
+  if (!signature) return;
+  const qualified = `${exportName}()`;
+  const isComponentOrHook = /^use[A-Z]/.test(exportName) || /^[A-Z]/.test(exportName);
+  if (
+    !isComponentOrHook &&
+    checker.getReturnTypeOfSignature(signature).flags & ts.TypeFlags.Boolean &&
+    !/^(is|has|can|should)/.test(exportName)
+  ) {
+    report(
+      'vocabulary/predicate',
+      declaration,
+      qualified,
+      `'${exportName}' returns boolean; start the name with is/has/can/should`,
+    );
+  }
+  const groups = new Map();
+  for (const parameter of declaration.parameters) {
+    if (parameter.dotDotDotToken || !ts.isIdentifier(parameter.name)) continue;
+    const type = checker.getNonNullableType(checker.getTypeAtLocation(parameter));
+    if (type.flags & ts.TypeFlags.Boolean) {
+      report(
+        'structure/positional-boolean',
+        parameter,
+        `${exportName}(${parameter.name.text})`,
+        `'${parameter.name.text}' is a boolean parameter; move it into an options object`,
+      );
+      continue;
+    }
+    for (const [primitive, flag] of PRIMITIVE_FLAGS) {
+      if (type.flags & flag) groups.set(primitive, [...(groups.get(primitive) ?? []), parameter]);
+    }
+  }
+  for (const [primitive, parameters] of groups) {
+    const names = parameters.map((p) => p.name.text);
+    if (parameters.length < 2 || isExemptPair(names)) continue;
+    report(
+      'structure/positional-same-type',
+      declaration,
+      qualified,
+      `${primitive} parameters ${names.join(', ')} are same-typed positional parameters; take one input object`,
+    );
   }
 }
 
@@ -603,6 +694,7 @@ function vuePropType(definition) {
     literal && ts.isObjectLiteralExpression(literal) ? optionEntry(literal, 'type') : undefined;
   const ctor = typeEntry ? typeEntry.value : definition;
   if (ctor && ts.isIdentifier(ctor) && ctor.text === 'Number') return checker.getNumberType();
+  if (ctor && ts.isIdentifier(ctor) && ctor.text === 'Boolean') return checker.getBooleanType();
   return undefined;
 }
 
@@ -685,6 +777,7 @@ function walkDeclaration(declaration, exportName) {
   } else if (ts.isFunctionDeclaration(declaration)) {
     if (declaration.body && isOverloadImplementation(declaration)) return;
     walkSignature(declaration, exportName, { inHook });
+    checkFunctionShape(declaration, exportName);
   } else if (ts.isVariableDeclaration(declaration)) {
     const init = declaration.initializer;
     if (declaration.type) {
@@ -704,7 +797,7 @@ function walkDeclaration(declaration, exportName) {
 /** Every repo-declared exported declaration with its export name, deduplicated. */
 function collectDeclarations() {
   const seen = new Map();
-  for (const entry of ENTRIES) {
+  for (const entry of PROBE ? [PROBE] : ENTRIES) {
     for (const exported of exportsOf(entry)) {
       const symbol = resolveAlias(exported);
       for (const declaration of symbol.declarations ?? []) {
@@ -989,8 +1082,8 @@ function format(violation) {
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
-  const allowlist = loadAllowlist();
-  const runSurface = args.all || (args.files && !args.parity);
+  const allowlist = args.probe ? [] : loadAllowlist();
+  const runSurface = args.all || args.probe || (args.files && !args.parity);
 
   if (runSurface) {
     const matched = checkSurface(args.files);
@@ -1000,7 +1093,7 @@ function main() {
       );
       process.exit(2);
     }
-    checkDeprecated(args.files);
+    if (!args.probe) checkDeprecated(args.files);
     if (args.all) checkTsconfigs();
   }
   if (args.parity || args.baseline) {

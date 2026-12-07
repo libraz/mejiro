@@ -70,5 +70,65 @@
     "file": "packages/mejiro-react/src/MejiroReader.tsx",
     "name": "MejiroReader.renderSettings",
     "reason": "The React prop is the Vue named slot settings; slots have no prop declaration to compare."
+  },
+  {
+    "rule": "structure/positional-same-type",
+    "file": "packages/mejiro/src/analysis/align.ts",
+    "name": "alignMorphemeOffsets()",
+    "reason": "Released signature."
+  },
+  {
+    "rule": "structure/positional-same-type",
+    "file": "packages/mejiro/src/browser/integration.ts",
+    "name": "verticalLineWidth()",
+    "reason": "Released signature."
+  },
+  {
+    "rule": "structure/positional-same-type",
+    "file": "packages/mejiro/src/browser/measure.ts",
+    "name": "deriveRubyFont()",
+    "reason": "Released signature."
+  },
+  {
+    "rule": "structure/positional-same-type",
+    "file": "packages/mejiro/src/exclusion.ts",
+    "name": "computeLineWidths()",
+    "reason": "Released signature."
+  },
+  {
+    "rule": "structure/positional-same-type",
+    "file": "packages/mejiro/src/hanging.ts",
+    "name": "computeHangingAdjustment()",
+    "reason": "Released signature."
+  },
+  {
+    "rule": "structure/positional-same-type",
+    "file": "packages/mejiro/src/kinsoku.ts",
+    "name": "isUnbreakablePair()",
+    "reason": "Released signature."
+  },
+  {
+    "rule": "structure/positional-same-type",
+    "file": "packages/mejiro/src/overlay.ts",
+    "name": "resizeImageOverlayRect()",
+    "reason": "Released signature."
+  },
+  {
+    "rule": "structure/positional-same-type",
+    "file": "packages/mejiro/src/render/inline-tree.ts",
+    "name": "buildInlineNodes()",
+    "reason": "Released signature."
+  },
+  {
+    "rule": "structure/positional-same-type",
+    "file": "packages/mejiro/src/render/measures.ts",
+    "name": "countPageLines()",
+    "reason": "Released signature."
+  },
+  {
+    "rule": "structure/positional-same-type",
+    "file": "packages/mejiro/src/render/measures.ts",
+    "name": "getImageXOffset()",
+    "reason": "Released signature."
   }
 ]
