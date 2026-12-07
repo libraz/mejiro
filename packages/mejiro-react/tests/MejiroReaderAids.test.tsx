@@ -621,4 +621,14 @@ describe('MejiroReader (React) — letter spacing and ruby', () => {
       'false',
     );
   });
+
+  it('draws the letter spacing on the pages when selection is off', async () => {
+    const { container } = render(<MejiroReader epub={book()} options={{ letterSpacing: 0.2 }} />);
+    await ready(container);
+    const drawn = Array.from(
+      container.querySelectorAll<HTMLElement>('.mejiro-reader-page-content'),
+    ).map((el) => el.style.getPropertyValue('--mejiro-letter-spacing'));
+    expect(drawn.length).toBeGreaterThan(0);
+    expect(new Set(drawn)).toEqual(new Set(['0.2em']));
+  });
 });

@@ -3059,6 +3059,7 @@ export const MejiroReader = defineComponent({
         fontFamily: options.value.fontFamily,
         fontSize: options.value.fontSize,
         lineSpacing: options.value.lineSpacing,
+        letterSpacing: options.value.letterSpacing,
         spreadMode: resolvedSpreadMode.value,
         singleSide: view.singleSide,
         pageProgressionDirection: progression.value,

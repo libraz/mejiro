@@ -2749,6 +2749,7 @@ function MejiroReaderInner(
         fontFamily={bookOptions.fontFamily}
         fontSize={bookOptions.fontSize}
         lineSpacing={bookOptions.lineSpacing}
+        letterSpacing={bookOptions.letterSpacing}
         {...spreadPageProps(spreadIndex, view.spread.pageCount)}
         spreadIndex={spreadIndex}
         selectionRects={annotationRects.length ? annotationRects : undefined}
@@ -2838,6 +2839,7 @@ function MejiroReaderInner(
         fontFamily={bookOptions.fontFamily}
         fontSize={bookOptions.fontSize}
         lineSpacing={bookOptions.lineSpacing}
+        letterSpacing={bookOptions.letterSpacing}
         turning={spreadCtx.turning}
         {...spreadPageProps(currentSpread, spreadOnScreen.pageCount)}
         images={imageCtx.currentImages}

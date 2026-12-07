@@ -598,4 +598,13 @@ describe('MejiroReader (Vue) — letter spacing and ruby settings', () => {
       'false',
     );
   });
+
+  it('draws the letter spacing on the pages when selection is off', async () => {
+    const m = await mountReader({ options: { letterSpacing: 0.2 } });
+    const drawn = Array.from(
+      m.container.querySelectorAll<HTMLElement>('.mejiro-reader-page-content'),
+    ).map((el) => el.style.getPropertyValue('--mejiro-letter-spacing'));
+    expect(drawn.length).toBeGreaterThan(0);
+    expect(new Set(drawn)).toEqual(new Set(['0.2em']));
+  });
 });
