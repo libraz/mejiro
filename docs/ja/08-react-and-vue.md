@@ -204,6 +204,8 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({ turnEf
 
 `preferences` だけを渡すとマウント時に 1 回だけ初期値として読み、編集はリーダーが保持します。`onPreferencesChange` も渡すと controlled になるので、読み手の選択を保存したいホストはこちらを使います。値は素の JSON なので、そのまま `localStorage` やサーバに保存できます。`paperColor` と `inkColor` はリーダーのルートでテーマの `--mejiro-bg-paper` と `--mejiro-ink` を上書きし、補助的な文字色はこの 2 色から導くので、好みの紙色でも読みやすさが保たれます。独自の `renderSettings` フォームには、スロット経由で `preferences` と `updatePreferences(patch)` が渡ります。
 
+表示する文字列は次の `MejiroMessages` のキーから取ります: `settingsTurnEffect`、`turnEffectCurl`、`turnEffectSlide`、`turnEffectFade`、`turnEffectNone`、`settingsPaper`、`settingsPaperColor`、`settingsInkColor`、`settingsColorReset`、`settingsPaperTexture`、`paperTextureGrain`、`paperTextureLaid`、`paperTextureNone`。
+
 リーダーの設定は 3 つの props に分かれ、各項目はそのどれか 1 つに属します:
 
 | prop | 持つもの |
@@ -215,6 +217,8 @@ const [preferences, setPreferences] = useState<MejiroReaderPreferences>({ turnEf
 #### 余白
 
 設定パネルには余白の項目もあり、左右・上・下を 0〜200 px で編集できます。編集した項目は `pageGeometry` の同じ項目に重ねられ、章を組み直します。編集していない項目は引き続き `pageGeometry` かスタイルシートに従います。余白をホストで管理したい場合は `onPageGeometryChange` を渡してください。編集を重ねた `pageGeometry` を受け取るので、その値を `pageGeometry` に渡し返したときに反映されます。独自の `renderSettings` フォームには、`pagePadding`（実際に効いている余白）と `updatePagePadding(patch)` が渡ります。
+
+表示する文字列は次の `MejiroMessages` のキーから取ります: `settingsMargins`、`settingsMarginX`（左右）、`settingsMarginY`（上）、`settingsMarginBottom`。
 
 スマートフォン大のビューポート、つまり `@libraz/mejiro/render` の `COMPACT_VIEWPORT_QUERY` が一致する画面では、リーダーのスタイルシートが既定のパディングを狭め、ページに読書面の全体を使わせます（`--mejiro-page-fit: full-bleed`）。ホストが自分の UI を同じ区切りで切り替えるには、この定数を使います:
 
@@ -228,6 +232,8 @@ const compact = window.matchMedia(COMPACT_VIEWPORT_QUERY).matches;
 
 `tapZones` は、紙面の左・右・中央をタップしたときの動作を決めます。値は `'next'`、`'prev'`、`'chrome'`（リーダーの UI の表示を切り替える）、`'none'` のいずれかです。指定しない項目はページ進行方向に従い、右から左へ進む本では左の領域で先へ、右の領域で前へめくり、中央で UI の表示を切り替えます（中央は既定で有効な `enableSurfaceTap` のときだけ働きます）。`sideRatio`（既定 `0.25`、最大 `TAP_ZONE_SIDE_RATIO_MAX`（0.5））は左右それぞれの領域が紙面の幅に占める割合で、リーダーはこれを `--mejiro-tap-zone-width` として領域に渡します。
 
+領域のアクセシブルネームは次の `MejiroMessages` のキーから取ります: `nextSpread`、`prevSpread`、`toggleChrome`。
+
 ```tsx
 <MejiroReader epubUrl="/books/sample.epub" tapZones={{ sideRatio: 0.3, center: 'next' }} />
 ```
@@ -239,6 +245,8 @@ const compact = window.matchMedia(COMPACT_VIEWPORT_QUERY).matches;
 #### ページスライダー
 
 `showPageSlider` を指定すると、紙面の下に本全体のスライダーを載せたバーが出ます。ラベルには読んだ割合と章内のページ番号が出ます。つまみを動かしている間はラベルだけが変わり、離すとその位置を開きます。必要なら別の章へ移ります。スライダーは本のページ進行方向に沿って並び（右から左へ進む本では先頭が右端）、ほかの UI と一緒に隠れ、スマートフォン大のビューポートで `immersive` のときは紙面の上に浮きます。
+
+スライダーのアクセシブルネームは `pageSlider` から、ラベルの割合は `progressPercent`（`{percent}`）から取ります。
 
 #### セーフエリア
 

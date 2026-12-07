@@ -206,6 +206,8 @@ At a chapter edge no sheet is drawn, since there is no page beneath it; the turn
 
 `preferences` alone is the starting value, read once at mount, and the reader keeps the edits; passing `onPreferencesChange` makes it controlled, which is how a host saves the reader's choice. The value is plain JSON, so it can go straight into `localStorage` or a server. `paperColor` and `inkColor` override the theme's `--mejiro-bg-paper` and `--mejiro-ink` on the reader root, and the secondary text colors are derived from the two, so the reader stays legible on a custom paper. A custom `renderSettings` form receives `preferences` and `updatePreferences(patch)` in its slot.
 
+The labels come from these `MejiroMessages` keys: `settingsTurnEffect`, `turnEffectCurl`, `turnEffectSlide`, `turnEffectFade`, `turnEffectNone`, `settingsPaper`, `settingsPaperColor`, `settingsInkColor`, `settingsColorReset`, `settingsPaperTexture`, `paperTextureGrain`, `paperTextureLaid` and `paperTextureNone`.
+
 Three props carry the reader's settings, and each setting belongs to one of them:
 
 | Prop | Holds |
@@ -217,6 +219,8 @@ Three props carry the reader's settings, and each setting belongs to one of them
 #### Margins
 
 The settings panel also has a margin group: left and right, top and bottom, in pixels from 0 to 200. Each edited field is laid over the matching field of `pageGeometry` and the chapter is laid out again; fields not edited keep following `pageGeometry` or the stylesheet. Pass `onPageGeometryChange` to own the margins instead: it receives `pageGeometry` with the edit merged in, and the edit takes effect when you pass that geometry back. A custom `renderSettings` form gets `pagePadding` (the margins in effect) and `updatePagePadding(patch)`.
+
+The labels come from these `MejiroMessages` keys: `settingsMargins`, `settingsMarginX` (left and right), `settingsMarginY` (top) and `settingsMarginBottom`.
 
 On a phone-sized viewport, where `COMPACT_VIEWPORT_QUERY` from `@libraz/mejiro/render` matches, the reader stylesheet narrows the default padding and gives the page the whole reading surface (`--mejiro-page-fit: full-bleed`). A host can follow the same breakpoint in its own chrome:
 
@@ -230,6 +234,8 @@ const compact = window.matchMedia(COMPACT_VIEWPORT_QUERY).matches;
 
 `tapZones` sets what a tap on the left, right and center of the page does: `'next'`, `'prev'`, `'chrome'` (show or hide the reader chrome) or `'none'`. Unset fields follow the page progression: in a right-to-left book the left zone turns forward and the right zone back, and the center toggles the chrome (with `enableSurfaceTap`, the default). `sideRatio` (default `0.25`, at most `TAP_ZONE_SIDE_RATIO_MAX`, 0.5) is the share of the page width each side zone takes; the reader passes it to the zones as `--mejiro-tap-zone-width`.
 
+The zones' accessible names come from these `MejiroMessages` keys: `nextSpread`, `prevSpread` and `toggleChrome`.
+
 ```tsx
 <MejiroReader epubUrl="/books/sample.epub" tapZones={{ sideRatio: 0.3, center: 'next' }} />
 ```
@@ -241,6 +247,8 @@ const compact = window.matchMedia(COMPACT_VIEWPORT_QUERY).matches;
 #### Page slider
 
 `showPageSlider` adds a bar under the pages holding a slider over the whole book, labelled with the percentage read and the page within the chapter. Moving the handle only updates the label; releasing it opens that position, in another chapter if need be. The slider runs in the book's page progression (the start is at the right edge of a right-to-left book), hides with the rest of the chrome, and floats over the page under `immersive` on a phone-sized viewport.
+
+The slider's accessible name comes from `pageSlider`, and the percentage in its label from `progressPercent` (`{percent}`).
 
 #### Safe area
 
