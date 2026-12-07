@@ -46,6 +46,14 @@ export const MejiroPageView = defineComponent({
     lineSpacing: {
       type: Number,
     },
+    /**
+     * Letter spacing in em, drawn as the `--mejiro-letter-spacing` custom property
+     * on the root element (omitted when 0).
+     * @defaultValue `layout.typography.letterSpacing`
+     */
+    letterSpacing: {
+      type: Number,
+    },
     /** Force slot-based rendering even when result.hasImages is false. */
     slotMode: {
       type: Boolean,
@@ -57,6 +65,10 @@ export const MejiroPageView = defineComponent({
       const typography = toRaw(props.layout)?.typography;
       const fontFamily = props.fontFamily ?? typography?.fontFamily;
       const lineSpacing = props.lineSpacing ?? typography?.lineSpacing;
+      const letterSpacing = props.letterSpacing ?? typography?.letterSpacing;
+      const letterSpacingStyle = letterSpacing
+        ? { '--mejiro-letter-spacing': `${letterSpacing}em` }
+        : undefined;
       const fontFamilyCss = fontFamily != null ? normalizeFontFamily(fontFamily) : undefined;
 
       if (result.hasImages || slotMode) {
@@ -92,13 +104,13 @@ export const MejiroPageView = defineComponent({
           'div',
           {
             class: 'mejiro-page-slots',
-            style: { position: 'relative', fontFamily: fontFamilyCss },
+            style: { position: 'relative', fontFamily: fontFamilyCss, ...letterSpacingStyle },
           },
           columns as VNode[],
         );
       }
 
-      return h(MejiroPage, { page: result.page });
+      return h(MejiroPage, { page: result.page, style: letterSpacingStyle });
     };
   },
 });

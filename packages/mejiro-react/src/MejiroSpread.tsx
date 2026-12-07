@@ -89,6 +89,11 @@ export interface MejiroSpreadProps extends ComponentPropsWithoutRef<'div'> {
   fontSize?: number;
   /** Line spacing multiplier. Defaults to `layout.typography.lineSpacing`. */
   lineSpacing?: number;
+  /**
+   * Letter spacing in em, drawn as the `--mejiro-letter-spacing` custom property
+   * on each page's content (omitted when 0). Defaults to `layout.typography.letterSpacing`.
+   */
+  letterSpacing?: number;
   /** Animate the page turn. */
   turning?: boolean;
   /** Header data for the right page. */
@@ -319,6 +324,7 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
     fontFamily: fontFamilyProp,
     fontSize: fontSizeProp,
     lineSpacing: lineSpacingProp,
+    letterSpacing: letterSpacingProp,
     turning = false,
     rightHeader = {},
     leftHeader = {},
@@ -363,6 +369,7 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
   const fontFamily = fontFamilyProp ?? typography?.fontFamily;
   const fontSize = fontSizeProp ?? typography?.fontSize;
   const lineSpacing = lineSpacingProp ?? typography?.lineSpacing;
+  const letterSpacing = letterSpacingProp ?? typography?.letterSpacing;
   const singlePage = spreadMode === 'single';
   const singleSide = singleSideProp ?? 'right';
   const selectionRef = useRef<SelectionSession | null>(null);
@@ -699,6 +706,7 @@ export const MejiroSpread = forwardRef<HTMLDivElement, MejiroSpreadProps>(functi
               slotMode={slotMode}
               fontFamily={fontFamily}
               lineSpacing={lineSpacing}
+              letterSpacing={letterSpacing}
               className="mejiro-reader-page-content"
               style={contentStyle}
             />

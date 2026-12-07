@@ -30,6 +30,11 @@ export interface MejiroPageViewProps extends ComponentPropsWithoutRef<'div'> {
    */
   lineSpacing?: number;
   /**
+   * Letter spacing in em, drawn as the `--mejiro-letter-spacing` custom property
+   * on the root element (omitted when 0). Defaults to `layout.typography.letterSpacing`.
+   */
+  letterSpacing?: number;
+  /**
    * Force slot-based rendering even when `result.hasImages` is false.
    * Set to `true` when the layout has images on any spread, so that
    * all pages use consistent slot-based rendering.
@@ -61,6 +66,7 @@ export const MejiroPageView = forwardRef<HTMLDivElement, MejiroPageViewProps>(
       layout,
       fontFamily: fontFamilyProp,
       lineSpacing: lineSpacingProp,
+      letterSpacing: letterSpacingProp,
       slotMode,
       className,
       style,
@@ -70,6 +76,10 @@ export const MejiroPageView = forwardRef<HTMLDivElement, MejiroPageViewProps>(
   ): ReactNode {
     const fontFamily = fontFamilyProp ?? layout?.typography.fontFamily;
     const lineSpacing = lineSpacingProp ?? layout?.typography.lineSpacing;
+    const letterSpacing = letterSpacingProp ?? layout?.typography.letterSpacing;
+    const rootStyle: CSSProperties | undefined = letterSpacing
+      ? ({ '--mejiro-letter-spacing': `${letterSpacing}em`, ...style } as CSSProperties)
+      : style;
     if (result.hasImages || slotMode) {
       const rootClass = className ? `mejiro-page-slots ${className}` : 'mejiro-page-slots';
       const fontFamilyCss = fontFamily != null ? normalizeFontFamily(fontFamily) : undefined;
@@ -78,7 +88,7 @@ export const MejiroPageView = forwardRef<HTMLDivElement, MejiroPageViewProps>(
           {...rest}
           ref={ref}
           className={rootClass}
-          style={{ position: 'relative', fontFamily: fontFamilyCss, ...style }}
+          style={{ position: 'relative', fontFamily: fontFamilyCss, ...rootStyle }}
         >
           {result.lines.map((line, i) => {
             const slot = result.slots[i];
@@ -112,7 +122,7 @@ export const MejiroPageView = forwardRef<HTMLDivElement, MejiroPageViewProps>(
     }
 
     return (
-      <MejiroPage {...rest} ref={ref} page={result.page} className={className} style={style} />
+      <MejiroPage {...rest} ref={ref} page={result.page} className={className} style={rootStyle} />
     );
   },
 );

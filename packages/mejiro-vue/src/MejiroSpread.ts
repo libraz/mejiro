@@ -184,6 +184,11 @@ export const MejiroSpread = defineComponent({
     fontFamily: { type: [String, Array] as PropType<FontFamily>, default: undefined },
     /** Line spacing multiplier. @defaultValue `layout.typography.lineSpacing` */
     lineSpacing: { type: Number, default: undefined },
+    /**
+     * Letter spacing in em, drawn as the `--mejiro-letter-spacing` custom property
+     * on each page's content (omitted when 0). @defaultValue `layout.typography.letterSpacing`
+     */
+    letterSpacing: { type: Number, default: undefined },
     /** Font size of the body content in pixels. @defaultValue `layout.typography.fontSize` */
     fontSize: { type: Number, default: undefined },
     /** Whether to animate the page turn. */
@@ -609,6 +614,7 @@ export const MejiroSpread = defineComponent({
     const fontFamily = computed(() => props.fontFamily ?? typography.value?.fontFamily);
     const fontSize = computed(() => props.fontSize ?? typography.value?.fontSize);
     const lineSpacing = computed(() => props.lineSpacing ?? typography.value?.lineSpacing);
+    const letterSpacing = computed(() => props.letterSpacing ?? typography.value?.letterSpacing);
 
     function renderHeader(data: PageHeaderData): VNode {
       return h('div', { class: 'mejiro-reader-page-header' }, [
@@ -687,6 +693,7 @@ export const MejiroSpread = defineComponent({
                   slotMode: props.slotMode,
                   fontFamily: fontFamily.value,
                   lineSpacing: lineSpacing.value,
+                  letterSpacing: letterSpacing.value,
                   class: 'mejiro-reader-page-content',
                   style: contentStyle,
                 }),

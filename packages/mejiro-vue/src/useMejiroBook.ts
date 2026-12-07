@@ -70,6 +70,8 @@ const RUNTIME_KEYS = [
   'enableHanging',
   'headingStyles',
   'headingScale',
+  'letterSpacing',
+  'showRuby',
 ] as const satisfies readonly (keyof BookOptionsPatch)[];
 
 /** The runtime-changeable keys of `next` whose value differs from `current`. */

@@ -42,6 +42,11 @@ export const MejiroScrollView = defineComponent({
     fontSize: { type: Number, default: undefined },
     /** Line spacing multiplier. @defaultValue `layout.typography.lineSpacing` */
     lineSpacing: { type: Number, default: undefined },
+    /**
+     * Letter spacing in em, drawn as the `--mejiro-letter-spacing` custom property
+     * on each page's content (omitted when 0). @defaultValue `layout.typography.letterSpacing`
+     */
+    letterSpacing: { type: Number, default: undefined },
     /** Force slot-based rendering on every page. */
     slotMode: { type: Boolean, default: undefined },
     /**
@@ -120,6 +125,7 @@ export const MejiroScrollView = defineComponent({
     const contentHeight = computed(() => props.contentHeight ?? geometry.value.contentHeight);
     const fontFamily = computed(() => props.fontFamily ?? typography.value.fontFamily);
     const lineSpacing = computed(() => props.lineSpacing ?? typography.value.lineSpacing);
+    const letterSpacing = computed(() => props.letterSpacing ?? typography.value.letterSpacing);
     // Each overlay renders on the page whose area contains its centre, matching
     // MejiroSpread's single-page routing.
     const rightImages = computed(() =>
@@ -285,6 +291,7 @@ export const MejiroScrollView = defineComponent({
                         slotMode: props.slotMode,
                         fontFamily: fontFamily.value,
                         lineSpacing: lineSpacing.value,
+                        letterSpacing: letterSpacing.value,
                         class: 'mejiro-reader-page-content',
                         style: contentStyle.value,
                       }),

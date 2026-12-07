@@ -33,6 +33,7 @@ interface ScrollPageProps {
   slotMode?: boolean;
   fontFamily?: FontFamily;
   lineSpacing?: number;
+  letterSpacing?: number;
   contentStyle: CSSProperties;
   rects?: SelectionRect[];
   /** Overlays this page carries; empty for every page but the current spread's. */
@@ -56,6 +57,7 @@ const ScrollPage = memo(function ScrollPage({
   slotMode,
   fontFamily,
   lineSpacing,
+  letterSpacing,
   contentStyle,
   rects,
   overlays,
@@ -91,6 +93,7 @@ const ScrollPage = memo(function ScrollPage({
             slotMode={slotMode}
             fontFamily={fontFamily}
             lineSpacing={lineSpacing}
+            letterSpacing={letterSpacing}
             className="mejiro-reader-page-content"
             style={contentStyle}
           />
@@ -131,6 +134,11 @@ export interface MejiroScrollViewProps extends ComponentPropsWithoutRef<'div'> {
   fontSize?: number;
   /** Line spacing multiplier. Defaults to `layout.typography.lineSpacing`. */
   lineSpacing?: number;
+  /**
+   * Letter spacing in em, drawn as the `--mejiro-letter-spacing` custom property
+   * on each page's content (omitted when 0). Defaults to `layout.typography.letterSpacing`.
+   */
+  letterSpacing?: number;
   /** Force slot-based rendering on every page. */
   slotMode?: boolean;
   /**
@@ -191,6 +199,7 @@ export const MejiroScrollView = forwardRef<HTMLDivElement, MejiroScrollViewProps
       fontFamily: fontFamilyProp,
       fontSize: fontSizeProp,
       lineSpacing: lineSpacingProp,
+      letterSpacing: letterSpacingProp,
       slotMode,
       onVisiblePageChange,
       scrollToPage,
@@ -213,6 +222,7 @@ export const MejiroScrollView = forwardRef<HTMLDivElement, MejiroScrollViewProps
     const fontFamily = fontFamilyProp ?? layout.typography.fontFamily;
     const fontSize = fontSizeProp ?? layout.typography.fontSize;
     const lineSpacing = lineSpacingProp ?? layout.typography.lineSpacing;
+    const letterSpacing = letterSpacingProp ?? layout.typography.letterSpacing;
     const containerRef = useRef<HTMLDivElement | null>(null);
     const forwardedRef = useRef(ref);
     forwardedRef.current = ref;
@@ -364,6 +374,7 @@ export const MejiroScrollView = forwardRef<HTMLDivElement, MejiroScrollViewProps
               slotMode={slotMode}
               fontFamily={fontFamily}
               lineSpacing={lineSpacing}
+              letterSpacing={letterSpacing}
               contentStyle={contentStyle}
               rects={rectsByPage[i]}
               overlays={i === rightPage ? rightImages : i === leftPage ? leftImages : NO_IMAGES}
