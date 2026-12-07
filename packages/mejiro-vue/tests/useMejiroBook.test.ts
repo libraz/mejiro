@@ -39,6 +39,42 @@ describe('useMejiroBook (Vue)', () => {
     unmount();
   });
 
+  it('sends a failed application of changed options to console.warn without onError', async () => {
+    const failure = new Error('font unavailable');
+    const spy = vi.spyOn(MejiroBookClass.prototype, 'updateOptions').mockRejectedValue(failure);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const source = ref({ fontFamily: 'serif', fontSize: 18 });
+      const { unmount } = withSetup(() => useMejiroBook(source));
+      source.value = { fontFamily: 'serif', fontSize: 22 };
+      await nextTick();
+      await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(failure));
+      unmount();
+    } finally {
+      spy.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it('leaves console.warn alone when onError receives the failed application', async () => {
+    const failure = new Error('font unavailable');
+    const spy = vi.spyOn(MejiroBookClass.prototype, 'updateOptions').mockRejectedValue(failure);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const onError = vi.fn();
+    try {
+      const source = ref({ fontFamily: 'serif', fontSize: 18 });
+      const { unmount } = withSetup(() => useMejiroBook(source, { onError }));
+      source.value = { fontFamily: 'serif', fontSize: 22 };
+      await nextTick();
+      await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(failure));
+      expect(warn).not.toHaveBeenCalled();
+      unmount();
+    } finally {
+      spy.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
   it('ignores an option patched to undefined inside the debounce window', async () => {
     const { result, unmount } = withSetup(() =>
       useMejiroBook({ fontFamily: 'serif', fontSize: 16 }, { debounceMs: 20 }),

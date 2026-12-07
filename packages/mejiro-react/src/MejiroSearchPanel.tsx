@@ -87,7 +87,7 @@ export const MejiroSearchPanel = forwardRef<HTMLDivElement, MejiroSearchPanelPro
           </div>
         )}
         {matches.length > 0 && (
-          <ul className="mejiro-reader-list">
+          <ul className="mejiro-reader-list" aria-label={messages.searchTitle}>
             {matches.map((m, i) => (
               // Hits have no id; order is the identity.
               // biome-ignore lint/suspicious/noArrayIndexKey: see above

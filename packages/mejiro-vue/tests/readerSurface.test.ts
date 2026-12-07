@@ -522,6 +522,73 @@ const badTrigger: SelectionTrigger = 'hold';`,
     );
   });
 
+  it('re-exports the types the newer props, events and hook signatures carry', () => {
+    expectTypeErrors(
+      `import type { Ref } from 'vue';
+import type {
+  AnchorRange,
+  AnnotationPatch,
+  BookmarkPatch,
+  BookSearchMatch,
+  EpubBook,
+  MenuAnchorRect,
+  ResolvedPageFurniture,
+  SpeechSegment,
+  SpreadResult,
+  UseAnnotationsReturn,
+  UseBookmarksReturn,
+  UseReadAloudReturn,
+  UseSpreadReturn,
+  SpreadView,
+} from '@libraz/mejiro-vue';
+declare const annotations: UseAnnotationsReturn;
+declare const bookmarks: UseBookmarksReturn;
+declare const readAloud: UseReadAloudReturn;
+declare const view: SpreadView;
+declare const epub: EpubBook;
+declare const match: BookSearchMatch;
+declare const furniture: ResolvedPageFurniture;
+declare const rect: MenuAnchorRect;
+declare const range: AnchorRange;
+const annotationPatch: AnnotationPatch = { color: 'yellow', start: range.start };
+const bookmarkPatch: BookmarkPatch = { label: 'x' };
+annotations.update('id', annotationPatch);
+bookmarks.update('id', bookmarkPatch);
+const segments: readonly SpeechSegment[] = [];
+readAloud.speak(segments);
+const spread: SpreadResult = view.spread;
+const left: number = rect.left;
+const title: string | undefined = epub.chapters[0].title;
+const badPatch: AnnotationPatch = { color: 1 };`,
+      { fails: ['const badPatch'] },
+    );
+  });
+
+  it('types the slots of the reader, the spread and the page turn', () => {
+    expectTypeErrors(
+      `import type { MejiroPageTurn, MejiroReader, MejiroReaderSettingsSlot, MejiroSpread } from '@libraz/mejiro-vue';
+declare const reader: InstanceType<typeof MejiroReader>['$slots'];
+declare const spread: InstanceType<typeof MejiroSpread>['$slots'];
+declare const turn: InstanceType<typeof MejiroPageTurn>['$slots'];
+declare const payload: MejiroReaderSettingsSlot;
+reader.settings?.(payload);
+reader.header?.();
+reader.dropZone?.({ load: async () => null });
+spread.pageHeader?.({ side: 'right', header: { title: 't', pageNumber: 1 } });
+spread.indicator?.();
+turn.default?.();
+turn.destination?.();
+turn.flap?.();
+reader.settings?.({ preferences: 1 });
+reader.nope;
+spread.pageHeader?.({ side: 'top', header: {} });
+turn.nope;`,
+      {
+        fails: ['reader.settings?.({ preferences: 1 })', 'reader.nope', "side: 'top'", 'turn.nope'],
+      },
+    );
+  });
+
   it('exports PageTurnLayerProps as what usePageTurn hands to MejiroPageTurn', () => {
     expectTypeErrors(
       `import type { Ref } from 'vue';

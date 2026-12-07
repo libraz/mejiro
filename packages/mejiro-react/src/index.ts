@@ -9,13 +9,16 @@ loadMejiroStyles();
 
 export type {
   AnnotationInput,
+  AnnotationPatch,
   BookmarkInput,
+  BookmarkPatch,
   ManuscriptChapter,
   MejiroErrorCode,
   MejiroReaderPreferences,
   MejiroStorage,
   MejiroWarning,
   MejiroWarningCode,
+  MenuAnchorRect,
   PagePadding,
   PageProgressionDirection,
   PageTurnEffect,
@@ -29,10 +32,18 @@ export type {
 } from '@libraz/mejiro';
 export { MejiroError } from '@libraz/mejiro';
 export type {
+  AnchorRange,
+  BookSearchMatch,
+  SpeechSegment,
+  SpreadResult,
+} from '@libraz/mejiro/book';
+export type { EpubBook } from '@libraz/mejiro/epub';
+export type {
   MejiroPageFurniture,
   MejiroTapZones,
   PageFurnitureItem,
   PageFurnitureLine,
+  ResolvedPageFurniture,
   TapZoneAction,
 } from '@libraz/mejiro/render';
 export type {

@@ -23,7 +23,7 @@ export interface MejiroNoteEditorProps extends ComponentPropsWithoutRef<'div'> {
    * the highlight the note belongs to; to clear only the note, save an empty
    * text.
    */
-  onRemove?: () => void;
+  onAnnotationRemove?: () => void;
 }
 
 /** True while an input method is composing, when keys belong to the composition. */
@@ -38,7 +38,7 @@ function composing(e: ReactKeyboardEvent): boolean {
  */
 export const MejiroNoteEditor = forwardRef<HTMLDivElement, MejiroNoteEditorProps>(
   function MejiroNoteEditor(
-    { note, onNoteSave, onCancel, onRemove, className, ...rest },
+    { note, onNoteSave, onCancel, onAnnotationRemove, className, ...rest },
     ref,
   ): ReactNode {
     const messages = useI18n();
@@ -81,8 +81,8 @@ export const MejiroNoteEditor = forwardRef<HTMLDivElement, MejiroNoteEditorProps
           onKeyDown={handleKeyDown}
         />
         <div className="mejiro-note-editor-actions">
-          {onRemove && (
-            <button type="button" onClick={onRemove}>
+          {onAnnotationRemove && (
+            <button type="button" onClick={onAnnotationRemove}>
               {messages.annotationRemove}
             </button>
           )}

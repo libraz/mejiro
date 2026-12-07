@@ -269,6 +269,29 @@ describe('useAnnotations (Vue) — pending writes', () => {
     unmount();
   });
 
+  it('stores a patched range in reading order so it parses back after a reload', () => {
+    const storage = memoryStorage();
+    const { result, unmount } = withSetup(() =>
+      useAnnotations({ key: 'k', storage, debounceMs: 100 }),
+    );
+    result.add({
+      id: 'a1',
+      chapterIndex: 0,
+      start: { paragraphIndex: 0, charIndex: 0 },
+      end: { paragraphIndex: 0, charIndex: 4 },
+    });
+
+    result.update('a1', { start: { paragraphIndex: 0, charIndex: 9 } });
+    vi.advanceTimersByTime(100);
+
+    const [stored] = parseAnnotations(storage.data.get('k') ?? null) ?? [];
+    expect(stored?.id).toBe('a1');
+    expect(stored?.start).toEqual({ paragraphIndex: 0, charIndex: 4 });
+    expect(stored?.end).toEqual({ paragraphIndex: 0, charIndex: 9 });
+    expect(result.annotations.value[0].start).toEqual({ paragraphIndex: 0, charIndex: 4 });
+    unmount();
+  });
+
   it('collapses several mutations inside one debounce window into a single write', () => {
     const storage = memoryStorage();
     const setItem = vi.spyOn(storage, 'setItem');

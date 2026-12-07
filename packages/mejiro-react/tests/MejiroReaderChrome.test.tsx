@@ -210,6 +210,17 @@ describe('MejiroReader (React) — paper', () => {
     expect(root.hasAttribute('data-mejiro-paper-texture')).toBe(false);
   });
 
+  it('ignores empty paper and ink colors like missing ones', async () => {
+    const { container } = render(
+      <MejiroReader epub={book()} preferences={{ paperColor: '', inkColor: '' }} />,
+    );
+    await ready(container);
+    const root = rootOf(container);
+    expect(root.style.getPropertyValue('--mejiro-bg-paper')).toBe('');
+    expect(root.style.getPropertyValue('--mejiro-ink')).toBe('');
+    expect(root.hasAttribute('data-mejiro-custom-paper')).toBe(false);
+  });
+
   it('applies a paper color picked in the settings panel', async () => {
     const { container } = render(<MejiroReader epub={book()} />);
     await ready(container);

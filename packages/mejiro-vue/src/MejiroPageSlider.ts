@@ -27,7 +27,7 @@ export const MejiroPageSlider = defineComponent({
       type: [String, Function] as PropType<string | ((fraction: number) => string)>,
       default: undefined,
     },
-    /** Disables the slider. */
+    /** Disables the slider. @defaultValue false */
     disabled: { type: Boolean, default: false },
   },
   emits: {

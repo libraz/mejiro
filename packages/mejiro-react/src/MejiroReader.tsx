@@ -1052,7 +1052,8 @@ export interface MejiroReaderCommonProps {
   /**
    * Show a header button that opens the list of highlights and notes in
    * {@link MejiroReaderCommonProps.annotations}; only annotations with an `id`
-   * are listed. Draws the header even without a `title` or `logo`.
+   * are listed. Draws the header even without a `title` or `logo`. Named
+   * `…List` because `annotations` already names the highlights being drawn.
    * @defaultValue false
    */
   showAnnotationList?: boolean;
@@ -2541,6 +2542,8 @@ function MejiroReaderInner(
   const themeName: MejiroThemeName = typeof theme === 'string' ? theme : theme.name;
   const themeOverride = typeof theme === 'string' ? undefined : theme.override;
   const { paperColor, inkColor } = preferences;
+  const customPaperColor = typeof paperColor === 'string' && paperColor !== '';
+  const customInkColor = typeof inkColor === 'string' && inkColor !== '';
   const themeStyle = useMemo<CSSProperties | undefined>(() => {
     // Keep the page's *visual* padding (CSS vars) in sync with the *layout*
     // padding (`pageGeometry.padding*`). Without this the text is laid out for
@@ -2558,13 +2561,22 @@ function MejiroReaderInner(
     // In `fit="width"` the surface self-sizes from this aspect ratio.
     if (fit === 'width') styleVars['--mejiro-surface-aspect'] = surfaceAspect;
     // Reader colors go after the theme override, so they win over it.
-    if (typeof paperColor === 'string') styleVars['--mejiro-bg-paper'] = paperColor;
-    if (typeof inkColor === 'string') styleVars['--mejiro-ink'] = inkColor;
+    if (customPaperColor) styleVars['--mejiro-bg-paper'] = paperColor as string;
+    if (customInkColor) styleVars['--mejiro-ink'] = inkColor as string;
     const hasVars = Object.keys(styleVars).length > 0;
     if (!(themeOverride || hasVars)) return undefined;
     return { ...themeOverride, ...styleVars } as CSSProperties;
-  }, [themeOverride, pageGeometryInput, fit, surfaceAspect, paperColor, inkColor]);
-  const customPaper = typeof paperColor === 'string' || typeof inkColor === 'string';
+  }, [
+    themeOverride,
+    pageGeometryInput,
+    fit,
+    surfaceAspect,
+    paperColor,
+    inkColor,
+    customPaperColor,
+    customInkColor,
+  ]);
+  const customPaper = customPaperColor || customInkColor;
   const paperTexture =
     typeof preferences.paperTexture === 'string' ? preferences.paperTexture : undefined;
 
@@ -3074,7 +3086,7 @@ function MejiroReaderInner(
                 note={noteEdit.kind === 'edit' ? noteEdit.note : ''}
                 onNoteSave={saveNote}
                 onCancel={() => setNoteEdit(null)}
-                onRemove={
+                onAnnotationRemove={
                   noteEdit.kind === 'edit' && onAnnotationRemove
                     ? () => {
                         setNoteEdit(null);

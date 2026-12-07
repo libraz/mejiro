@@ -68,7 +68,10 @@ export interface UseAnnotationsReturn {
   add(input: AnnotationInput): Annotation;
   /** Remove an annotation by id. */
   remove(id: string): void;
-  /** Patch an annotation by id. Pass `undefined` on a field to leave it untouched. */
+  /**
+   * Patch an annotation by id. Pass `undefined` on a field to leave it untouched.
+   * `start` and `end` may come in either order; they are stored in reading order.
+   */
   update(id: string, patch: AnnotationPatch): void;
   /** Remove all annotations. */
   clear(): void;
@@ -139,7 +142,8 @@ export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsRe
       const next = getItems().map((annotation) => {
         if (annotation.id !== id) return annotation;
         changed = true;
-        return { ...mergeDefined(annotation, patch), id };
+        const merged = mergeDefined(annotation, patch);
+        return { ...merged, ...orderAnchorRange(merged), id };
       });
       if (!changed) return;
       const sorted = toSortedAnnotations(next);

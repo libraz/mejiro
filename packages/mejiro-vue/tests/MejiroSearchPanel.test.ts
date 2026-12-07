@@ -71,6 +71,15 @@ describe('MejiroSearchPanel (Vue)', () => {
     expect(input(container).value).toBe('b');
   });
 
+  it('names the result list with the search title', () => {
+    const { container } = render(MejiroSearchPanel, {
+      props: panel({ query: 'cat', matches: [hit(1)] }),
+    });
+    expect(container.querySelector('ul.mejiro-reader-list')?.getAttribute('aria-label')).toBe(
+      'Search in book',
+    );
+  });
+
   it('renders each hit as a button with chapter title and marked-up excerpt', () => {
     const { container } = render(MejiroSearchPanel, {
       props: panel({ query: 'cat', matches: [hit(1)] }),

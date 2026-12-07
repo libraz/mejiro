@@ -31,7 +31,8 @@ export interface UseMejiroBookOptions {
    * {@link UseMejiroBookReturn.updateOptions} resolves instead of rejecting, so
    * fire-and-forget callers cannot leave an unhandled rejection behind.
    * Applications triggered by a reactive `options` source are only observable
-   * through this callback. A `MejiroError` arrives as thrown.
+   * through this callback; without it they go to `console.warn`. A
+   * `MejiroError` arrives as thrown.
    */
   onError?: (error: Error) => void;
 }
@@ -94,7 +95,8 @@ function runtimeChanges(
  *
  * Pass a ref or getter as `options` to follow it: whenever it changes, the
  * keys {@link MejiroBook.updateOptions} accepts that changed are applied, like
- * an {@link UseMejiroBookReturn.updateOptions} call. Construction-time keys
+ * an {@link UseMejiroBookReturn.updateOptions} call; without `onError`, a
+ * failure of such an application goes to `console.warn`. Construction-time keys
  * (`strictFontCheck`, `analyzer`, `pageSize`, …) are read once and later
  * changes to them are ignored; remount with a `:key` to rebuild the book.
  *
@@ -170,9 +172,9 @@ export function useMejiroBook(
     (next) => {
       const patch = runtimeChanges(opts.value, next);
       if (Object.keys(patch).length === 0) return;
-      // Triggered by the caller's reactive source, so there is nobody to hand
-      // a rejection to — `onError` is the observation point.
-      void updateOptions(patch).catch(() => {});
+      // Nobody awaits this application; without `onError` its failure is only logged.
+      // biome-ignore lint/suspicious/noConsole: the documented default for a failed application of `options`
+      updateOptions(patch).catch((error: unknown) => console.warn(error));
     },
     { deep: true },
   );

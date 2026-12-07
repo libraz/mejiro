@@ -28,7 +28,11 @@ export interface UseAnnotationsOptions {
    * when the key changes; a plain string is read once.
    */
   key: MaybeRefOrGetter<string>;
-  /** Storage backend. Defaults to `window.localStorage`. */
+  /**
+   * Storage backend. Defaults to `window.localStorage` when available.
+   * SSR consumers can omit this and the composable will fall back to in-memory.
+   * It is read once at setup; only `key` triggers a re-hydration.
+   */
   storage?: MejiroStorage;
   /**
    * Debounce delay (ms): the latest value is written this long after the last
@@ -45,18 +49,17 @@ export interface UseAnnotationsOptions {
    */
   onAnnotationsChange?: (next: readonly Annotation[]) => void;
   /**
-   * Called when the storage throws (`storage-read-failed` /
-   * `storage-write-failed`) or holds data that cannot be read back
-   * (`storage-corrupt`). The list stays usable in memory; unreadable data is
-   * left in place until the first mutation overwrites it. Without it the
-   * failure goes to `console.warn`.
+   * Receives a storage failure: `storage-read-failed` or `storage-corrupt` when
+   * hydrating (the list starts empty, and the stored value is left alone until
+   * the next mutation), `storage-write-failed` when a write or removal throws
+   * (the in-memory list is kept). Without it the error goes to `console.warn`.
    */
   onError?: (error: MejiroError) => void;
 }
 
 /** Return value of {@link useAnnotations}. */
 export interface UseAnnotationsReturn {
-  /** Currently saved annotations. Change them through the methods below. */
+  /** Currently saved annotations, sorted by chapter / paragraph / charIndex. */
   annotations: Readonly<Ref<readonly Annotation[]>>;
   /**
    * Add an annotation. `start` and `end` may come in either order; they are
@@ -66,7 +69,10 @@ export interface UseAnnotationsReturn {
   add(input: AnnotationInput): Annotation;
   /** Remove an annotation by id. */
   remove(id: string): void;
-  /** Patch an annotation by id. Pass `undefined` on a field to leave it untouched. */
+  /**
+   * Patch an annotation by id. Pass `undefined` on a field to leave it untouched.
+   * `start` and `end` may come in either order; they are stored in reading order.
+   */
   update(id: string, patch: AnnotationPatch): void;
   /** Remove all annotations. */
   clear(): void;
@@ -119,11 +125,24 @@ export function useAnnotations(options: UseAnnotationsOptions): UseAnnotationsRe
     return annotation;
   }
 
+  function update(id: string, patch: AnnotationPatch): void {
+    const current = list.items.value.find((annotation) => annotation.id === id);
+    if (current && (patch.start || patch.end)) {
+      const { start, end } = orderAnchorRange({
+        start: patch.start ?? current.start,
+        end: patch.end ?? current.end,
+      });
+      list.update(id, { ...patch, start, end });
+      return;
+    }
+    list.update(id, patch);
+  }
+
   return {
     annotations: list.items,
     add,
     remove: list.remove,
-    update: list.update,
+    update,
     clear: list.clear,
   };
 }

@@ -67,6 +67,7 @@ import {
   onMounted,
   type PropType,
   ref,
+  type SlotsType,
   shallowRef,
   type VNode,
   watch,
@@ -775,7 +776,14 @@ export interface MejiroReaderCommonProps {
    * running head, these numbers with it. @defaultValue 'both'
    */
   pageNumbers?: PageNumberDisplay;
-  /** Highlights drawn over the text; those of other chapters are skipped. */
+  /**
+   * Reader-side annotations to render as highlights. Each annotation whose
+   * `chapterIndex` matches the current chapter is converted to spread-local
+   * rectangles via `ChapterLayout.selectionRects`; the rectangles landing on
+   * the spread on screen are drawn on top of the page content. Pair with
+   * {@link useAnnotations} for persistence. An annotation without an `id` is
+   * drawn but cannot be tapped and is not listed.
+   */
   annotations?: readonly ReaderAnnotation[];
   /**
    * Reader preferences: page-turn effect, auto-turn interval, paper and ink
@@ -806,22 +814,31 @@ export interface MejiroReaderCommonProps {
   /**
    * Show a header button opening the bookmarks panel: an add button for the
    * page on screen (reported through `bookmark-add`) and the list of `bookmarks`.
-   * @defaultValue false
+   * Draws the header even without a `title` or `logo`. @defaultValue false
    */
   showBookmarks?: boolean;
   /** Bookmarks listed in the bookmarks panel. @defaultValue [] */
   bookmarks?: readonly Bookmark[];
-  /** Show a header button opening the whole-book search panel. @defaultValue false */
+  /**
+   * Show a header button opening the whole-book search panel, which searches
+   * every chapter of the book and opens the hit the user picks, marking it with
+   * `--mejiro-search-bg` until the next move. Draws the header even without a
+   * `title` or `logo`. @defaultValue false
+   */
   showSearch?: boolean;
   /**
-   * Show a header button opening the list of highlights and notes. Only
-   * `annotations` with an `id` are listed. @defaultValue false
+   * Show a header button opening the list of highlights and notes in
+   * `annotations`; only annotations with an `id` are listed. Draws the header
+   * even without a `title` or `logo`. Named `…List` because `annotations`
+   * already names the highlights being drawn. @defaultValue false
    */
   showAnnotationList?: boolean;
   /**
-   * Select text by a long press (a mouse selects by dragging) and offer a menu
-   * of actions on it; a tap on a highlight with an `id` opens its own menu.
-   * Paginated mode only. @defaultValue false
+   * Let the reader select text in `paginated` mode: a touch or pen held still
+   * on the page, or a mouse press, starts a selection whose menu offers
+   * highlight, note, copy, search (with `showSearch`) and `selectionActions`.
+   * A press that moves first still turns the page. Tapping a highlight that has
+   * an `id` opens its menu. @defaultValue false
    */
   enableSelection?: boolean;
   /**
@@ -830,7 +847,11 @@ export interface MejiroReaderCommonProps {
    * @defaultValue []
    */
   selectionActions?: readonly SelectionMenuItem[];
-  /** Highlight colors offered in the selection menu; empty or absent, the defaults. */
+  /**
+   * Highlight colors offered in the selection and highlight menus; the first is
+   * used when no swatch is picked. An empty array means the defaults.
+   * @defaultValue `DEFAULT_HIGHLIGHT_COLORS`
+   */
   highlightColors?: readonly string[];
   /**
    * Show read-aloud buttons in the bar below the book. Reading starts at the
@@ -1018,7 +1039,11 @@ export const MejiroReader = defineComponent({
     showPageIndicator: { type: Boolean, default: true },
     /** Which page of a spread prints its page number. @defaultValue 'both' */
     pageNumbers: { type: String as PropType<PageNumberDisplay>, default: 'both' },
-    /** Highlights drawn over the text; those of other chapters are skipped. */
+    /**
+     * Annotations drawn as highlights over the text; those of other chapters
+     * are skipped. One without an `id` is drawn but cannot be tapped and is
+     * not listed.
+     */
     annotations: {
       type: Array as PropType<readonly ReaderAnnotation[]>,
       default: undefined,
@@ -1039,22 +1064,42 @@ export const MejiroReader = defineComponent({
     showPageSlider: { type: Boolean, default: false },
     /** Turn across chapter boundaries into the next or previous chapter. @defaultValue false */
     enableChapterAdvance: { type: Boolean, default: false },
-    /** Show the bookmarks button and panel. @defaultValue false */
+    /**
+     * Show the bookmarks button and panel. Draws the header even without a
+     * `title` or `logo`. @defaultValue false
+     */
     showBookmarks: { type: Boolean, default: false },
     /** Bookmarks listed in the bookmarks panel. @defaultValue [] */
     bookmarks: { type: Array as PropType<readonly Bookmark[]>, default: () => [] },
-    /** Show the whole-book search button and panel. @defaultValue false */
+    /**
+     * Show the whole-book search button and panel; the hit the user picks is
+     * marked with `--mejiro-search-bg` until the next move. Draws the header
+     * even without a `title` or `logo`. @defaultValue false
+     */
     showSearch: { type: Boolean, default: false },
-    /** Show the highlights-and-notes button and panel. @defaultValue false */
+    /**
+     * Show the highlights-and-notes button and panel; only annotations with an
+     * `id` are listed. Draws the header even without a `title` or `logo`.
+     * Named `…List` because `annotations` already names the highlights being
+     * drawn. @defaultValue false
+     */
     showAnnotationList: { type: Boolean, default: false },
-    /** Long-press selection with a menu of actions; paginated mode only. @defaultValue false */
+    /**
+     * Let the reader select text in `paginated` mode: a touch or pen held still,
+     * or a mouse press, starts a selection with a menu of actions. A press that
+     * moves first still turns the page. @defaultValue false
+     */
     enableSelection: { type: Boolean, default: false },
     /** Host-defined selection menu items, reported through `selection-action`. @defaultValue [] */
     selectionActions: {
       type: Array as PropType<readonly SelectionMenuItem[]>,
       default: () => [],
     },
-    /** Highlight colors offered in the selection menu; empty or absent, the defaults. */
+    /**
+     * Highlight colors offered in the selection and highlight menus; the first
+     * is used when no swatch is picked. An empty array means the defaults.
+     * @defaultValue `DEFAULT_HIGHLIGHT_COLORS`
+     */
     highlightColors: { type: Array as PropType<readonly string[]>, default: undefined },
     /** Show read-aloud buttons in the bar below the book. @defaultValue false */
     showReadAloud: { type: Boolean, default: false },
@@ -1098,6 +1143,20 @@ export const MejiroReader = defineComponent({
     /** A highlight was deleted from its menu or the list; the delete controls need a listener. */
     'annotation-remove': (_id: string) => true,
   },
+  slots: Object as SlotsType<{
+    /** Replaces the built-in settings controls; the panel chrome stays. */
+    settings?: (slot: MejiroReaderSettingsSlot) => VNode[];
+    /** Replaces the whole header. */
+    header?: () => VNode[];
+    /** Replaces the logo in the header. */
+    logo?: () => VNode[];
+    /** Replaces the file drop zone; `load` opens a picked file. */
+    dropZone?: (slot: { load: (file: File) => Promise<EpubBook | null> }) => VNode[];
+    /** Shown while the layout is not ready. */
+    fallback?: () => VNode[];
+    /** Replaces the loading message. */
+    loading?: () => VNode[];
+  }>,
   setup(props, { emit, slots, expose }) {
     const instance = getCurrentInstance();
     const rootEl = ref<HTMLElement | null>(null);
@@ -2377,7 +2436,7 @@ export const MejiroReader = defineComponent({
         ...(removeId === null
           ? {}
           : {
-              onRemove: () => {
+              onAnnotationRemove: () => {
                 noteDraft.value = null;
                 emit('annotation-remove', removeId);
               },

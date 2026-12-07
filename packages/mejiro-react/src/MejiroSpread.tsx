@@ -182,8 +182,8 @@ export interface MejiroSpreadProps extends ComponentPropsWithoutRef<'div'> {
    */
   selectionRects?: readonly SelectionRect[];
   /**
-   * Called when the user drags-selects text on the spread.
-   * Called with `null` on a single-click (caret) where start equals end.
+   * Called with the range while a selection drag or handle drag moves (in drag
+   * order), and with `null` when a press on the text starts a new selection.
    */
   onSelectionChange?: (range: AnchorRange | null) => void;
   /**

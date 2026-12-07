@@ -28,7 +28,7 @@ export const MejiroNoteEditor = defineComponent({
      * listener. It is meant to delete the highlight the note belongs to; to
      * clear only the note, save an empty text.
      */
-    remove: () => true,
+    'annotation-remove': () => true,
   },
   setup(props, { emit }) {
     const messages = useI18n();
@@ -38,7 +38,7 @@ export const MejiroNoteEditor = defineComponent({
 
     // A declared emit never reaches `attrs`, so the listener is read off the current vnode.
     function hasRemoveHandler(): boolean {
-      return hasVnodeListener(instance, 'remove');
+      return hasVnodeListener(instance, 'annotation-remove');
     }
 
     onMounted(() => {
@@ -83,7 +83,7 @@ export const MejiroNoteEditor = defineComponent({
             hasRemoveHandler()
               ? h(
                   'button',
-                  { key: 'remove', type: 'button', onClick: () => emit('remove') },
+                  { key: 'remove', type: 'button', onClick: () => emit('annotation-remove') },
                   messages.value.annotationRemove,
                 )
               : null,

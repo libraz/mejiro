@@ -64,6 +64,6 @@ export function nonFatalReporter(
     // biome-ignore lint/suspicious/noConsole: the documented default when no onError is given
     if (typeof console === 'undefined' || typeof console.warn !== 'function') return;
     // biome-ignore lint/suspicious/noConsole: the documented default when no onError is given
-    console.warn(`[mejiro] ${error.message}`, error.cause);
+    console.warn(error);
   };
 }

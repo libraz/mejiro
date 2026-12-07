@@ -35,6 +35,7 @@ import {
   h,
   onBeforeUnmount,
   type PropType,
+  type SlotsType,
   toRaw,
   type VNode,
 } from 'vue';
@@ -251,7 +252,7 @@ export const MejiroSpread = defineComponent({
     /**
      * Page of the spread shown in single mode, as `useSpread` reports it;
      * `null` (what `useSpread` reports in double mode) shows the right page.
-     * @defaultValue null
+     * @defaultValue null, which shows the right page
      */
     singleSide: { type: String as PropType<'right' | 'left' | null>, default: null },
     /**
@@ -306,7 +307,10 @@ export const MejiroSpread = defineComponent({
     'image-resize-pointer-down': (_id: string, _e: PointerEvent) => true,
     /** An image overlay's remove button was activated. */
     'image-close': (_id: string) => true,
-    /** The drag selection changed; `null` when a new drag starts. */
+    /**
+     * The range while a selection drag or handle drag moves (in drag order);
+     * `null` when a press on the text starts a new selection.
+     */
     'update:selection': (_range: AnchorRange | null) => true,
     /** A selection drag or a handle drag began. */
     'selection-start': () => true,
@@ -323,6 +327,12 @@ export const MejiroSpread = defineComponent({
     /** A tap on the surface that hit no control, or a tap zone assigned `'chrome'` was activated. */
     'surface-tap': () => true,
   },
+  slots: Object as SlotsType<{
+    /** Custom renderer for one page's header; takes precedence over furniture headers. */
+    pageHeader?: (slot: { side: 'right' | 'left'; header: PageHeaderData }) => VNode[];
+    /** Custom indicator placed inside the spread (e.g. `MejiroPageIndicator`). */
+    indicator?: () => VNode[];
+  }>,
   setup(props, { emit, slots }) {
     const messages = useI18n();
     const instance = getCurrentInstance();

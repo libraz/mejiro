@@ -48,6 +48,25 @@ const bad: SelectionRect = { spreadIdx: 0, pageIndex: 0, side: 'right', x: 0, y:
     );
   });
 
+  it('exports the types its hooks and components take and return', () => {
+    expectTypeErrors(
+      `import type {
+  AnchorRange, AnnotationPatch, BookmarkPatch, BookSearchMatch, EpubBook, MenuAnchorRect,
+  ResolvedPageFurniture, SpeechSegment, SpreadResult,
+} from '@libraz/mejiro-react';
+declare const patch: AnnotationPatch;
+declare const bookmarkPatch: BookmarkPatch;
+declare const rect: MenuAnchorRect;
+declare const match: BookSearchMatch;
+declare const segment: SpeechSegment;
+declare const furniture: ResolvedPageFurniture;
+declare const range: AnchorRange;
+declare const spread: SpreadResult;
+declare const book: EpubBook;`,
+      { fails: [] },
+    );
+  });
+
   it('names the overlay rectangle ImageOverlayRect only', () => {
     expectTypeErrors(
       `import type { ImageOverlayRect } from '@libraz/mejiro-react';

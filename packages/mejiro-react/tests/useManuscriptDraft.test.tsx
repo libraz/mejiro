@@ -137,6 +137,28 @@ describe('useManuscriptDraft (React)', () => {
     vi.useRealTimers();
   });
 
+  it.each([
+    ['a negative value', -5],
+    ['NaN', Number.NaN],
+    ['Infinity', Number.POSITIVE_INFINITY],
+  ])('autosaveDebounceMs: %s falls back to 800', (_name, autosaveDebounceMs) => {
+    vi.useFakeTimers();
+    const save = vi.fn();
+    const { result } = renderHook(() =>
+      useManuscriptDraft({ onAutosave: save, autosaveDebounceMs }),
+    );
+    act(() => result.current.updateChapter(0, { body: 'changed' }));
+    act(() => {
+      vi.advanceTimersByTime(799);
+    });
+    expect(save).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it('flushes a pending autosave on unmount', () => {
     vi.useFakeTimers();
     try {

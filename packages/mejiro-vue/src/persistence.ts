@@ -36,12 +36,14 @@ export function readStorage<T>(
   try {
     raw = storage.getItem(key);
   } catch (cause) {
-    report(new MejiroError('storage-read-failed', `Could not read "${key}"`, { cause }));
+    report(
+      new MejiroError('storage-read-failed', `Failed to read "${key}" from storage`, { cause }),
+    );
     return fallback;
   }
   const parsed = parse(raw);
   if (parsed !== null) return parsed;
-  if (raw) report(new MejiroError('storage-corrupt', `Stored data under "${key}" is unreadable`));
+  if (raw) report(new MejiroError('storage-corrupt', `Stored "${key}" could not be read back`));
   return fallback;
 }
 
@@ -56,7 +58,9 @@ export function removeStorage(
     storage.removeItem(key);
   } catch (cause) {
     // The in-memory state is already cleared.
-    report(new MejiroError('storage-write-failed', `Could not remove "${key}"`, { cause }));
+    report(
+      new MejiroError('storage-write-failed', `Failed to write "${key}" to storage`, { cause }),
+    );
   }
 }
 
@@ -71,7 +75,9 @@ export function writeStorage(
     storage.setItem(key, value);
   } catch (cause) {
     // Quota, disabled storage, or denied access — the in-memory copy is kept.
-    report(new MejiroError('storage-write-failed', `Could not write "${key}"`, { cause }));
+    report(
+      new MejiroError('storage-write-failed', `Failed to write "${key}" to storage`, { cause }),
+    );
   }
 }
 

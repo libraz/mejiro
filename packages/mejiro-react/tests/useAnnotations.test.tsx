@@ -639,3 +639,22 @@ describe('useAnnotations (React) — key change and clear', () => {
     expect(removeItem).not.toHaveBeenCalled();
   });
 });
+
+describe('useAnnotations (React) — update ordering', () => {
+  it('stores a start past the end in reading order so it parses back', () => {
+    const storage = memoryStorage();
+    storage.setItem('k', storedAnnotation('a'));
+    const { result } = renderHook(() => useAnnotations({ key: 'k', storage }));
+    act(() => {
+      result.current.update('a', { start: { paragraphIndex: 2, charIndex: 5 } });
+    });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    const parsed = parseAnnotations(storage.data.get('k') ?? null);
+    expect(parsed).toHaveLength(1);
+    expect(parsed?.[0].start).toEqual({ paragraphIndex: 0, charIndex: 1 });
+    expect(parsed?.[0].end).toEqual({ paragraphIndex: 2, charIndex: 5 });
+    expect(result.current.annotations[0].start).toEqual({ paragraphIndex: 0, charIndex: 1 });
+  });
+});

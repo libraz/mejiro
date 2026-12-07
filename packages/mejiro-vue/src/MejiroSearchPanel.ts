@@ -11,7 +11,7 @@ import { formatMessage, useI18n } from './i18n.js';
 export const MejiroSearchPanel = defineComponent({
   name: 'MejiroSearchPanel',
   props: {
-    /** Current search text. */
+    /** Current search text. The panel shows it and reports edits; it runs no search itself. */
     query: { type: String, required: true },
     /** Hits to list, in the order given (typically from `searchBook`). */
     matches: { type: Array as PropType<readonly BookSearchMatch[]>, required: true },
@@ -86,7 +86,11 @@ export const MejiroSearchPanel = defineComponent({
         count > 0
           ? h(
               'ul',
-              { key: 'list', class: 'mejiro-reader-list' },
+              {
+                key: 'list',
+                class: 'mejiro-reader-list',
+                'aria-label': messages.value.searchTitle,
+              },
               props.matches.map((m, i) =>
                 h('li', { key: i, class: 'mejiro-reader-list-item' }, [
                   h(

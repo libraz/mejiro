@@ -133,6 +133,26 @@ describe.each(composables)('$name (Vue) — storage failures', ({ use, change, c
     harness(() => use(storage({}, ['getItem'])));
 
     expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]).toHaveLength(1);
+    expect(warn.mock.calls[0][0]).toMatchObject({
+      name: 'MejiroError',
+      code: 'storage-read-failed',
+    });
+  });
+
+  it('words storage failures like the React package', () => {
+    const messages: string[] = [];
+    const onError = (error: unknown) => messages.push((error as Error).message);
+    harness(() => use(storage({}, ['getItem']), onError));
+    harness(() => use(storage({ k: '{not json' }), onError));
+    const failing = harness(() => use(storage({}, ['setItem']), onError));
+    change(failing.result as never);
+    vi.advanceTimersByTime(100);
+    expect(messages).toEqual([
+      'Failed to read "k" from storage',
+      'Stored "k" could not be read back',
+      'Failed to write "k" to storage',
+    ]);
   });
 
   it('writes only after debounceMs has passed since the last change', () => {

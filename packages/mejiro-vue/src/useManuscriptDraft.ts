@@ -12,6 +12,7 @@ import { toError } from './errors.js';
 import {
   createDraftChangeTracker,
   flushOnPageHide,
+  resolveDebounceMs,
   snapshotChapters,
   uniqueChapterId,
 } from './persistence.js';
@@ -35,7 +36,11 @@ export interface UseManuscriptDraftOptions<TAutosave = ManuscriptChapter[]> {
    * any element, compared with `Object.is`, schedules an autosave.
    */
   autosaveDeps?: MaybeRefOrGetter<readonly unknown[]>;
-  /** Autosave debounce delay in milliseconds. @defaultValue 800 */
+  /**
+   * Debounce delay in milliseconds. Negative and non-finite values fall back to
+   * the default.
+   * @defaultValue 800
+   */
   autosaveDebounceMs?: number;
   /** Creates the title for a generated chapter. @defaultValue `''` */
   defaultChapterTitle?: (index: number) => string;
@@ -170,10 +175,13 @@ export function useManuscriptDraft<TAutosave = ManuscriptChapter[]>(
       autosaveError.value = null;
       if (timer) clearTimeout(timer);
       if (!options.onAutosave) return;
-      timer = setTimeout(() => {
-        timer = undefined;
-        flushAutosave();
-      }, options.autosaveDebounceMs ?? DEFAULT_AUTOSAVE_DEBOUNCE_MS);
+      timer = setTimeout(
+        () => {
+          timer = undefined;
+          flushAutosave();
+        },
+        resolveDebounceMs(options.autosaveDebounceMs, DEFAULT_AUTOSAVE_DEBOUNCE_MS),
+      );
     },
   );
   const detachPageHide = flushOnPageHide(flushAutosave);

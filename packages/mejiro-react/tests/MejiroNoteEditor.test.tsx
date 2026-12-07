@@ -103,16 +103,16 @@ describe('MejiroNoteEditor (React)', () => {
     expect(input.value).toBe('unsaved');
   });
 
-  it('offers removal only with onRemove', () => {
+  it('offers removal only with onAnnotationRemove', () => {
     mount();
     expect(button(enMessages.annotationRemove)).toBeNull();
   });
 
   it('reports removal', () => {
-    const onRemove = vi.fn();
-    mount({ onRemove });
+    const onAnnotationRemove = vi.fn();
+    mount({ onAnnotationRemove });
     fireEvent.click(button(enMessages.annotationRemove) as HTMLElement);
-    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(onAnnotationRemove).toHaveBeenCalledTimes(1);
   });
 
   it('forwards the ref, attributes and class to the root', () => {

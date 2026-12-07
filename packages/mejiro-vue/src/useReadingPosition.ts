@@ -36,6 +36,7 @@ export interface UseReadingPositionOptions {
   /**
    * Storage backend. Defaults to `window.localStorage` when available.
    * SSR consumers can omit this and the composable will fall back to in-memory.
+   * It is read once at setup.
    */
   storage?: MejiroStorage;
   /**
@@ -52,11 +53,11 @@ export interface UseReadingPositionOptions {
    */
   onPositionChange?: (next: ReadingAnchor | null) => void;
   /**
-   * Called when the storage throws (`storage-read-failed` /
-   * `storage-write-failed`) or holds data that cannot be read back
-   * (`storage-corrupt`). The position stays usable in memory; unreadable data
-   * is left in place until the next `save()` overwrites it. Without it the
-   * failure goes to `console.warn`.
+   * Receives a storage failure: `storage-read-failed` or `storage-corrupt` when
+   * hydrating (the position starts as `null`, and the stored value is left
+   * alone until the next `save()`), `storage-write-failed` when a write or
+   * removal throws (the in-memory position is kept). Without it the error goes
+   * to `console.warn`.
    */
   onError?: (error: MejiroError) => void;
 }

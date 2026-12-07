@@ -4,6 +4,7 @@ import { toError } from './errors.js';
 import {
   createDraftChangeTracker,
   flushOnPageHide,
+  resolveDebounceMs,
   sameDeps,
   snapshotChapters,
   uniqueChapterId,
@@ -31,7 +32,11 @@ export interface UseManuscriptDraftOptions<TAutosave = ManuscriptChapter[]> {
    * schedules an autosave like a chapter edit does.
    */
   autosaveDeps?: readonly unknown[];
-  /** Debounce delay in milliseconds. @defaultValue 800 */
+  /**
+   * Debounce delay in milliseconds. Negative and non-finite values fall back to
+   * the default.
+   * @defaultValue 800
+   */
   autosaveDebounceMs?: number;
   /** Creates the title of a generated chapter. @defaultValue `() => ''` */
   defaultChapterTitle?: (index: number) => string;
@@ -93,12 +98,12 @@ export function useManuscriptDraft<TAutosave = ManuscriptChapter[]>(
 ): UseManuscriptDraftReturn {
   const {
     onAutosave,
-    autosaveDebounceMs = DEFAULT_DELAY,
     autosavePayload,
     autosaveDeps = NO_DEPS,
     defaultChapterTitle,
     defaultChapterBody,
   } = options;
+  const autosaveDebounceMs = resolveDebounceMs(options.autosaveDebounceMs, DEFAULT_DELAY);
   const titleForRef = useRef(defaultChapterTitle);
   titleForRef.current = defaultChapterTitle;
   const bodyForRef = useRef(defaultChapterBody);

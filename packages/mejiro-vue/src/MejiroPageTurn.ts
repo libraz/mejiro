@@ -1,5 +1,5 @@
 import type { PageProgressionDirection, PageTurnEffect } from '@libraz/mejiro';
-import { defineComponent, h, type PropType } from 'vue';
+import { defineComponent, h, type PropType, type SlotsType, type VNode } from 'vue';
 import type { PageTurnState } from './usePageTurn.js';
 
 /**
@@ -37,6 +37,14 @@ export const MejiroPageTurn = defineComponent({
       default: undefined,
     },
   },
+  slots: Object as SlotsType<{
+    /** The live current spread. */
+    default?: () => VNode[];
+    /** The page the turn lands on. */
+    destination?: () => VNode[];
+    /** The face of the turning sheet for `curl`. */
+    flap?: () => VNode[];
+  }>,
   setup(props, { slots }) {
     function setLayer(el: unknown): void {
       props.layerRef?.((el as HTMLElement | null) ?? null);

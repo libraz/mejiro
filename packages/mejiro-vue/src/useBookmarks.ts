@@ -25,7 +25,11 @@ export interface UseBookmarksOptions {
    * when the key changes; a plain string is read once.
    */
   key: MaybeRefOrGetter<string>;
-  /** Storage backend. Defaults to `window.localStorage`. */
+  /**
+   * Storage backend. Defaults to `window.localStorage` when available.
+   * SSR consumers can omit this and the composable will fall back to in-memory.
+   * It is read once at setup; only `key` triggers a re-hydration.
+   */
   storage?: MejiroStorage;
   /**
    * Debounce delay (ms): the latest value is written this long after the last
@@ -42,18 +46,17 @@ export interface UseBookmarksOptions {
    */
   onBookmarksChange?: (next: readonly Bookmark[]) => void;
   /**
-   * Called when the storage throws (`storage-read-failed` /
-   * `storage-write-failed`) or holds data that cannot be read back
-   * (`storage-corrupt`). The list stays usable in memory; unreadable data is
-   * left in place until the first mutation overwrites it. Without it the
-   * failure goes to `console.warn`.
+   * Receives a storage failure: `storage-read-failed` or `storage-corrupt` when
+   * hydrating (the list starts empty, and the stored value is left alone until
+   * the next mutation), `storage-write-failed` when a write or removal throws
+   * (the in-memory list is kept). Without it the error goes to `console.warn`.
    */
   onError?: (error: MejiroError) => void;
 }
 
 /** Return value of {@link useBookmarks}. */
 export interface UseBookmarksReturn {
-  /** Currently saved bookmarks. Change them through the methods below. */
+  /** Currently saved bookmarks, sorted by chapter / paragraph / charIndex. */
   bookmarks: Readonly<Ref<readonly Bookmark[]>>;
   /**
    * Add a bookmark. `id` and `createdAt` are auto-filled when omitted; an

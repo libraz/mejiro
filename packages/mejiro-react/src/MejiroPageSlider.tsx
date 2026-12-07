@@ -25,7 +25,7 @@ export interface MejiroPageSliderProps extends ComponentPropsWithoutRef<'div'> {
    * handle, during a drag too. Without it nothing is shown and the value text is the percentage, e.g. `'42%'`.
    */
   label?: string | ((fraction: number) => string);
-  /** Disables the slider. */
+  /** Disables the slider. @defaultValue false */
   disabled?: boolean;
 }
 
