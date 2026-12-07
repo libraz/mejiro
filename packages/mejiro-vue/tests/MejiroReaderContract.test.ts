@@ -30,7 +30,7 @@ import type { EpubBook } from '@libraz/mejiro/epub';
 import { render } from '@testing-library/vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent, h, nextTick, ref } from 'vue';
+import { defineComponent, h, nextTick, ref, shallowRef } from 'vue';
 import { expectTypeErrors } from '../../mejiro/tests/type-probe.js';
 import { MejiroReader, type MejiroReaderHandle } from '../src/index.js';
 import { giveElementsAClientBox } from './helpers/fixtures.js';
@@ -444,6 +444,163 @@ describe('MejiroReader (Vue) — chapter switch reports', () => {
       [{ chapterIndex: 1, paragraphIndex: 0, charIndex: 0 }],
     ]);
     expect(handle().getSpreadPosition()).toMatchObject({ chapterIndex: 0, spreadIndex: 2 });
+  });
+});
+
+/** Reader whose controlled position props come from refs; `mirror` lists the events the host follows. */
+function renderHost(options: {
+  spreadIndex?: number;
+  chapterIndex?: number;
+  anchor?: ReadingAnchor;
+  mirror?: readonly ('spreadIndex' | 'chapterIndex' | 'anchor')[];
+}) {
+  const mirror = new Set(options.mirror ?? []);
+  const book = shallowRef<EpubBook>(EPUB);
+  const spreadIndex = ref(options.spreadIndex ?? 0);
+  const chapterIndex = ref(options.chapterIndex ?? 0);
+  const anchor = ref<ReadingAnchor | undefined>(options.anchor);
+  const reports = {
+    spreadIndex: [] as number[],
+    chapterIndex: [] as number[],
+    anchor: [] as ReadingAnchor[],
+  };
+  const props = (): Record<string, unknown> => ({
+    epub: book.value,
+    ...('spreadIndex' in options
+      ? {
+          spreadIndex: spreadIndex.value,
+          'onUpdate:spreadIndex': (next: number) => {
+            reports.spreadIndex.push(next);
+            if (mirror.has('spreadIndex')) spreadIndex.value = next;
+          },
+        }
+      : {}),
+    ...('chapterIndex' in options
+      ? {
+          chapterIndex: chapterIndex.value,
+          'onUpdate:chapterIndex': (next: number) => {
+            reports.chapterIndex.push(next);
+            if (mirror.has('chapterIndex')) chapterIndex.value = next;
+          },
+        }
+      : {}),
+    ...('anchor' in options ? { anchor: anchor.value } : {}),
+    'onUpdate:anchor': (next: ReadingAnchor) => {
+      reports.anchor.push(next);
+      if (mirror.has('anchor')) anchor.value = next;
+    },
+  });
+  const reader = ref<MejiroReaderHandle | null>(null);
+  render(defineComponent({ setup: () => () => h(MejiroReader, { ref: reader, ...props() }) }));
+  const handle = (): MejiroReaderHandle => reader.value as MejiroReaderHandle;
+  const clearReports = (): void => {
+    reports.spreadIndex.length = 0;
+    reports.chapterIndex.length = 0;
+    reports.anchor.length = 0;
+  };
+  return { handle, book, spreadIndex, chapterIndex, anchor, reports, clearReports };
+}
+
+describe('MejiroReader (Vue) — moves the host makes', () => {
+  it('reports nothing for a move the host makes through spreadIndex', async () => {
+    vi.useFakeTimers();
+    const host = renderHost({ spreadIndex: 0, mirror: ['spreadIndex'] });
+    await settle();
+    await settle(() => {
+      host.spreadIndex.value = 3;
+    });
+    expect(host.handle().getSpreadPosition().spreadIndex).toBe(3);
+    expect(host.reports).toEqual({ spreadIndex: [], chapterIndex: [], anchor: [] });
+  });
+
+  it('reports nothing for a move the host makes through anchor', async () => {
+    vi.useFakeTimers();
+    const atAnchor = await anchorSpread();
+    const host = renderHost({
+      anchor: { chapterIndex: 0, paragraphIndex: 0, charIndex: 0 },
+      mirror: ['anchor'],
+    });
+    await settle();
+    await settle(() => {
+      host.anchor.value = ANCHOR;
+    });
+    expect(host.handle().getSpreadPosition()).toMatchObject({
+      chapterIndex: 1,
+      spreadIndex: atAnchor,
+    });
+    expect(host.reports).toEqual({ spreadIndex: [], chapterIndex: [], anchor: [] });
+  });
+
+  it('keeps a controlled spread through a chapter change the host makes and reports nothing', async () => {
+    vi.useFakeTimers();
+    const host = renderHost({
+      spreadIndex: 2,
+      chapterIndex: 0,
+      mirror: ['spreadIndex', 'chapterIndex'],
+    });
+    await settle();
+    await settle(() => {
+      host.chapterIndex.value = 1;
+    });
+    expect(host.handle().getSpreadPosition()).toMatchObject({ chapterIndex: 1, spreadIndex: 2 });
+    expect(host.reports).toEqual({ spreadIndex: [], chapterIndex: [], anchor: [] });
+  });
+
+  it('still reports a page turn the reader makes', async () => {
+    vi.useFakeTimers();
+    const host = renderHost({ spreadIndex: 2, mirror: ['spreadIndex'] });
+    await settle();
+    await settle(() => host.handle().next());
+    expect(host.reports.spreadIndex).toEqual([3]);
+    expect(host.reports.anchor).toEqual([host.handle().getAnchor()]);
+  });
+});
+
+describe('MejiroReader (Vue) — controlled spread across chapters and books', () => {
+  it('returns to the controlled spread in the new chapter when the host declines spread 0', async () => {
+    vi.useFakeTimers();
+    const host = renderHost({ spreadIndex: 2 });
+    await settle();
+    await settle(() => host.handle().goToChapter(1));
+    expect(host.reports.spreadIndex).toEqual([0]);
+    expect(host.reports.anchor).toEqual([{ chapterIndex: 1, paragraphIndex: 0, charIndex: 0 }]);
+    expect(host.handle().getSpreadPosition()).toMatchObject({ chapterIndex: 1, spreadIndex: 2 });
+  });
+
+  it.each([
+    ['declines every change', [] as const],
+    ['mirrors spreadIndex', ['spreadIndex'] as const],
+  ])(
+    'keeps a controlled spread across a book swap and reports nothing when the host %s',
+    async (_name, mirror) => {
+      vi.useFakeTimers();
+      const host = renderHost({ spreadIndex: 2, mirror });
+      await settle();
+      host.clearReports();
+      await settle(() => {
+        host.book.value = twoLongChapters();
+      });
+      expect(host.handle().getSpreadPosition()).toMatchObject({ chapterIndex: 0, spreadIndex: 2 });
+      expect(host.reports).toEqual({ spreadIndex: [], chapterIndex: [], anchor: [] });
+    },
+  );
+
+  it('clamps a controlled spread to the last spread of a shorter new book', async () => {
+    vi.useFakeTimers();
+    const host = renderHost({ spreadIndex: 20 });
+    await settle();
+    host.clearReports();
+    const short = twoLongChapters();
+    await settle(() => {
+      host.book.value = {
+        ...short,
+        chapters: short.chapters.map((c) => ({ ...c, paragraphs: c.paragraphs.slice(0, 3) })),
+      };
+    });
+    const position = host.handle().getSpreadPosition();
+    expect(position.spreadCount).toBeLessThan(20);
+    expect(position.spreadIndex).toBe(position.spreadCount - 1);
+    expect(host.reports).toEqual({ spreadIndex: [], chapterIndex: [], anchor: [] });
   });
 });
 

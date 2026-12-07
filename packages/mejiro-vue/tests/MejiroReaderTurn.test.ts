@@ -436,8 +436,8 @@ describe('MejiroReader (Vue) — overlay turns', () => {
     await pressKey(m, 'next', () => expect(m.overlay()).toBe(true));
     await settle();
 
-    // The turn asks for the next spread; the snap back reports the kept one.
-    expect(declined).toEqual([origin + 1, origin]);
+    // The turn asks for the next spread; the snap back is not reported.
+    expect(declined).toEqual([origin + 1]);
     expect(m.overlay()).toBe(false);
     expect(m.index()).toBe(origin);
     expect(m.handle().getSpreadPosition().spreadIndex).toBe(1);
