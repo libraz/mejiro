@@ -28,9 +28,11 @@ import type {
   InChapterAnchor,
   ManuscriptChapter,
   ReadingAnchor,
+  SpeechSegment,
   SpreadPoint,
 } from '@libraz/mejiro/book';
 import {
+  buildSpeechSegments,
   createReadingProgress,
   DEFAULT_BOOK_OPTIONS,
   DEFAULT_PAGE_GEOMETRY,
@@ -93,12 +95,14 @@ import { MejiroSettingsPanel } from './MejiroSettingsPanel.js';
 import { MejiroSpread, type ReaderAnnotation, type SelectionRect } from './MejiroSpread.js';
 import { MejiroStats } from './MejiroStats.js';
 import { mergeDefined } from './persistence.js';
+import { useAutoTurn } from './useAutoTurn.js';
 import { useChapterLayout } from './useChapterLayout.js';
 import type { FetchEpubOptions } from './useEpub.js';
 import { useEpub } from './useEpub.js';
 import { useImageOverlay } from './useImageOverlay.js';
 import { useMejiroBook } from './useMejiroBook.js';
 import { usePageTurn } from './usePageTurn.js';
+import { useReadAloud } from './useReadAloud.js';
 import { type ResolvedSpreadMode, type UseSpreadReturn, useSpread } from './useSpread.js';
 
 /**
@@ -152,6 +156,8 @@ function reflowOptionsKey(o: BookOptions): string {
     o.enableHanging,
     o.headingScale,
     o.headingStyles,
+    o.letterSpacing,
+    o.showRuby,
   ]);
 }
 
@@ -259,6 +265,12 @@ const SEARCH_DEBOUNCE_MS = 200;
 
 /** Fill of the search hit opened from the search sheet. */
 const SEARCH_HIT_COLOR = 'var(--mejiro-search-bg)';
+
+/** Fill of the sentence being read aloud. */
+const SPEECH_COLOR = 'var(--mejiro-speech-bg)';
+
+/** Shortest auto-turn interval (seconds) that runs, as `useAutoTurn` applies it. */
+const AUTO_TURN_MIN_SECONDS = 3;
 
 const NO_ANCHORS: readonly ReadingAnchor[] = [];
 
@@ -1017,6 +1029,14 @@ export interface MejiroReaderCommonProps {
    * @defaultValue false
    */
   showAnnotationList?: boolean;
+  /**
+   * Show read-aloud buttons (start, pause, stop) in a bar under the pages.
+   * Reading starts at the top of the page on screen, marks the sentence being
+   * spoken with `--mejiro-speech-bg`, follows it across pages and continues
+   * into the next chapter. Where the browser cannot speak, the start button is
+   * disabled. @defaultValue false
+   */
+  showReadAloud?: boolean;
 
   /** Called after a successful EPUB load. */
   onLoad?: (epub: EpubBook) => void;
@@ -1186,6 +1206,7 @@ function MejiroReaderInner(
     onAnnotationUpdate,
     onAnnotationRemove,
     showAnnotationList = false,
+    showReadAloud = false,
     onLoad,
     onError,
     onPageRead,
@@ -1573,6 +1594,12 @@ function MejiroReaderInner(
     book: unknown;
     at: string;
   } | null>(null);
+  // Sentence being read aloud, with the book it belongs to.
+  const [speechHit, setSpeechHit] = useState<{
+    chapterIndex: number;
+    range: AnchorRange;
+    book: unknown;
+  } | null>(null);
 
   // The layout reflows in place when images change, so the image state keys this too.
   // biome-ignore lint/correctness/useExhaustiveDependencies: currentImages changes whenever the layout's exclusions do.
@@ -1593,8 +1620,21 @@ function MejiroReaderInner(
         result.push({ ...rect, color: SEARCH_HIT_COLOR });
       }
     }
+    if (speechHit?.chapterIndex === chapter && speechHit.book === bookKey) {
+      for (const rect of l.selectionRects(speechHit.range)) {
+        result.push({ ...rect, color: SPEECH_COLOR });
+      }
+    }
     return result;
-  }, [annotations, layoutCtx.layout, chapter, imageCtx.currentImages, searchHit]);
+  }, [
+    annotations,
+    layoutCtx.layout,
+    chapter,
+    imageCtx.currentImages,
+    searchHit,
+    speechHit,
+    bookKey,
+  ]);
 
   // A given source is rendered directly instead of being copied into the
   // loader state. Copying introduces a render where layout can see the old
@@ -2170,6 +2210,170 @@ function MejiroReaderInner(
     else if (current) onAnnotationUpdate?.(current.id, { note });
   };
 
+  // ── Reading aids: read aloud and auto turn ──
+  // Chapter and book being read aloud; set from start until the reading ends or stops.
+  const speechRef = useRef<{ chapterIndex: number; book: unknown } | null>(null);
+  // A chapter advance read aloud asked for, checked once the chapter has had a commit to follow.
+  const [speechAdvance, setSpeechAdvance] = useState<{ to: number } | null>(null);
+  const endReadAloud = (): void => {
+    speechRef.current = null;
+    setSpeechHit(null);
+    setSpeechAdvance(null);
+  };
+  const readAloud = useReadAloud({
+    onSegmentStart: (segment: SpeechSegment) => {
+      const owner = speechRef.current;
+      if (!owner) return;
+      const { chapterIndex } = owner;
+      setSpeechHit({
+        chapterIndex,
+        range: { start: segment.start, end: segment.end },
+        book: owner.book,
+      });
+      const loc = layout?.locateAnchor(segment.start);
+      if (loc && indexOfPageRef.current(loc.pageIndex) === indexNowRef.current) return;
+      void anchorResolverRef.current?.request(
+        { chapterIndex, ...segment.start },
+        anchorTargetRef.current,
+        true,
+      );
+    },
+    onEnd: () => {
+      const owner = speechRef.current;
+      setSpeechHit(null);
+      if (!(owner && e && owner.chapterIndex + 1 < e.chapters.length)) {
+        endReadAloud();
+        return;
+      }
+      const to = owner.chapterIndex + 1;
+      speechRef.current = { chapterIndex: to, book: owner.book };
+      setSpeechAdvance({ to });
+      onChapterRef.current(to);
+    },
+    onError: (error: Error) => {
+      endReadAloud();
+      reportError(error);
+    },
+  });
+  const readAloudRef = useRef(readAloud);
+  readAloudRef.current = readAloud;
+
+  const startReadAloud = (): void => {
+    if (readAloud.paused) {
+      readAloud.resume();
+      return;
+    }
+    const source = e?.chapters[chapter];
+    if (!(source && layout)) return;
+    speechRef.current = { chapterIndex: chapter, book: bookKey };
+    const from = spreadCtx.anchorAt(spreadCtx.index) ?? undefined;
+    readAloud.speak(buildSpeechSegments(source, { from }));
+  };
+  const stopReadAloud = (): void => {
+    readAloud.stop();
+    endReadAloud();
+  };
+
+  // A chapter or book the reading did not move to ends it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the position; the refs hold the latest controller.
+  useEffect(() => {
+    const owner = speechRef.current;
+    if (!owner || (owner.chapterIndex === chapter && owner.book === bookKey)) return;
+    readAloudRef.current.stop();
+    endReadAloud();
+  }, [chapter, bookKey]);
+
+  // After a chapter advance: continue from the chapter's start, or stop if the chapter stayed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the advance and the chapter it waits for.
+  useEffect(() => {
+    if (!speechAdvance) return;
+    const source = e?.chapters[chapter];
+    if (chapter !== speechAdvance.to || !source) {
+      endReadAloud();
+      return;
+    }
+    if (!layout) return;
+    setSpeechAdvance(null);
+    readAloudRef.current.speak(buildSpeechSegments(source));
+  }, [speechAdvance, chapter, layout]);
+
+  const autoTurnSeconds = preferences.autoTurnSeconds ?? null;
+  const autoTurnOn =
+    autoTurnSeconds !== null &&
+    Number.isFinite(autoTurnSeconds) &&
+    autoTurnSeconds >= AUTO_TURN_MIN_SECONDS;
+  const [pointerPressed, setPointerPressed] = useState(false);
+  const [documentHidden, setDocumentHidden] = useState(false);
+  useEffect(() => {
+    if (!autoTurnOn) return;
+    const surface = surfaceRef.current;
+    const press = (): void => setPointerPressed(true);
+    const release = (): void => setPointerPressed(false);
+    const visibility = (): void => setDocumentHidden(document.visibilityState === 'hidden');
+    visibility();
+    surface?.addEventListener('pointerdown', press);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      surface?.removeEventListener('pointerdown', press);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+      document.removeEventListener('visibilitychange', visibility);
+      setPointerPressed(false);
+    };
+  }, [autoTurnOn]);
+
+  const atBookEnd =
+    layout != null &&
+    e != null &&
+    chapter === e.chapters.length - 1 &&
+    spreadCtx.count > 0 &&
+    spreadCtx.index >= spreadCtx.count - 1;
+  // Chapter an auto-turn advance left; the next tick finding it still shown stops auto turn.
+  const autoTurnLeftRef = useRef<number | null>(null);
+  const stopAutoTurn = (): void => {
+    autoTurnLeftRef.current = null;
+    updatePreferences({ ...preferences, autoTurnSeconds: null });
+  };
+  const stopAutoTurnRef = useRef(stopAutoTurn);
+  stopAutoTurnRef.current = stopAutoTurn;
+  useAutoTurn({
+    intervalSeconds: autoTurnSeconds,
+    paused:
+      pointerPressed ||
+      documentHidden ||
+      settingsOpen ||
+      openSheet !== null ||
+      menu !== null ||
+      noteEdit !== null ||
+      readAloud.speaking ||
+      readAloud.paused ||
+      atBookEnd,
+    onTurn: () => {
+      const left = autoTurnLeftRef.current;
+      autoTurnLeftRef.current = null;
+      if (left === chapter) {
+        stopAutoTurn();
+        return;
+      }
+      if (!(e && layout) || spreadCtx.count === 0) return;
+      if (spreadCtx.index + 1 < spreadCtx.count) {
+        turnPage('next');
+        return;
+      }
+      if (chapter + 1 >= e.chapters.length) {
+        stopAutoTurn();
+        return;
+      }
+      autoTurnLeftRef.current = chapter;
+      onChapter(chapter + 1);
+    },
+  });
+  useEffect(() => {
+    if (autoTurnOn && atBookEnd) stopAutoTurnRef.current();
+  }, [autoTurnOn, atBookEnd]);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -2243,6 +2447,8 @@ function MejiroReaderInner(
     lineSpacing: bookOptions.lineSpacing ?? DEFAULT_BOOK_OPTIONS.lineSpacing,
     kinsoku: bookOptions.kinsoku ?? 'strict',
     enableHanging: bookOptions.enableHanging ?? true,
+    letterSpacing: bookOptions.letterSpacing ?? DEFAULT_BOOK_OPTIONS.letterSpacing,
+    showRuby: bookOptions.showRuby ?? DEFAULT_BOOK_OPTIONS.showRuby,
   };
   const applySettings = useCallback(
     (next: EditableSettings) => {
@@ -2252,6 +2458,8 @@ function MejiroReaderInner(
         lineSpacing: next.lineSpacing,
         kinsoku: next.kinsoku,
         enableHanging: next.enableHanging,
+        letterSpacing: next.letterSpacing,
+        showRuby: next.showRuby,
       });
     },
     [updateOptions],
@@ -2850,11 +3058,49 @@ function MejiroReaderInner(
           </div>
           {sheetView}
         </div>
-        {(showPageSlider || backAnchors.length > 0) && (
+        {(showPageSlider || backAnchors.length > 0 || autoTurnOn || showReadAloud) && (
           <footer className="mejiro-reader-footer">
             {backAnchors.length > 0 && (
               <button type="button" className="mejiro-reader-back" onClick={() => void goBack()}>
                 {resolvedMessages.goBack}
+              </button>
+            )}
+            {autoTurnOn && (
+              <button
+                type="button"
+                className="mejiro-reader-aid mejiro-reader-autoturn-stop"
+                onClick={stopAutoTurn}
+              >
+                {m.autoTurnStop}
+              </button>
+            )}
+            {showReadAloud && !readAloud.speaking && (
+              <button
+                type="button"
+                className="mejiro-reader-aid mejiro-reader-read-aloud-start"
+                disabled={!(readAloud.supported && (readAloud.paused || layout))}
+                title={readAloud.supported ? undefined : m.readAloudUnsupported}
+                onClick={startReadAloud}
+              >
+                {m.readAloudStart}
+              </button>
+            )}
+            {showReadAloud && readAloud.supported && readAloud.speaking && (
+              <button
+                type="button"
+                className="mejiro-reader-aid mejiro-reader-read-aloud-pause"
+                onClick={readAloud.pause}
+              >
+                {m.readAloudPause}
+              </button>
+            )}
+            {showReadAloud && readAloud.supported && (readAloud.speaking || readAloud.paused) && (
+              <button
+                type="button"
+                className="mejiro-reader-aid mejiro-reader-read-aloud-stop"
+                onClick={stopReadAloud}
+              >
+                {m.readAloudStop}
               </button>
             )}
             {showPageSlider && (
