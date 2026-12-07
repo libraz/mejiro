@@ -142,7 +142,7 @@ export function useImageOverlay(
   const { spreadIndex } = options;
   const defW = options.defaultWidth ?? 120;
   const defH = options.defaultHeight ?? 160;
-  const defX = options.defaultX ?? 80;
+  const defX = options.defaultX ?? IMAGE_DEFAULT_X;
   const defY = options.defaultY ?? 100;
   const margin = options.margin;
 
