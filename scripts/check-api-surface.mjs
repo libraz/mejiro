@@ -12,8 +12,14 @@
  *   parameters, returns and properties, and `any` in repo-declared types;
  * - `@deprecated` tags, `stripInternal` in each package tsconfig, and stale
  *   allowlist entries (`--all` only);
+ * - adapter rules: every core type an adapter's public declarations name is
+ *   re-exported by that adapter (`adapter/type-reexport`), Vue slots are typed with
+ *   named payload types (`vue/slots-typed`), and a message key does not reuse the name
+ *   of a differently typed preference, page-furniture or reader-prop member
+ *   (`vocabulary/message-key-collision`);
  * - with `--parity`, React/Vue drift in the props, events and return keys of
- *   same-named components and hooks.
+ *   same-named components and hooks, and in the parameter count of a callback
+ *   (`parity/event-payload`).
  *
  * Usage:
  *   node scripts/check-api-surface.mjs --all
@@ -48,6 +54,7 @@ const ENTRIES = [
   'packages/mejiro-react/src/index.ts',
   'packages/mejiro-vue/src/index.ts',
 ];
+const CORE_ENTRIES = ENTRIES.slice(0, 7);
 const REACT_ENTRY = 'packages/mejiro-react/src/index.ts';
 const VUE_ENTRY = 'packages/mejiro-vue/src/index.ts';
 const PACKAGE_TSCONFIGS = [
@@ -291,6 +298,12 @@ function checkName(name, kind, ctx) {
   if (isProperty && name === 'mode' && isKinsokuModeType(ctx.type?.()))
     hit('kinsoku', 'is a kinsoku mode; use kinsoku');
   if (/^total[A-Z]/.test(name)) hit('count', 'use xxxCount');
+  if (
+    typed &&
+    (/^remaining[A-Z]\w*s$/.test(name) || /[a-z]sLeft$/.test(name)) &&
+    isNumberType(ctx.type?.())
+  )
+    hit('count', 'is a plural count without Count; use xxxCount');
   if (TIME_NAMES.has(name)) hit('time', 'carries no unit; use a ...Ms name');
   if (typed && name === 'debounce' && isNumberType(ctx.type?.()))
     hit('time', 'is a number without unit; use debounceMs');
@@ -722,6 +735,69 @@ function lowerFirst(name) {
   return name.charAt(0).toLowerCase() + name.slice(1);
 }
 
+/** `vue/slots-typed`: a component that uses slots declares them, with named payload types. */
+function checkVueSlots(declaration, exportName) {
+  const options = vueOptions(declaration);
+  if (!options) return;
+  const declared = optionEntry(options, 'slots');
+  const setup = optionEntry(options, 'setup');
+  if (!declared) {
+    const used = new Map();
+    const visit = (node) => {
+      if (
+        ts.isPropertyAccessExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === 'slots'
+      ) {
+        const call = ts.isCallExpression(node.parent) && node.parent.expression === node;
+        const entry = used.get(node.name.text) ?? { node, payload: false };
+        entry.payload ||= call && node.parent.arguments.length > 0;
+        used.set(node.name.text, entry);
+      }
+      ts.forEachChild(node, visit);
+    };
+    if (setup) visit(setup.node);
+    for (const [slot, { node, payload }] of used) {
+      // A default slot called without arguments has no payload to type.
+      if (slot === 'default' && !payload) continue;
+      report(
+        'vue/slots-typed',
+        node,
+        `${exportName}.slots.${slot}`,
+        `slots.${slot} is used but the component declares no \`slots\` (SlotsType)`,
+      );
+    }
+    return;
+  }
+  let value = declared.value;
+  while (value && ts.isParenthesizedExpression(value)) value = value.expression;
+  const slotsType =
+    value && ts.isAsExpression(value) && ts.isTypeReferenceNode(value.type)
+      ? value.type.typeArguments?.[0]
+      : undefined;
+  if (!(slotsType && ts.isTypeLiteralNode(slotsType))) return;
+  for (const member of slotsType.members) {
+    if (!(ts.isPropertySignature(member) && member.type && ts.isFunctionTypeNode(member.type)))
+      continue;
+    for (const parameter of member.type.parameters) {
+      if (!parameter.type) continue;
+      const visit = (node) => {
+        if (ts.isTypeLiteralNode(node)) {
+          report(
+            'vue/slots-typed',
+            node,
+            `${exportName}.slots.${memberName(member)}`,
+            'slot payload is an inline object type; declare and export a named type',
+          );
+          return;
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(parameter.type);
+    }
+  }
+}
+
 function walkVueComponent(declaration, exportName) {
   const props = vueProps(declaration);
   const siblings = new Set(props.map((p) => p.name));
@@ -735,6 +811,7 @@ function walkVueComponent(declaration, exportName) {
     });
     walkTypeNode(vuePropTypeNode(prop.value), qualified);
   }
+  checkVueSlots(declaration, exportName);
   for (const emit of vueEmits(declaration)) {
     const qualified = `${exportName}.emits.${emit.name}`;
     const update = emit.name.match(/^update:(.+)$/);
@@ -868,6 +945,140 @@ function checkTsconfigs() {
   }
 }
 
+// ---------------------------------------------------------------- adapter rules
+
+function isCoreSource(fileName) {
+  return rel(fileName).startsWith('packages/mejiro/src/');
+}
+
+function isAdapterSource(fileName) {
+  const file = rel(fileName);
+  return (
+    file === PROBE ||
+    file.startsWith('packages/mejiro-react/src/') ||
+    file.startsWith('packages/mejiro-vue/src/')
+  );
+}
+
+/** The parts of one adapter declaration whose written types a consumer sees. */
+function publicTypeRoots(declaration) {
+  if (ts.isInterfaceDeclaration(declaration) || ts.isClassDeclaration(declaration)) {
+    return [
+      ...(declaration.heritageClauses ?? []),
+      ...declaration.members.filter((member) => !isHiddenMember(member)),
+    ];
+  }
+  if (ts.isTypeAliasDeclaration(declaration)) return [declaration.type];
+  if (ts.isFunctionDeclaration(declaration))
+    return declaration.body && isOverloadImplementation(declaration)
+      ? []
+      : [...declaration.parameters, ...(declaration.type ? [declaration.type] : [])];
+  if (!ts.isVariableDeclaration(declaration)) return [];
+  const init = declaration.initializer;
+  if (declaration.type) return [declaration.type];
+  if (isCallTo(init, 'defineComponent')) {
+    const options = vueOptions(declaration);
+    return ['props', 'emits', 'slots'].flatMap((key) => optionEntry(options, key)?.node ?? []);
+  }
+  if (isCallTo(init, 'forwardRef') || isCallTo(init, 'memo'))
+    return [...(init.typeArguments ?? [])];
+  if (init && (ts.isArrowFunction(init) || ts.isFunctionExpression(init)))
+    return [...init.parameters, ...(init.type ? [init.type] : [])];
+  return [];
+}
+
+/**
+ * `adapter/type-reexport`: a core type named in an adapter's public declarations is
+ * exported by that adapter, so a consumer imports it from the adapter alone.
+ */
+function checkAdapterReexports(files) {
+  const core = new Set();
+  for (const entry of CORE_ENTRIES)
+    for (const exported of exportsOf(entry)) core.add(resolveAlias(exported));
+  for (const entry of PROBE ? [PROBE] : [REACT_ENTRY, VUE_ENTRY]) {
+    const provided = new Set(exportsOf(entry).map(resolveAlias));
+    const reported = new Set();
+    for (const exported of exportsOf(entry)) {
+      for (const declaration of resolveAlias(exported).declarations ?? []) {
+        const file = declaration.getSourceFile().fileName;
+        if (!isAdapterSource(file) || (files && !files.includes(rel(file)))) continue;
+        if (hasJsDocTag(declaration, 'internal')) continue;
+        const visit = (node) => {
+          const typeName =
+            ts.isTypeReferenceNode(node) || ts.isExpressionWithTypeArguments(node)
+              ? (node.typeName ?? node.expression)
+              : undefined;
+          const identifier = typeName && (ts.isQualifiedName(typeName) ? typeName.right : typeName);
+          const symbol =
+            identifier && ts.isIdentifier(identifier)
+              ? checker.getSymbolAtLocation(identifier)
+              : undefined;
+          const target = symbol && resolveAlias(symbol);
+          if (
+            target &&
+            core.has(target) &&
+            !provided.has(target) &&
+            (target.declarations ?? []).every((d) => isCoreSource(d.getSourceFile().fileName)) &&
+            !reported.has(target)
+          ) {
+            reported.add(target);
+            report(
+              'adapter/type-reexport',
+              node,
+              target.name,
+              `core type '${target.name}' is used by '${exported.getName()}' but not exported from ${entry}`,
+            );
+          }
+          ts.forEachChild(node, visit);
+        };
+        for (const root of publicTypeRoots(declaration)) visit(root);
+      }
+    }
+  }
+}
+
+/** `vocabulary/message-key-collision`: a message key (a string template) names no member of another type. */
+function checkMessageKeyCollisions(files) {
+  const OWNERS = new Set([
+    'MejiroReaderPreferences',
+    'PageFurnitureContext',
+    'MejiroReaderCommonProps',
+  ]);
+  const declared = (symbol) => resolveAlias(symbol).declarations?.[0];
+  const keys = new Map();
+  const owners = [];
+  for (const entry of PROBE ? [PROBE] : ENTRIES) {
+    for (const exported of exportsOf(entry)) {
+      const symbol = resolveAlias(exported);
+      const declaration = declared(exported);
+      if (!(declaration && ts.isInterfaceDeclaration(declaration))) continue;
+      const type = checker.getDeclaredTypeOfSymbol(symbol);
+      if (exported.getName() === 'MejiroMessages') {
+        for (const property of checker.getPropertiesOfType(type)) keys.set(property.name, property);
+      } else if (OWNERS.has(exported.getName())) {
+        owners.push({ name: exported.getName(), type, declaration });
+      }
+    }
+  }
+  for (const { name: owner, type, declaration } of owners) {
+    for (const property of checker.getPropertiesOfType(type)) {
+      const key = keys.get(property.name);
+      const memberType = checker.getTypeOfSymbolAtLocation(property, declaration);
+      const parts = nonNullable(memberType);
+      if (!key || parts.length === 0 || parts.every((t) => t.flags & ts.TypeFlags.StringLike))
+        continue;
+      const node = key.declarations?.[0];
+      if (!node || (files && !files.includes(declarationFile(node)))) continue;
+      report(
+        'vocabulary/message-key-collision',
+        node,
+        `MejiroMessages.${property.name}`,
+        `message key '${property.name}' is also ${owner}.${property.name}, which is not a string; name the key by its role`,
+      );
+    }
+  }
+}
+
 // ---------------------------------------------------------------- parity
 
 function isComponentDeclaration(declaration) {
@@ -888,7 +1099,7 @@ function repoProperties(type) {
       );
       if (declarations.length === 0) continue;
       if (declarations.every((d) => isHiddenMember(d))) continue;
-      out.push({ name: property.name, node: declarations[0] });
+      out.push({ name: property.name, node: declarations[0], symbol: property });
     }
   }
   return out;
@@ -921,14 +1132,31 @@ function reactComponentKeys(declaration) {
   const propsType = checker.getTypeOfSymbolAtLocation(parameter, declaration);
   return repoProperties(propsType)
     .filter((p) => p.name !== 'ref' && p.name !== 'key')
-    .map((p) => ({ key: reactKey(p.name), node: p.node }));
+    .map((p) => ({
+      key: reactKey(p.name),
+      node: p.node,
+      arity: /^on[A-Z]/.test(p.name) ? callbackArity(p.symbol, declaration) : undefined,
+    }));
+}
+
+/** Parameter count of a callback-typed property, or undefined when it is not one function type. */
+function callbackArity(symbol, location) {
+  const signatures = nonNullable(checker.getTypeOfSymbolAtLocation(symbol, location)).flatMap((t) =>
+    t.getCallSignatures(),
+  );
+  return signatures.length === 1 ? signatures[0].getParameters().length : undefined;
 }
 
 function vueComponentKeys(declaration) {
   const keys = vueProps(declaration).map((p) => ({ key: reactKey(p.name), node: p.node }));
   for (const emit of vueEmits(declaration)) {
     const key = emit.name.startsWith('update:') ? emit.name : kebabFromCamel(emit.name);
-    keys.push({ key, node: emit.node });
+    const validator = emit.value;
+    const arity =
+      validator && (ts.isArrowFunction(validator) || ts.isFunctionExpression(validator))
+        ? validator.parameters.length
+        : undefined;
+    keys.push({ key, node: emit.node, arity });
   }
   return keys;
 }
@@ -1003,6 +1231,14 @@ function checkParity(files) {
   const react = bindingDeclarations(REACT_ENTRY);
   const vue = bindingDeclarations(VUE_ENTRY);
   let compared = 0;
+  // callback key -> parameter count -> first use, per adapter
+  const callbacks = { react: new Map(), vue: new Map() };
+  const record = (adapter, key, arity, node, component) => {
+    if (arity === undefined) return;
+    const byArity = callbacks[adapter].get(key) ?? new Map();
+    if (!byArity.has(arity)) byArity.set(arity, { node, component });
+    callbacks[adapter].set(key, byArity);
+  };
   for (const [name, vueDeclaration] of vue) {
     const reactDeclaration = react.get(name);
     if (!reactDeclaration) continue;
@@ -1019,6 +1255,22 @@ function checkParity(files) {
     compared++;
     const reactKeys = isHook ? hookKeys(reactDeclaration) : reactComponentKeys(reactDeclaration);
     const vueKeys = isHook ? hookKeys(vueDeclaration) : vueComponentKeys(vueDeclaration);
+    const reactArity = new Map(reactKeys.map((k) => [k.key, k.arity]));
+    for (const { key, node, arity } of vueKeys) {
+      const other = reactArity.get(key);
+      if (arity !== undefined && other !== undefined && arity !== other) {
+        report(
+          'parity/event-payload',
+          node,
+          `${name}.${key}`,
+          `'${key}' of ${name} takes ${other} parameter(s) in React and ${arity} in Vue`,
+        );
+      }
+    }
+    if (isComponent) {
+      for (const k of reactKeys) record('react', k.key, k.arity, k.node, name);
+      for (const k of vueKeys) record('vue', k.key, k.arity, k.node, name);
+    }
     const reactSet = new Set(reactKeys.map((k) => k.key));
     const vueSet = new Set(vueKeys.map((k) => k.key));
     const seen = new Set();
@@ -1031,6 +1283,21 @@ function checkParity(files) {
       if (reactSet.has(key) || seen.has(`v:${key}`)) continue;
       seen.add(`v:${key}`);
       report('parity', node, `${name}.${key}`, `Vue-only ${what} '${key}' of ${name}`);
+    }
+  }
+  if (!files) {
+    for (const [adapter, byKey] of Object.entries(callbacks)) {
+      for (const [key, byArity] of byKey) {
+        const [first, ...rest] = [...byArity];
+        for (const [arity, { node, component }] of rest) {
+          report(
+            'parity/event-payload',
+            node,
+            `callback.${key}`,
+            `${adapter === 'react' ? 'React' : 'Vue'} '${key}' takes ${arity} parameter(s) in ${component} but ${first[0]} in ${first[1].component}`,
+          );
+        }
+      }
     }
   }
   return compared;
@@ -1093,6 +1360,8 @@ function main() {
       );
       process.exit(2);
     }
+    checkAdapterReexports(args.files);
+    checkMessageKeyCollisions(args.files);
     if (!args.probe) checkDeprecated(args.files);
     if (args.all) checkTsconfigs();
   }
@@ -1111,7 +1380,7 @@ function main() {
   const coversSurface = args.all;
   const coversParity = (args.parity || Boolean(args.baseline)) && !args.files;
   for (const entry of allowlist) {
-    const covered = entry.rule === 'parity' ? coversParity : coversSurface;
+    const covered = entry.rule.startsWith('parity') ? coversParity : coversSurface;
     if (!covered || entry.hits > 0) continue;
     remaining.push({
       rule: 'allowlist/stale',

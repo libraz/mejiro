@@ -1,4 +1,6 @@
-import { defineComponent, type PropType } from 'vue';
+import type { MejiroReaderPreferences } from '@libraz/mejiro';
+import type { BookOptions } from '@libraz/mejiro/book';
+import { defineComponent, h, type PropType, type SlotsType, type VNode } from 'vue';
 
 /** Declarations the surface checker is run against to prove each rule reports. */
 
@@ -11,6 +13,8 @@ export interface BadMembers {
   notesEmpty: string;
   selectionFind: string;
   excerptLength: number;
+  pagesLeft: number;
+  remainingPages: number;
 }
 
 export interface GoodMembers {
@@ -20,6 +24,8 @@ export interface GoodMembers {
   annotationsButton: string;
   selectionSearch: string;
   contextLength: number;
+  remainingPageCount: number;
+  remainingPages: string;
 }
 
 export function badSpanParam(span: number): string {
@@ -96,3 +102,53 @@ export function clientPair(clientX: number, clientY: number): number {
 export function sampleAt(at: number, value: number): number {
   return at + value;
 }
+
+export interface BadReexport {
+  options: BookOptions;
+}
+
+export type { MejiroReaderPreferences };
+
+export interface GoodReexport {
+  preferences: MejiroReaderPreferences;
+}
+
+export interface MejiroMessages {
+  readonly pageNumber: string;
+  readonly remainingPages: string;
+}
+
+export interface PageFurnitureContext {
+  readonly pageNumber: number;
+  readonly remainingPageCount: number;
+}
+
+export interface SideSlot {
+  side: 'right' | 'left';
+}
+
+export const UndeclaredSlots = defineComponent({
+  setup(_props, { slots }) {
+    return () => h('div', slots.header?.({ side: 'right' }));
+  },
+});
+
+export const InlineSlots = defineComponent({
+  slots: Object as SlotsType<{ cell?: (slot: { index: number }) => VNode[] }>,
+  setup(_props, { slots }) {
+    return () => h('div', slots.cell?.({ index: 0 }));
+  },
+});
+
+export const NamedSlots = defineComponent({
+  slots: Object as SlotsType<{ cell?: (slot: SideSlot) => VNode[] }>,
+  setup(_props, { slots }) {
+    return () => h('div', slots.cell?.({ side: 'left' }));
+  },
+});
+
+export const DefaultSlot = defineComponent({
+  setup(_props, { slots }) {
+    return () => (slots.default ? slots.default() : null);
+  },
+});

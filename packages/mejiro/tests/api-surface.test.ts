@@ -89,6 +89,30 @@ describe('rule coverage on fixture declarations', () => {
     expect(fixture.output).not.toMatch(/search GoodMembers/u);
   });
 
+  it('vocabulary/count: plural counts without Count', () => {
+    expect(reported('vocabulary/count', 'BadMembers.pagesLeft')).toBe(true);
+    expect(reported('vocabulary/count', 'BadMembers.remainingPages')).toBe(true);
+    expect(fixture.output).not.toMatch(/count GoodMembers/u);
+  });
+
+  it('adapter/type-reexport: core type used but not exported', () => {
+    expect(reported('adapter/type-reexport', 'BookOptions')).toBe(true);
+    expect(reported('adapter/type-reexport', 'MejiroReaderPreferences')).toBe(false);
+  });
+
+  it('vocabulary/message-key-collision: key equals a non-string member', () => {
+    expect(reported('vocabulary/message-key-collision', 'MejiroMessages.pageNumber')).toBe(true);
+    expect(reported('vocabulary/message-key-collision', 'MejiroMessages.remainingPages')).toBe(
+      false,
+    );
+  });
+
+  it('vue/slots-typed: undeclared slots and inline payloads', () => {
+    expect(reported('vue/slots-typed', 'UndeclaredSlots.slots.header')).toBe(true);
+    expect(reported('vue/slots-typed', 'InlineSlots.slots.cell')).toBe(true);
+    expect(fixture.output).not.toMatch(/slots-typed (NamedSlots|DefaultSlot)/u);
+  });
+
   it('vocabulary/predicate: boolean return without is/has/can/should', () => {
     expect(reported('vocabulary/predicate', 'matches')).toBe(true);
     expect(reported('vocabulary/predicate', 'narrows')).toBe(true);
