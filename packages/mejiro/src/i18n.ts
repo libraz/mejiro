@@ -246,6 +246,26 @@ export interface MejiroMessages {
   readonly goBack: string;
   /** Accessible name of the control that closes a side panel. */
   readonly closePanel: string;
+  /** Label of the letter-spacing input in the settings panel. */
+  readonly settingsLetterSpacing: string;
+  /** Label of the switch that shows or hides ruby in the settings panel. */
+  readonly settingsRuby: string;
+  /** Label of the automatic page-turn interval selector in the settings panel. */
+  readonly settingsAutoTurn: string;
+  /** Option label for turning automatic page turning off. */
+  readonly autoTurnOff: string;
+  /** Option label for an automatic page-turn interval. Template: `{seconds}` — the interval in seconds. */
+  readonly autoTurnSeconds: string;
+  /** Accessible name of the control that stops automatic page turning. */
+  readonly autoTurnStop: string;
+  /** Label of the control that starts reading the book aloud. */
+  readonly readAloudStart: string;
+  /** Label of the control that pauses reading aloud. */
+  readonly readAloudPause: string;
+  /** Label of the control that stops reading aloud. */
+  readonly readAloudStop: string;
+  /** Tooltip of the read-aloud controls when the environment has no speech synthesis. */
+  readonly readAloudUnsupported: string;
 }
 
 /** Built-in locale identifiers. */
@@ -363,6 +383,16 @@ export const enMessages: MejiroMessages = Object.freeze({
   noteEditorCancel: 'Cancel',
   goBack: 'Go back',
   closePanel: 'Close',
+  settingsLetterSpacing: 'Letter spacing',
+  settingsRuby: 'Show ruby',
+  settingsAutoTurn: 'Auto page turn',
+  autoTurnOff: 'Off',
+  autoTurnSeconds: '{seconds} sec',
+  autoTurnStop: 'Stop auto page turn',
+  readAloudStart: 'Read aloud',
+  readAloudPause: 'Pause reading',
+  readAloudStop: 'Stop reading',
+  readAloudUnsupported: 'Read aloud is not available in this browser',
 });
 
 /** Built-in Japanese catalog. */
@@ -477,6 +507,16 @@ export const jaMessages: MejiroMessages = Object.freeze({
   noteEditorCancel: 'キャンセル',
   goBack: '元の位置に戻る',
   closePanel: '閉じる',
+  settingsLetterSpacing: '字間',
+  settingsRuby: 'ルビを表示',
+  settingsAutoTurn: '自動ページめくり',
+  autoTurnOff: 'なし',
+  autoTurnSeconds: '{seconds}秒',
+  autoTurnStop: '自動ページめくりを止める',
+  readAloudStart: '読み上げ',
+  readAloudPause: '読み上げを一時停止',
+  readAloudStop: '読み上げを停止',
+  readAloudUnsupported: 'このブラウザでは読み上げを利用できません',
 });
 
 /**

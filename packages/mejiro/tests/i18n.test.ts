@@ -149,6 +149,56 @@ describe('reader chrome messages', () => {
   });
 });
 
+describe('reading aid messages', () => {
+  const KEYS = [
+    'settingsLetterSpacing',
+    'settingsRuby',
+    'settingsAutoTurn',
+    'autoTurnOff',
+    'autoTurnSeconds',
+    'autoTurnStop',
+    'readAloudStart',
+    'readAloudPause',
+    'readAloudStop',
+    'readAloudUnsupported',
+  ] as const satisfies readonly (keyof MejiroMessages)[];
+
+  it.each(KEYS)('%s is a non-empty string in both catalogs', (key) => {
+    expect(enMessages[key].length).toBeGreaterThan(0);
+    expect(jaMessages[key].length).toBeGreaterThan(0);
+  });
+
+  it('expands the interval template', () => {
+    expect(formatMessage(enMessages.autoTurnSeconds, { seconds: 15 })).toContain('15');
+    expect(formatMessage(jaMessages.autoTurnSeconds, { seconds: 15 })).toBe('15秒');
+  });
+});
+
+describe('reading aid messages', () => {
+  const KEYS = [
+    'settingsLetterSpacing',
+    'settingsRuby',
+    'settingsAutoTurn',
+    'autoTurnOff',
+    'autoTurnSeconds',
+    'autoTurnStop',
+    'readAloudStart',
+    'readAloudPause',
+    'readAloudStop',
+    'readAloudUnsupported',
+  ] as const satisfies readonly (keyof MejiroMessages)[];
+
+  it.each(KEYS)('%s is a non-empty string in both catalogs', (key) => {
+    expect(enMessages[key].length).toBeGreaterThan(0);
+    expect(jaMessages[key].length).toBeGreaterThan(0);
+  });
+
+  it('expands the interval template', () => {
+    expect(formatMessage(enMessages.autoTurnSeconds, { seconds: 15 })).toBe('15 sec');
+    expect(formatMessage(jaMessages.autoTurnSeconds, { seconds: 15 })).toBe('15秒');
+  });
+});
+
 describe('navigation and selection messages', () => {
   const KEYS = [
     'bookmarksButton',

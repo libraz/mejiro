@@ -37,6 +37,8 @@ export type {
   ParagraphSnapshot,
   SpreadImagesSnapshot,
 } from './snapshot.js';
+export type { SpeechSegment, SpeechSegmentOptions } from './speech.js';
+export { buildSpeechSegments } from './speech.js';
 export { excerptAt, textOfRange } from './text-range.js';
 export type {
   AnchorAtOptions,

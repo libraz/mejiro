@@ -423,6 +423,8 @@ const REQUIRED_EXPORTS: readonly { entry: string; barrel: string; types: readonl
       'FormatReadingTimeOptions',
       'PageGeometry',
       'ResolvedBookOptions',
+      'SpeechSegment',
+      'SpeechSegmentOptions',
       'SpreadImagesSnapshot',
       'SpreadPoint',
     ],

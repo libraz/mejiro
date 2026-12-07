@@ -20,6 +20,10 @@ export interface EditableSettings {
   kinsoku?: KinsokuMode;
   /** Whether hanging punctuation is enabled. */
   enableHanging?: boolean;
+  /** Extra space between characters in em, from 0 to 0.5. @defaultValue 0 */
+  letterSpacing?: number;
+  /** Whether ruby is shown. @defaultValue true */
+  showRuby?: boolean;
 }
 
 /** Per-page header data used to render the running title and page number. */
@@ -49,6 +53,12 @@ export interface MejiroReaderPreferences {
   inkColor?: string;
   /** Paper surface texture. @defaultValue 'grain' */
   paperTexture?: PaperTexture;
+  /**
+   * Seconds between automatic page turns, from 3 to 120; larger values are treated as 120.
+   * `null`, absent, or a value below 3 turns automatic page turning off.
+   * @defaultValue null
+   */
+  autoTurnSeconds?: number | null;
 }
 
 /** Page margins in pixels. */
